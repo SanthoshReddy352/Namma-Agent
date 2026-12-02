@@ -53,3 +53,52 @@ def test_set_windows_app_id_noop_off_windows(monkeypatch):
     """No-op (and no crash) when not on Windows."""
     monkeypatch.setattr(app.os, "name", "posix")
     app._set_windows_app_id("Namma Agent")  # must not raise
+
+
+def test_window_background_color_non_windows_defaults_to_light(monkeypatch):
+    monkeypatch.setattr(app.platform, "system", lambda: "Linux")
+    assert app._window_background_color() == app._LIGHT_BG
+
+
+def test_window_background_color_windows_dark_and_light(monkeypatch):
+    import sys
+    import types
+
+    def _make_winreg(theme_value):
+        mod = types.ModuleType("winreg")
+        mod.HKEY_CURRENT_USER = object()
+
+        class _Key:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+        mod.OpenKey = lambda hive, path: _Key()
+        mod.QueryValueEx = lambda key, name: (theme_value, 4)
+        return mod
+
+    monkeypatch.setattr(app.platform, "system", lambda: "Windows")
+
+    monkeypatch.setitem(sys.modules, "winreg", _make_winreg(0))
+    assert app._window_background_color() == app._DARK_BG
+
+    monkeypatch.setitem(sys.modules, "winreg", _make_winreg(1))
+    assert app._window_background_color() == app._LIGHT_BG
+
+
+def test_window_background_color_windows_registry_error_falls_back(monkeypatch):
+    import sys
+    import types
+
+    mod = types.ModuleType("winreg")
+    mod.HKEY_CURRENT_USER = object()
+
+    def _fail(*args, **kwargs):
+        raise OSError("missing key")
+
+    mod.OpenKey = _fail
+    monkeypatch.setattr(app.platform, "system", lambda: "Windows")
+    monkeypatch.setitem(sys.modules, "winreg", mod)
+    assert app._window_background_color() == app._LIGHT_BG
