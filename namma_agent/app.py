@@ -250,6 +250,32 @@ def _set_windows_app_id(title: str) -> None:
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(app_id)
 
 
+_LIGHT_BG = "#f6f8fc"  # webui :root --paper (246 248 252)
+_DARK_BG = "#0d1017"   # webui :root --night (13 16 23)
+
+
+def _window_background_color() -> str:
+    """Pick the initial pywebview background color to match the OS theme.
+
+    On Windows, reads ``AppsUseLightTheme`` from the Personalize registry key
+    (0 = dark, 1 = light). On other platforms or if the key is unavailable,
+    falls back to the default light background.
+    """
+    if platform.system() != "Windows":
+        return _LIGHT_BG
+    try:
+        import winreg
+
+        with winreg.OpenKey(
+            winreg.HKEY_CURRENT_USER,
+            r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+        ) as key:
+            value, _ = winreg.QueryValueEx(key, "AppsUseLightTheme")
+        return _DARK_BG if value == 0 else _LIGHT_BG
+    except Exception:  # noqa: BLE001 — missing key or non-Windows environment
+        return _LIGHT_BG
+
+
 def _gui_order() -> list[str | None]:
     """Preferred pywebview backends for this OS, best first.
 
@@ -513,9 +539,9 @@ def _launch_window(service: Optional[NammaAgentService], server_thread: Optional
         gx, gy, gw, gh = _centered_geometry(1100, 760)
         win_kwargs = dict(
             width=gw, height=gh, x=gx, y=gy, min_size=(720, 560),
-            # Match the app's default (light) shell so there's no jarring flash of
-            # plain white before React paints. (webui body bg is #f6f8fc.)
-            background_color="#f6f8fc",
+            # Match the OS theme's shell background so there's no jarring flash
+            # before React paints (light #f6f8fc / dark #0d1017).
+            background_color=_window_background_color(),
         )
         if healthy:
             window = webview.create_window(title, _URL, **win_kwargs)
