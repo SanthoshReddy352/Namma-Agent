@@ -265,6 +265,7 @@ class NammaAgentService(SetupMixin):
             # One-shot "verify your file change before answering" nudge
             # (conversation.verify_after_writes: false turns it off).
             verify_after_writes=bool(conv.get("verify_after_writes", True)),
+            context_files_enabled=bool((self.config.get("context_files") or {}).get("enabled", True)),
             # Phase 7b: file snapshots before destructive write-ish tools, so a
             # change the user approved can still be undone.
             checkpoints=self.checkpoints,
