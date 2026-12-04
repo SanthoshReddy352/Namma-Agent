@@ -1,0 +1,124 @@
+# Issue claiming bot.
+#   /assign    on an issue  → assigns the commenter (if nobody has it yet)
+#   /unassign  on an issue  → releases it
+# A daily sweep reminds assignees who have gone quiet with no PR after 14 days
+# and unassigns them after 21, so issues don't stay locked by someone who left.
+name: Issue assignment
+
+on:
+  issue_comment:
+    types: [created]
+  schedule:
+    - cron: "30 3 * * *"   # daily, 09:00 IST
+  workflow_dispatch:
+
+permissions:
+  issues: write
+  pull-requests: read
+
+jobs:
+  command:
+    name: /assign and /unassign
+    if: github.event_name == 'issue_comment' && !github.event.issue.pull_request && github.event.comment.user.type != 'Bot'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const issue = context.payload.issue;
+            const login = context.payload.comment.user.login;
+            const body = context.payload.comment.body || "";
+            const MAX_OPEN = 2;   // open issues one contributor may hold at a time
+            const reply = (text) => github.rest.issues.createComment({ owner, repo, issue_number: issue.number, body: text });
+            const assignees = (issue.assignees || []).map((a) => a.login);
+            const has = (u) => assignees.some((a) => a.toLowerCase() === u.toLowerCase());
+
+            if (/^\s*\/unassign\s*$/im.test(body)) {
+              if (!has(login)) return reply(`@${login} you aren't assigned to this issue.`);
+              await github.rest.issues.removeAssignees({ owner, repo, issue_number: issue.number, assignees: [login] });
+              return reply(`@${login} unassigned. Thanks for letting us know. It's open for someone else now.`);
+            }
+            if (!/^\s*\/assign\s*$/im.test(body)) return;
+
+            if (issue.state !== "open") return reply(`@${login} this issue is closed.`);
+            if (has(login)) return reply(`@${login} you're already assigned.`);
+            if (assignees.length) {
+              return reply(`@${login} this issue is already assigned to @${assignees[0]}. Have a look at the other [\`good first issue\`](https://github.com/${owner}/${repo}/labels/good%20first%20issue) or [\`help wanted\`](https://github.com/${owner}/${repo}/labels/help%20wanted) issues. If this one goes quiet it will be released automatically.`);
+            }
+            // Is there already an open PR for it?
+            const prs = await github.paginate(github.rest.pulls.list, { owner, repo, state: "open", per_page: 100 });
+            const ref = new RegExp(`#${issue.number}\\b`);
+            const existing = prs.find((p) => ref.test(`${p.title}\n${p.body || ""}`));
+            if (existing && existing.user.login.toLowerCase() !== login.toLowerCase()) {
+              return reply(`@${login} there's already an open PR for this: #${existing.number} by @${existing.user.login}. Please pick another issue.`);
+            }
+            // Cap how many issues one person holds.
+            const held = await github.paginate(github.rest.issues.listForRepo,
+              { owner, repo, state: "open", assignee: login, per_page: 100 });
+            const heldIssues = held.filter((i) => !i.pull_request);
+            if (heldIssues.length >= MAX_OPEN) {
+              return reply(`@${login} you already have ${heldIssues.length} open issues assigned (${heldIssues.map((i) => "#" + i.number).join(", ")}). Please finish or \`/unassign\` one first.`);
+            }
+            const { data } = await github.rest.issues.addAssignees({ owner, repo, issue_number: issue.number, assignees: [login] });
+            if (!(data.assignees || []).some((a) => a.login.toLowerCase() === login.toLowerCase())) {
+              return reply(`@${login} I couldn't assign you automatically. A maintainer will do it shortly.`);
+            }
+            await reply([
+              `Assigned to you, @${login}. 🎉`,
+              "",
+              `- Branch from \`dev\` and open your PR against \`dev\` with \`Fixes #${issue.number}\` in the description.`,
+              "- UI changes need before/after screenshots in the PR.",
+              "- No PR or update within **14 days** gets a reminder; after **21 days** the issue is released for someone else.",
+              "- Can't continue? Comment `/unassign`. No problem at all.",
+            ].join("\n"));
+
+  sweep:
+    name: Release stale assignments
+    if: github.event_name != 'issue_comment'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const DAY = 86400e3, WARN_DAYS = 14, RELEASE_DAYS = 21;
+            const WARN = "<!-- assign-bot:warn -->";
+            const now = Date.now();
+            const prs = await github.paginate(github.rest.pulls.list, { owner, repo, state: "open", per_page: 100 });
+            const issues = (await github.paginate(github.rest.issues.listForRepo,
+              { owner, repo, state: "open", assignee: "*", per_page: 100 })).filter((i) => !i.pull_request);
+
+            for (const issue of issues) {
+              const events = await github.paginate(github.rest.issues.listEvents, { owner, repo, issue_number: issue.number, per_page: 100 });
+              const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number: issue.number, per_page: 100 });
+              for (const a of issue.assignees) {
+                const login = a.login;
+                // Maintainers' own assignments are never swept.
+                const { data: perm } = await github.rest.repos.getCollaboratorPermissionLevel({ owner, repo, username: login })
+                  .catch(() => ({ data: { permission: "none" } }));
+                if (["admin", "maintain", "write"].includes(perm.permission)) continue;
+
+                const assigned = events.filter((e) => e.event === "assigned" && e.assignee && e.assignee.login === login).pop();
+                if (!assigned) continue;
+                const ref = new RegExp(`#${issue.number}\\b`);
+                if (prs.some((p) => p.user.login === login && ref.test(`${p.title}\n${p.body || ""}`))) continue;
+
+                // Activity = the assignment or the assignee's own latest comment, whichever is newer.
+                const own = comments.filter((c) => c.user.login === login).map((c) => Date.parse(c.created_at));
+                const lastActive = Math.max(Date.parse(assigned.created_at), ...own);
+                const idle = (now - lastActive) / DAY;
+                const warned = comments.find((c) => c.user.type === "Bot" && (c.body || "").includes(WARN) && (c.body || "").includes(`@${login}`) && Date.parse(c.created_at) > lastActive);
+
+                if (idle >= RELEASE_DAYS && warned) {
+                  await github.rest.issues.removeAssignees({ owner, repo, issue_number: issue.number, assignees: [login] });
+                  await github.rest.issues.createComment({ owner, repo, issue_number: issue.number,
+                    body: `@${login} I've released this issue after ${RELEASE_DAYS} days without a PR or update, so someone else can pick it up. Thanks for your interest. You're welcome to \`/assign\` it again if it's still free.` });
+                  core.info(`#${issue.number}: released ${login}`);
+                } else if (idle >= WARN_DAYS && !warned) {
+                  await github.rest.issues.createComment({ owner, repo, issue_number: issue.number,
+                    body: `${WARN}\n@${login} how's this going? There's no PR or update for ${Math.floor(idle)} days. A quick comment keeps it assigned to you; otherwise it will be released in ${RELEASE_DAYS - WARN_DAYS} days. Comment \`/unassign\` if you can't continue.` });
+                  core.info(`#${issue.number}: reminded ${login}`);
+                }
+              }
+            }

@@ -8,6 +8,16 @@ We welcome bug fixes, improvements, new tools, tests, documentation updates, and
 
 **All contributions must be submitted through Pull Requests targeting the `dev` branch.** Do not submit PRs directly to `main`.
 
+## 0. Claim an issue first
+
+Every PR should fix an issue that is **assigned to you**, so two people don't build the same thing.
+
+- Find an issue labelled [`good first issue`](https://github.com/SanthoshReddy352/Namma-Agent/labels/good%20first%20issue) or [`help wanted`](https://github.com/SanthoshReddy352/Namma-Agent/labels/help%20wanted).
+- Comment **`/assign`** on it. The bot assigns it to you if nobody else has it. You can hold up to 2 open issues at a time.
+- Can't continue? Comment **`/unassign`**.
+- With no PR or update for 14 days you get a reminder; after 21 days the issue is released for someone else.
+- Want to do something with no issue yet? Open one first so the approach can be agreed.
+
 ## 1. Fork the repository
 
 Before making changes, create your own fork.
@@ -185,9 +195,11 @@ Your changes will now be available in your fork on GitHub.
 4. Set the destination repository to `SanthoshReddy352/Namma-Agent`.
 5. Set the base branch to `dev`.
 6. Set the head branch to your feature branch.
-7. Add a descriptive title and explain your changes.
-8. Include the tests you ran and their results.
-9. Submit the Pull Request.
+7. Use a `type(scope): summary` title, e.g. `fix(telegram): show why a message failed` (types: feat, fix, docs, test, refactor, perf, build, ci, chore, style, revert).
+8. Put `Fixes #<issue number>` in the description.
+9. For any UI change (web UI, desktop, Android), add **before and after screenshots** or a short recording.
+10. Include the tests you ran and their results.
+11. Submit the Pull Request.
 
 **Your PR must look like this:**
 
@@ -205,8 +217,11 @@ Do not target `main`.
 
 Every contribution goes through the project's review process.
 
-- Automated GitHub Actions checks will run on your PR.
+- Automated GitHub Actions checks will run on your PR. On your first PR, CI waits until a maintainer approves the run. That's normal.
+- The **PR checks** bot comments with anything from this guide that's missing (base branch, title, linked issue, screenshots) and updates that comment when you push or edit the description. PRs are labelled automatically by area and size.
 - All required checks must pass.
+- In `PROGRESS.md`, add a change-log line only. Leave the §1 *Current state* numbers (test counts, version) to the maintainer.
+- PRs with no activity for 21 days are marked stale and closed 14 days later. Push or comment to keep yours open.
 - The project maintainer will review your code.
 - Changes may be requested before approval.
 - Once approved and all requirements are satisfied, the maintainer will merge your PR into `dev`.
