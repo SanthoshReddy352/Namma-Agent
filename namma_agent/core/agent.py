@@ -660,6 +660,7 @@ class Agent:
         compact_history: bool = True,
         verify_after_writes: bool = True,
         checkpoints=None,
+        context_files_enabled: bool = True,
     ):
         self.provider = provider
         self.registry = registry
@@ -716,6 +717,8 @@ class Agent:
         # turns that fell off the history window, injected into the prompt so the
         # model never silently loses the middle of a long conversation.
         self.compact_history = bool(compact_history)
+        self.context_files_enabled = bool(context_files_enabled)
+        self._context_injected_sessions: set[str] = set()
         self._compacting: set[str] = set()
         self._compact_lock = threading.Lock()
         # One-shot "verify your file change before answering" nudge (see
@@ -976,6 +979,25 @@ class Agent:
             prompt_input += f"\n\n[setup planner: {planner.note}]"
         if room_planner is not None and room_planner.note:
             prompt_input += f"\n\n[{_ROOM_NOTE[room_id]} planner: {room_planner.note}]"
+        if (
+            self.context_files_enabled
+            and not chat_mode
+            and not setup_mode
+            and room is None
+            and session_id not in self._context_injected_sessions
+        ):
+            try:
+                from namma_agent.core.coding_tools import load_context_file_block
+                from namma_agent.core.shell_session import get_shell
+
+                cwd = get_shell(session_id).cwd
+                ctx_block, ctx_path = load_context_file_block(cwd)
+                if ctx_block:
+                    prompt_input += f"\n\n{ctx_block}"
+                    self._context_injected_sessions.add(session_id)
+                    logger.debug("[turn] injected context file %s for session %s", ctx_path, session_id)
+            except Exception as exc:  # noqa: BLE001 — context file never breaks a turn
+                logger.warning("[turn] context file lookup failed: %s", exc)
         messages = self._build_messages(prompt_input, session_id, chat_mode=chat_mode,
                                         exposed=exposed, provider=provider,
                                         tools_index=tools_index, setup_mode=setup_mode,
