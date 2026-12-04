@@ -18,12 +18,12 @@ jobs:
     steps:
       - uses: actions/first-interaction@v3
         with:
-          repo-token: ${{ secrets.GITHUB_TOKEN }}
-          issue-message: |
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          issue_message: |
             Thanks for opening your first issue here! 🙌
 
             A maintainer will take a look soon. If you'd like to work on an issue yourself, comment `/assign` on it. See [CONTRIBUTING.md](https://github.com/SanthoshReddy352/Namma-Agent/blob/dev/CONTRIBUTING.md) for how we work.
-          pr-message: |
+          pr_message: |
             Thanks for your first pull request! 🎉
 
             While you wait for a review:
