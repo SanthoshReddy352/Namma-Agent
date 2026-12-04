@@ -1,0 +1,116 @@
+# PR hygiene bot: checks a contributor's PR against CONTRIBUTING.md and keeps
+# one sticky comment up to date with what still needs fixing.
+#
+# Security: this runs on pull_request_target (so it can comment on PRs from
+# forks) and therefore NEVER checks out or runs the PR's code. It only reads
+# the PR's metadata and file list through the API.
+name: PR checks
+
+on:
+  pull_request_target:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: pr-checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  hygiene:
+    name: PR hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const pr = context.payload.pull_request;
+            const { owner, repo } = context.repo;
+            const MARKER = "<!-- namma-pr-checks -->";
+
+            // Maintainers and bots (Dependabot) are not held to the contributor checklist.
+            const maintainer = ["OWNER", "MEMBER", "COLLABORATOR"].includes(pr.author_association);
+            if (maintainer || pr.user.type === "Bot") {
+              core.info(`Skipping: ${pr.user.login} is ${pr.user.type === "Bot" ? "a bot" : "a maintainer"}.`);
+              return;
+            }
+
+            const errors = [];    // block the PR until fixed
+            const warnings = [];  // worth a look, never block
+            const body = pr.body || "";
+            const files = await github.paginate(github.rest.pulls.listFiles,
+              { owner, repo, pull_number: pr.number, per_page: 100 });
+
+            // 1. Target branch.
+            if (pr.base.ref !== "dev") {
+              errors.push(`**Wrong base branch.** This PR targets \`${pr.base.ref}\`; contributions go to \`dev\` (CONTRIBUTING §10). Use **Edit** next to the title to change the base.`);
+            }
+
+            // 2. Conventional title.
+            const TITLE = /^(feat|fix|docs|test|refactor|perf|build|ci|chore|style|revert)(\([^)]+\))?!?: \S.*/;
+            if (!TITLE.test(pr.title)) {
+              errors.push("**Title format.** Use `type(scope): summary`, e.g. `fix(telegram): show why a message failed`. Types: feat, fix, docs, test, refactor, perf, build, ci, chore, style, revert.");
+            }
+
+            // 3. Linked issue, claimed by the author.
+            const link = body.match(/\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)/i);
+            if (!link) {
+              errors.push("**No linked issue.** Add `Fixes #<number>` to the description. If there's no issue yet, open one first so the approach can be agreed.");
+            } else {
+              try {
+                const { data: issue } = await github.rest.issues.get({ owner, repo, issue_number: Number(link[1]) });
+                const assignees = (issue.assignees || []).map((a) => a.login.toLowerCase());
+                if (issue.pull_request) {
+                  errors.push(`**#${link[1]} is a pull request, not an issue.** Link the issue this PR fixes.`);
+                } else if (!assignees.includes(pr.user.login.toLowerCase())) {
+                  const who = assignees.length ? `it's assigned to @${issue.assignees[0].login}` : "it isn't assigned to anyone";
+                  warnings.push(`**#${link[1]} isn't assigned to you** (${who}). Comment \`/assign\` on the issue before working on it, so two people don't build the same thing.`);
+                }
+              } catch (e) {
+                warnings.push(`Couldn't read issue #${link[1]}. Check the number.`);
+              }
+            }
+
+            // 4. Screenshots for user-visible UI changes.
+            const UI = [/^namma_agent\/webui\/src\/.*\.(jsx|tsx|css)$/, /^mobile\/android\/app\/src\/main\//, /^desktop\/(src|resources)\//];
+            const uiFiles = files.filter((f) => UI.some((re) => re.test(f.filename)) && !/\/test\/|\.test\./.test(f.filename));
+            const hasMedia = /!\[[^\]]*\]\(|<img\s|<video\s|user-attachments\/assets\/|\.(png|jpe?g|gif|webp|mp4|webm|mov)\b/i.test(body);
+            if (uiFiles.length && !hasMedia) {
+              errors.push(`**Screenshots needed.** This PR changes the UI (${uiFiles.slice(0, 3).map((f) => "`" + f.filename + "`").join(", ")}${uiFiles.length > 3 ? ", …" : ""}). Add a screenshot or short recording to the description showing **before** and **after**.`);
+            }
+
+            // 5. PROGRESS.md §1 headline numbers are maintainer-owned.
+            const progress = files.find((f) => f.filename === "PROGRESS.md");
+            if (progress && /^-\| (Test suite|Web UI tests|Version|Android) \|/m.test(progress.patch || "")) {
+              warnings.push("**PROGRESS.md §1 table edited.** Keep your change-log entry, but leave the §1 *Current state* numbers (test counts, version) to the maintainer. They depend on your local environment and conflict with every other open PR.");
+            }
+
+            // 6. Size.
+            const changed = pr.additions + pr.deletions;
+            if (changed > 800) {
+              warnings.push(`**Large PR** (${changed} lines changed). Consider splitting it; smaller PRs get reviewed sooner.`);
+            }
+
+            // Sticky comment: create, update, or mark resolved.
+            const comments = await github.paginate(github.rest.issues.listComments,
+              { owner, repo, issue_number: pr.number, per_page: 100 });
+            const mine = comments.find((c) => c.user.type === "Bot" && (c.body || "").includes(MARKER));
+            let text;
+            if (!errors.length && !warnings.length) {
+              text = `${MARKER}\n✅ **PR checks passed.** Thanks @${pr.user.login}! A maintainer will review this soon.`;
+            } else {
+              text = `${MARKER}\n### PR checks\n\nHi @${pr.user.login}, thanks for the PR! A few things from the [contributing guide](https://github.com/${owner}/${repo}/blob/dev/CONTRIBUTING.md):\n\n`;
+              if (errors.length) text += `**Needs fixing (blocks merge):**\n${errors.map((e) => `- [ ] ${e}`).join("\n")}\n\n`;
+              if (warnings.length) text += `**Worth a look:**\n${warnings.map((w) => `- ${w}`).join("\n")}\n\n`;
+              text += "_This comment updates itself when you push or edit the PR description._";
+            }
+            if (mine) {
+              if (mine.body !== text) await github.rest.issues.updateComment({ owner, repo, comment_id: mine.id, body: text });
+            } else if (errors.length || warnings.length) {
+              await github.rest.issues.createComment({ owner, repo, issue_number: pr.number, body: text });
+            }
+
+            if (errors.length) core.setFailed(`${errors.length} PR check(s) need fixing. See the PR comment.`);

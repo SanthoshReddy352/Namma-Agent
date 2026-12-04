@@ -1,0 +1,64 @@
+# Area labels for actions/labeler@v5 (used by .github/workflows/pr-labels.yml).
+
+"area: agent-loop":
+  - changed-files:
+      - any-glob-to-any-file:
+          - namma_agent/core/agent.py
+          - namma_agent/core/coding_tree.py
+          - namma_agent/core/delegation.py
+          - namma_agent/core/tools.py
+
+"area: providers":
+  - changed-files:
+      - any-glob-to-any-file: namma_agent/core/providers/**
+
+"area: memory":
+  - changed-files:
+      - any-glob-to-any-file:
+          - namma_agent/core/memory.py
+          - namma_agent/core/engram/**
+          - namma_agent/core/docindex.py
+
+"area: tools":
+  - changed-files:
+      - any-glob-to-any-file: namma_agent/tools/**
+
+"area: comms":
+  - changed-files:
+      - any-glob-to-any-file: namma_agent/comms/**
+
+"area: webui":
+  - changed-files:
+      - any-glob-to-any-file: namma_agent/webui/**
+
+"area: server":
+  - changed-files:
+      - any-glob-to-any-file: namma_agent/server/**
+
+"area: desktop":
+  - changed-files:
+      - any-glob-to-any-file:
+          - desktop/**
+          - installers/**
+
+"area: android":
+  - changed-files:
+      - any-glob-to-any-file: mobile/**
+
+"area: tui":
+  - changed-files:
+      - any-glob-to-any-file: namma_agent/tui/**
+
+"area: ci":
+  - changed-files:
+      - any-glob-to-any-file: .github/**
+
+documentation:
+  - changed-files:
+      - any-glob-to-any-file:
+          - docs/**
+          - "*.md"
+
+tests:
+  - changed-files:
+      - any-glob-to-any-file: namma_agent/tests/**

@@ -1,0 +1,74 @@
+# Thanks contributors automatically, twice:
+#   1. when their PR is merged into dev
+#   2. when dev is promoted and their code reaches main
+# Maintainers and bots are skipped. Each message is posted at most once per PR
+# (marker comments), so re-runs and repeated promotions never double-post.
+# pull_request_target / push run trusted code from this repo only; no PR code
+# is checked out.
+name: Contributor thanks
+
+on:
+  pull_request_target:
+    types: [closed]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+jobs:
+  merged-into-dev:
+    if: github.event_name == 'pull_request_target' && github.event.pull_request.merged && github.event.pull_request.base.ref == 'dev'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const pr = context.payload.pull_request;
+            const { owner, repo } = context.repo;
+            if (["OWNER", "MEMBER", "COLLABORATOR"].includes(pr.author_association) || pr.user.type === "Bot") return;
+            const MARK = "<!-- namma-thanks:dev -->";
+            const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number: pr.number, per_page: 100 });
+            if (comments.some((c) => (c.body || "").includes(MARK))) return;
+            await github.rest.issues.createComment({ owner, repo, issue_number: pr.number, body: [
+              MARK,
+              `🎉 Merged into \`dev\`. Thank you, @${pr.user.login}!`,
+              "",
+              "Your change will reach `main`, and the next release, when `dev` is promoted. You'll get another ping here when that happens.",
+              "",
+              `Up for another? Browse the [\`good first issue\`](https://github.com/${owner}/${repo}/labels/good%20first%20issue) and [\`help wanted\`](https://github.com/${owner}/${repo}/labels/help%20wanted) issues and comment \`/assign\`.`,
+            ].join("\n") });
+
+  reached-main:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const { before, after } = context.payload;
+            if (/^0+$/.test(before)) return;   // branch creation: nothing to compare
+            const MARK = "<!-- namma-thanks:main -->";
+            const { data: cmp } = await github.rest.repos.compareCommits({ owner, repo, base: before, head: after, per_page: 250 });
+            const seen = new Set();
+            for (const commit of cmp.commits) {
+              const { data: prs } = await github.rest.repos.listPullRequestsAssociatedWithCommit({ owner, repo, commit_sha: commit.sha });
+              for (const pr of prs) {
+                if (seen.has(pr.number)) continue;
+                seen.add(pr.number);
+                if (!pr.merged_at || pr.base.ref !== "dev") continue;
+                if (["OWNER", "MEMBER", "COLLABORATOR"].includes(pr.author_association) || pr.user.type === "Bot") continue;
+                const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number: pr.number, per_page: 100 });
+                if (comments.some((c) => (c.body || "").includes(MARK))) continue;
+                await github.rest.issues.createComment({ owner, repo, issue_number: pr.number, body: [
+                  MARK,
+                  `🚀 Congratulations @${pr.user.login}! Your contribution is now in **\`main\`** and will ship in the next Namma Agent release.`,
+                  "",
+                  "Thank you for helping build Namma Agent. 🙏",
+                ].join("\n") });
+                core.info(`Thanked @${pr.user.login} on #${pr.number}`);
+              }
+            }

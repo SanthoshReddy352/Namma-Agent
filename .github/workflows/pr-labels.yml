@@ -1,0 +1,38 @@
+# Labels every PR by the area it touches (.github/labeler.yml) and by size.
+# Runs on pull_request_target so it can label PRs from forks; it never checks
+# out or runs the PR's code.
+name: PR labels
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  label:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Area labels
+        uses: actions/labeler@v5
+        with:
+          sync-labels: true
+
+      - name: Size label
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const pr = context.payload.pull_request;
+            const { owner, repo } = context.repo;
+            const n = pr.additions + pr.deletions;
+            const size = n < 10 ? "XS" : n < 50 ? "S" : n < 200 ? "M" : n < 800 ? "L" : "XL";
+            const want = `size/${size}`;
+            const current = (pr.labels || []).map((l) => l.name);
+            for (const name of current.filter((l) => l.startsWith("size/") && l !== want)) {
+              await github.rest.issues.removeLabel({ owner, repo, issue_number: pr.number, name }).catch(() => {});
+            }
+            if (!current.includes(want)) {
+              await github.rest.issues.addLabels({ owner, repo, issue_number: pr.number, labels: [want] });
+            }

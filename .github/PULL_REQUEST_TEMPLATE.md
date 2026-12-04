@@ -4,13 +4,23 @@ For anything large (new provider, agent-loop change, new tool surface), please
 open an issue first so we can agree on the approach.
 -->
 
+## Linked issue
+
+<!-- Required. The issue must be assigned to you: comment `/assign` on it first. -->
+Fixes #
+
 ## What & why
 
-<!-- What does this change do, and why? Link any related issue: "Fixes #123". -->
+<!-- What does this change do, and why? -->
 
 ## How it behaves
 
 <!-- For user-visible changes, describe what the user does and what the assistant does. -->
+
+## Screenshots / recording
+
+<!-- Required for any UI change (web UI, desktop, Android): drag images in here.
+     Show BEFORE (the problem reproduced on current `dev`) and AFTER (your fix). -->
 
 ## Definition of done
 
@@ -23,6 +33,7 @@ open an issue first so we can agree on the approach.
 - [ ] No hard-coded assistant name — resolved via `assistant_name()` / `config.assistant_name`.
 - [ ] Cross-platform branches are guarded and verified (or N/A noted below).
 - [ ] `python -m pytest namma_agent/tests/ -q` is green locally.
+- [ ] PROGRESS.md: a change-log line only. The §1 *Current state* numbers are left to the maintainer.
 
 ## Platforms verified
 
