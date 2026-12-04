@@ -37,6 +37,7 @@ LABELS = {
     "build.unverified": "changes not verified yet",
     "build.off_topic": "outside the project",
     "build.work": "working in the workspace",
+    "build.doom_loop": "repeated identical tool call — changing approach",
     "plan.work": "planning (read-only)",
     "plan.wants_build": "switch to Build to make changes",
 }

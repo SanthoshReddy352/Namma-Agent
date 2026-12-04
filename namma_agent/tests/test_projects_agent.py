@@ -251,3 +251,51 @@ def test_detect_stack_prefers_pytest_when_the_tests_use_it(tmp_path):
     assert detect_stack(str(tmp_path))["checks"]["test"] == "python -m pytest -q"
     (tmp_path / "notes.txt").write_text("no code", encoding="utf-8")
     assert detect_stack(str(tmp_path / "tests"))["stack"] == ["python"]   # test files alone are python
+
+
+def test_doom_loop_guard_warns_at_3_and_refuses_at_4(proj):
+    from namma_agent.core.providers.base import ToolCall
+
+    svc, _p, sid, _ws, _ = proj
+
+    class _RepeatingProvider(Provider):
+        name = "repeating"
+
+        def __init__(self):
+            super().__init__(model="repeating")
+            self.step = 0
+            self.messages_seen = []
+
+        def is_available(self):
+            return True
+
+        def generate(self, messages, tools=None, stream=False, on_token=None, on_thinking=None):
+            self.messages_seen.append(list(messages))
+            self.step += 1
+            if self.step <= 4:
+                return LLMResponse(
+                    content="",
+                    tool_calls=[ToolCall(id=f"c{self.step}", name="code_read",
+                                         args={"path": "src/main.py"})],
+                    usage={},
+                )
+            return LLMResponse(content="Stopped repeating.", tool_calls=[], usage={})
+
+    prov = _RepeatingProvider()
+    svc.agent.provider = prov
+    events = []
+    res = svc.agent.process_turn(
+        "read main", sid,
+        emit=lambda et, pl: events.append((et, pl)),
+    )
+    assert res.content == "Stopped repeating."
+    started = [pl for et, pl in events if et == "tool_started" and pl["tool"] == "code_read"]
+    finished = [pl for et, pl in events if et == "tool_finished" and pl["tool"] == "code_read"]
+    planner_events = [pl for et, pl in events if et == "planner" and pl.get("branch") == "build.doom_loop"]
+    assert len(started) == 4
+    assert len(planner_events) == 1
+    assert finished[2]["ok"] is True
+    assert finished[3]["ok"] is False
+    assert "blocked: repeated identical tool call" in finished[3]["summary"]
+    assert any("Stop repeating the same call" in str(m.get("content", "")) for m in prov.messages_seen[3])
+    assert any("Doom-loop guard" in str(m.get("content", "")) for m in prov.messages_seen[4])

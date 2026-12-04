@@ -19,6 +19,7 @@ the backend WebSocket (Phase 4), and TTS can all subscribe to the same stream.
 from __future__ import annotations
 
 import contextvars
+import json
 import re
 import threading
 import time
@@ -1068,6 +1069,8 @@ class Agent:
         # that would deliver a blank bubble mid-task — nudge once to continue.
         empty_nudged = False
         check_nudged = False
+        last_call_sig: Optional[tuple[str, str]] = None
+        repeat_streak = 0
         # Question cards asked this turn — placed after everything else.
         deferred_cards: list[str] = []
         asked_card = False      # a real question card was shown this turn
@@ -1249,7 +1252,16 @@ class Agent:
             if room is not None:
                 from namma_agent.core.interactive import set_turn_text
                 set_turn_text("\n\n".join([*(x for x in segments if x), resp.content or ""]))
-            prefetched = self._run_parallel(resp.tool_calls, exposed, emit,
+            # Avoid prefetching calls that will be blocked by the doom-loop guard.
+            prefetch_candidates = []
+            sim_sig, sim_streak = last_call_sig, repeat_streak
+            for _tc in resp.tool_calls:
+                _sig = (_tc.name, json.dumps(_tc.args or {}, sort_keys=True, default=str))
+                sim_streak = (sim_streak + 1) if _sig == sim_sig else 1
+                sim_sig = _sig
+                if sim_streak < 4:
+                    prefetch_candidates.append(_tc)
+            prefetched = self._run_parallel(prefetch_candidates, exposed, emit,
                                             session_id, should_cancel)
             for tc in resp.tool_calls:
                 # Stop pressed while earlier tools in this batch ran: skip the rest.
@@ -1299,6 +1311,30 @@ class Agent:
                                      "content": (f"ERROR: '{name}' isn't available in this setup step."
                                     if setup_mode else
                                     f"ERROR: '{name}' isn't available to {room['role']} in this step.")})
+                    continue
+                call_sig = (name, json.dumps(args or {}, sort_keys=True, default=str))
+                repeat_streak = (repeat_streak + 1) if call_sig == last_call_sig else 1
+                last_call_sig = call_sig
+                if repeat_streak >= 4:
+                    from namma_agent.core.tools import ToolResult
+
+                    refused = ToolResult(
+                        ok=False,
+                        content="",
+                        error=(
+                            f"Doom-loop guard: '{name}' was called {repeat_streak} times in a row "
+                            "with identical arguments. Stop repeating it and change approach."
+                        ),
+                    )
+                    emit("tool_started", {"session_id": session_id, "tool": name,
+                                          "args": args, "call_id": tc.id})
+                    emit("tool_finished", {
+                        "session_id": session_id, "tool": name, "call_id": tc.id,
+                        "ok": False, "summary": "blocked: repeated identical tool call",
+                    })
+                    self.db.log_audit(session_id, name, args, refused.as_message_content(), False)
+                    messages.append({"role": "tool", "tool_call_id": tc.id,
+                                     "name": tc.name, "content": refused.as_message_content()})
                     continue
                 tools_used.append(name)
                 tool = self.registry.get(name)
@@ -1418,6 +1454,23 @@ class Agent:
                     "name": tc.name,
                     "content": _clip_tool_result(result.as_message_content(), result_limit),
                 })
+                if repeat_streak == 3:
+                    planner_role = room["role"] if room is not None else "Build"
+                    emit("planner", {
+                        "session_id": session_id,
+                        "branch": "build.doom_loop",
+                        "planner": planner_role,
+                        "detail": f"repeated {name} 3 times — changing approach",
+                    })
+                    messages.append({
+                        "role": "user",
+                        "content": (
+                            f"[build planner: You have called '{name}' 3 times in a row with "
+                            "identical arguments. Stop repeating the same call and change your "
+                            "approach — inspect the output, try a different tool or arguments, "
+                            "or explain what is blocking you.]"
+                        ),
+                    })
 
         # Teaching guard: a teaching turn that drew no visual of its own. Every concept
         # taught in the Learning Room must come with a picture, but the model regularly
