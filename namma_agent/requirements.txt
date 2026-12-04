@@ -53,7 +53,7 @@ segno                    # device pairing QR codes (Settings → Devices, Telegr
 #   upgrades the html fallback when pandoc is absent.
 markdown                 # convert_document: richer md → html fallback (optional)
 neonize>=0.12.4          # comms: QR-linked personal WhatsApp (NAMMA_WHATSAPP_MODE=qr; unofficial/ToS risk — see docs/COMMS.md). <0.12 bundles a whatsmeow WhatsApp rejects ("Client outdated", 405). Cloud-API WhatsApp needs none of this.
-protobuf>=7.36           # neonize 0.12.4's generated code needs runtime >= its 7.36 gencode
+protobuf>=7.36.2           # neonize 0.12.4's generated code needs runtime >= its 7.36 gencode
 
 # ── MEMORY (Engram — native, NO pip deps) ──────────────────────────
 # Long-term memory is in-process Python + SQLite (namma_agent/core/engram/).
