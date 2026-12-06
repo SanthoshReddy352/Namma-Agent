@@ -166,6 +166,115 @@ def test_deliver_falls_back_to_plain_on_parse_error():
     assert "hi" in calls[1]["text"] and "<there>" in calls[1]["text"]
 
 
+def _telegram_http_error(code: int, description: str):
+    """An HTTPError shaped like the real Bot API: a non-2xx status with the
+    failure as a JSON body (urllib raises on it; _post never returns the
+    dict, so faking a returned {"ok": false} would not test the real path)."""
+    import io
+    import json
+    from urllib.error import HTTPError
+
+    body = json.dumps({"ok": False, "error_code": code,
+                       "description": description}).encode()
+    return HTTPError("https://api.telegram.org/botx/sendMessage", code,
+                     "Forbidden" if code == 403 else "Bad Request", {},
+                     io.BytesIO(body))
+
+
+def test_deliver_records_blocked_error_when_both_attempts_fail():
+    ch = TelegramChannel(token="t", chat_id="42")
+
+    def fake_post(method, body, timeout=10):
+        raise _telegram_http_error(403, "Forbidden: bot was blocked by the user")
+
+    ch._post = fake_post
+    ch._deliver("hi")
+    assert ch.last_error is not None
+    assert ch.last_error["message"] == (
+        "Telegram says the bot is blocked. Open the bot in Telegram and press Start.")
+    assert ch.last_error["at"].endswith("Z")
+
+
+def test_deliver_records_chat_not_found_error():
+    ch = TelegramChannel(token="t", chat_id="42")
+
+    def fake_post(method, body, timeout=10):
+        raise _telegram_http_error(400, "Bad Request: chat not found")
+
+    ch._post = fake_post
+    ch._deliver("hi")
+    assert ch.last_error is not None
+    assert ch.last_error["message"] == "The chat id is wrong. Send /start to the bot again."
+
+
+def test_deliver_records_chat_not_found_when_plain_reply_has_no_description():
+    ch = TelegramChannel(token="t", chat_id="42")
+
+    def fake_post(method, body, timeout=10):
+        if body.get("parse_mode") == "HTML":
+            raise _telegram_http_error(400, "Bad Request: chat not found")
+        return {"ok": False}  # plain attempt also fails, with no description
+
+    ch._post = fake_post
+    ch._deliver("hi")
+    assert ch.last_error is not None
+    assert ch.last_error["message"] == "The chat id is wrong. Send /start to the bot again."
+
+
+def test_deliver_passes_through_http_error_with_unreadable_body():
+    from urllib.error import HTTPError
+
+    ch = TelegramChannel(token="t", chat_id="42")
+
+    def fake_post(method, body, timeout=10):
+        raise HTTPError("https://api.telegram.org/botx/sendMessage", 400,
+                        "Bad Request", {}, None)
+
+    ch._post = fake_post
+    ch._deliver("hi")
+    assert ch.last_error is not None
+    assert ch.last_error["message"] == "HTTP Error 400: Bad Request"
+
+
+def test_deliver_records_plain_text_of_unknown_errors():
+    ch = TelegramChannel(token="t", chat_id="42")
+    ch._post = lambda method, body, timeout=10: {
+        "ok": False, "error_code": 400, "description": "Bad Request: message is too long"}
+    ch._deliver("hi")
+    assert ch.last_error is not None
+    assert ch.last_error["message"] == "Bad Request: message is too long"
+
+
+def test_deliver_clears_error_when_plain_retry_succeeds():
+    ch = TelegramChannel(token="t", chat_id="42")
+
+    def fake_post(method, body, timeout=10):
+        if body.get("parse_mode") == "HTML":
+            return {"ok": False, "description": "Bad Request: can't parse entities"}
+        return {"ok": True}
+
+    ch._post = fake_post
+    ch._deliver("**hi**")
+    assert ch.last_error is None
+
+
+def test_deliver_clears_previous_error_on_success():
+    from urllib.error import HTTPError
+
+    ch = TelegramChannel(token="t", chat_id="42")
+
+    def failing_post(method, body, timeout=10):
+        raise HTTPError("https://api.telegram.org/botx/sendMessage", 403,
+                        "Forbidden", {}, None)
+
+    ch._post = failing_post
+    ch._deliver("hi")
+    assert ch.last_error is not None
+    ch._post = lambda method, body, timeout=10: {"ok": True}
+    ch._deliver("hi again")
+    assert ch.last_error is None
+
+
 # ── outbound media (photos / documents / send_file) ─────────────────────────────
 
 def test_resolve_media_maps_api_url_and_paths():
@@ -813,6 +922,24 @@ def test_manager_routes_to_named_channel():
     assert tg_sent == ["hey"]
 
 
+def test_manager_status_includes_telegram_last_error():
+    tg = TelegramChannel(token="t", chat_id="42")
+
+    def fake_post(method, body, timeout=10):
+        raise _telegram_http_error(400, "Bad Request: chat not found")
+
+    tg._post = fake_post
+    tg._deliver("hi")
+    mgr = _bare_manager(telegram=tg)
+    assert mgr.status()["telegram_last_error"]["message"] == (
+        "The chat id is wrong. Send /start to the bot again.")
+
+
+def test_manager_status_has_no_telegram_error_when_deliveries_succeed():
+    mgr = _bare_manager()
+    assert mgr.status()["telegram_last_error"] is None
+
+
 def test_manager_lists_and_routes_new_channels():
     sl = SlackChannel(webhook_url="https://hooks.slack.com/x")
     sl_sent = []
@@ -858,7 +985,8 @@ def test_manager_status_and_restart():
     mgr = _bare_manager(slack=sl)
     assert mgr.running is False
     assert mgr.status() == {"running": False, "available": ["slack"],
-                            "polling": [], "webhooks": []}
+                            "polling": [], "webhooks": [],
+                            "telegram_last_error": None}
 
     mgr.start_inbound(lambda *a, **k: ("ok", "s"), name="X")
     assert mgr.running is True
