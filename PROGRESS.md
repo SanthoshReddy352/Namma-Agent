@@ -4,7 +4,7 @@
 > and technical decisions. It replaced `Namma_Agent_Port.md` (Hermes parity) and
 > `STAND_OUT.md` (stand-out plan) on 2026-11-25. Both live on in git history.
 >
-> **Last updated:** 2026-11-30 · **Version:** 2.4.4 · **Tests:** see §1
+> **Last updated:** 2026-12-05 · **Version:** 2.4.4 · **Tests:** see §1
 
 ## How to use this file (rules)
 
@@ -2608,6 +2608,13 @@ From `STAND_OUT.md`:
 ---
 
 ## 10. Change log
+
+- **2026-12-05 (Telegram delivery failures surface in Settings → Messaging, #8; review fix on PR #23):** a blocked bot or a wrong chat id used to fail silently in the log while Telegram still looked connected.
+  - **Backend:** `TelegramChannel` now remembers the last delivery failure (`last_error`: `{"at", "message"}`) when both the HTML and the plain-text attempts in `_deliver()` fail, and clears it on the next success. `_delivery_error_message()` turns failures into one plain, fixable sentence: 403 / "bot was blocked" → "Telegram says the bot is blocked. Open the bot in Telegram and press Start."; "chat not found" → "The chat id is wrong. Send /start to the bot again."; anything else is passed through as Telegram worded it. No rule or default behaviour changed — a parse failure that the plain retry saves still delivers and clears the error.
+  - **Review fix:** the first version read the failure off a returned `{"ok": false}` dict, but the real Bot API answers a failed send with HTTP 400/403 *and* a JSON body, so `urllib` raises `HTTPError` and the description never reached the message — users saw "HTTP Error 400: Bad Request". New `_telegram_error_detail()` reads the `HTTPError` body and parses its `description`/`error_code`, falling back to `str(exc)` when the body is missing or unparseable; the plain-retry path also carries the first attempt's exception through now. Tests fake Telegram the way it really fails (an `HTTPError` with a JSON body), including the no-description plain reply and the unreadable-body fallback.
+  - **Status / UI:** `CommsManager.status()` carries `telegram_last_error` (flows through `service.comms_status()` / `/api/comms/status` unchanged), and the Telegram section of Settings → Messaging renders it via a new `TelegramDeliveryError` component with when it happened.
+  - **Tests:** 9 new tests in `test_comms.py` (blocked 403 and chat-not-found 400 as real `HTTPError`s with JSON bodies, unknown-error passthrough, plain-retry success clears, previous error cleared on success, no-description plain reply still names the chat, unreadable body falls back to the HTTP line, manager status carries the error / is None when deliveries succeed). `ruff check` clean on the changed files. §1 test counts are left untouched — the maintainer keeps those.
+  - **Screenshots:** before/after shots of Settings → Messaging taken against a running instance (dummy token, so Telegram answered 401 Unauthorized) — before is current dev with no banner, after is this branch with the banner; both linked in the PR. The "chat id is wrong" wording is covered by tests, not by these shots (it needs a real bot token).
 
 - **2026-12-04 (repo automation live: dev promoted, pull_request_target policy, Dependabot):**
   - `dev` (#19 dark-theme window fix by ctdpnh7nhz-alt, #29 automation) promoted to `main` as #30; `dev` fast-forwarded to `main` (`48dfd42`). `contributor-thanks` posted the "now in main" congratulations on #19 by itself (push run succeeded).

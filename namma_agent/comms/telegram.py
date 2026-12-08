@@ -334,15 +334,92 @@ def _chunk(text: str, limit: int = _MAX_CHARS) -> list[str]:
     return chunks
 
 
+# Plain-language versions of the delivery failures users actually hit, so
+# Settings → Messaging can tell them what to do instead of echoing the API.
+_BLOCKED_MESSAGE = ("Telegram says the bot is blocked. "
+                    "Open the bot in Telegram and press Start.")
+_WRONG_CHAT_MESSAGE = ("The chat id is wrong. "
+                       "Send /start to the bot again.")
+
+
+def _telegram_error_detail(exc: Exception) -> tuple[str, Optional[int]]:
+    """(description, code) from a failed send's exception.
+
+    The Bot API answers a failed send with HTTP 400/403 *and* a JSON body, so
+    ``urllib`` raises :class:`urllib.error.HTTPError` and the description
+    (``Bad Request: chat not found``) lives in that body — ``str(exc)`` is
+    only ``HTTP Error 400: Bad Request`` and never names the chat. When the
+    body is missing or unparseable, fall back to ``str(exc)`` and its code."""
+    code = getattr(exc, "code", None)
+    read = getattr(exc, "read", None)
+    if callable(read):
+        try:
+            body = read()
+        except Exception:  # noqa: BLE001
+            body = b""
+        if body:
+            try:
+                payload = json.loads(body.decode("utf-8", "replace"))
+            except ValueError:
+                payload = {}
+            if isinstance(payload, dict):
+                return (payload.get("description") or "",
+                        payload.get("error_code") or code)
+    return str(exc), code
+
+
+def _delivery_error_message(description: str = "", code: Optional[int] = None,
+                            exc: Optional[Exception] = None) -> str:
+    """Turn a Telegram send failure into one plain, fixable sentence.
+
+    ``description``/``code`` come from a ``{"ok": false}`` reply; ``exc`` from
+    a raised :class:`urllib.error.HTTPError` (or any other transport error),
+    whose JSON body carries the real description (see
+    :func:`_telegram_error_detail`). A 403 on sendMessage is, in practice, a
+    blocked/kicked bot; a 400 naming a missing chat is a wrong chat id.
+    Anything else is passed through as Telegram worded it."""
+    if exc is not None:
+        detail, detail_code = _telegram_error_detail(exc)
+        if not description:
+            description = detail
+        if code is None:
+            code = detail_code
+    text = (description or (str(exc) if exc is not None else "")).strip()
+    low = text.lower()
+    if "bot was blocked" in low or code == 403:
+        return _BLOCKED_MESSAGE
+    if "chat not found" in low:
+        return _WRONG_CHAT_MESSAGE
+    return text or "Telegram delivery failed."
+
+
 class TelegramChannel:
     def __init__(self, token: Optional[str] = None, chat_id: Optional[str] = None):
         self._token = token if token is not None else os.environ.get("NAMMA_TELEGRAM_TOKEN", "")
         self._chat_id = chat_id if chat_id is not None else os.environ.get("NAMMA_TELEGRAM_CHAT_ID", "")
         self._available = bool(self._token and self._chat_id)
+        # Last delivery failure ({"at": <UTC ISO>, "message": <plain sentence>}),
+        # or None when the last delivery succeeded. A blocked bot / wrong chat id
+        # fails silently in the log otherwise; Settings → Messaging reads this
+        # through the comms status instead.
+        self._last_error: Optional[dict] = None
 
     @property
     def available(self) -> bool:
         return self._available
+
+    @property
+    def last_error(self) -> Optional[dict]:
+        """The last Telegram delivery failure, or None when the last delivery
+        succeeded. A copy, so callers can't mutate the stored record."""
+        return dict(self._last_error) if self._last_error else None
+
+    def _record_delivery_error(self, description: str = "", code: Optional[int] = None,
+                               exc: Optional[Exception] = None) -> None:
+        self._last_error = {
+            "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "message": _delivery_error_message(description, code, exc),
+        }
 
     def send(self, text: str, reply_to: Optional[int] = None) -> bool:
         """Dispatch a message on a background thread. Returns True if dispatched.
@@ -378,7 +455,9 @@ class TelegramChannel:
 
     def _deliver(self, chunk: str, reply_to: Optional[int] = None) -> None:
         """Send one chunk as Telegram HTML; on a parse/format rejection, resend it
-        as plain text so a markdown edge case never drops the message."""
+        as plain text so a markdown edge case never drops the message. When both
+        attempts fail the message truly went nowhere, so the failure is remembered
+        (see :attr:`last_error`) for Settings → Messaging; a later success clears it."""
         base: dict = {"chat_id": self._chat_id}
         if reply_to:
             base["reply_parameters"] = {"message_id": reply_to, "allow_sending_without_reply": True}
@@ -387,15 +466,30 @@ class TelegramChannel:
                                 {**base, "text": _markdown_to_telegram_html(chunk),
                                  "parse_mode": "HTML"})
             if result.get("ok"):
+                self._last_error = None
                 return
             logger.warning("[telegram] send failed (%s); retrying as plain text",
                            result.get("description"))
+            html_error: str | Exception = result.get("description") or ""
         except Exception as exc:  # noqa: BLE001
             logger.warning("[telegram] send error (%s); retrying as plain text", exc)
+            html_error = exc
         try:
-            self._post("sendMessage", {**base, "text": _telegram_plain(chunk)})
+            plain_result = self._post("sendMessage", {**base, "text": _telegram_plain(chunk)})
+            if plain_result.get("ok"):
+                self._last_error = None
+                return
+            logger.warning("[telegram] plain send failed: %s",
+                           plain_result.get("description"))
+            description = plain_result.get("description") or ""
+            if not description and isinstance(html_error, str):
+                description = html_error
+            self._record_delivery_error(
+                description=description, code=plain_result.get("error_code"),
+                exc=html_error if isinstance(html_error, Exception) else None)
         except Exception as exc:  # noqa: BLE001
             logger.warning("[telegram] plain send error: %s", exc)
+            self._record_delivery_error(exc=exc)
 
     # -- interactive messages (Phase 8) ------------------------------------
 
