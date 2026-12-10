@@ -15,17 +15,27 @@ when the primary is unavailable or errors.
         - type: openai_compat
           model: llama3.1
           base_url: http://localhost:11434/v1
+
+Credential pools: a provider may carry several API keys for the SAME
+provider. Set ``OPENAI_API_KEY_2``, ``OPENAI_API_KEY_3``, ... next to the
+usual key var (or a comma-separated list in the var itself, or an
+``api_keys:`` list in config) and the registry builds one provider instance
+per key behind :class:`CredentialPool`. When a key is rate-limited (429) or
+rejected (quota/auth), the pool cools that key down and retries the same
+turn with the next one. A single key behaves exactly as before.
 """
 from __future__ import annotations
 
-from typing import Optional
+import os
+import time
+from typing import Callable, Optional
 
 from namma_agent.core.logger import logger
 
 from .anthropic_provider import AnthropicProvider
 from .base import LLMResponse, Provider, ProviderError, ThinkingCallback, TokenCallback
 from .bedrock_provider import BedrockProvider
-from .catalog import CATALOG, is_strict
+from .catalog import CATALOG, get_entry, is_strict
 from .cloud_compat import AzureProvider, VertexProvider
 from .google_provider import GoogleProvider
 from .openai_compat import OpenAICompatProvider
@@ -65,6 +75,7 @@ def build_provider(cfg: dict) -> Provider:
             f"Unknown provider type {ptype!r}. Known: {sorted(set(PROVIDER_TYPES))}"
         )
     cfg.pop("fallback", None)
+    _explicit_api_keys = cfg.get("api_keys")
     for key, val in _TYPE_DEFAULTS.get(ptype, {}).items():
         if not cfg.get(key):        # "" / None from a profile still gets the default
             cfg[key] = val
@@ -72,8 +83,183 @@ def build_provider(cfg: dict) -> Provider:
         # Borrowed adapter: read only this provider's own key var, never the
         # adapter's conventional one (OPENAI_API_KEY / ANTHROPIC_API_KEY).
         cfg.setdefault("key_fallback", False)
+    cooldown_s = cfg.pop("key_cooldown_s", DEFAULT_KEY_COOLDOWN_S)
+    cfg.pop("api_keys", None)  # consumed by _pool_keys below, not the adapter
     cls = PROVIDER_TYPES[ptype]
+    # Credential pool: several keys for this one provider. Cloud-SDK adapters
+    # (Bedrock / Vertex) authenticate through their SDK credential chain, not
+    # a single API key, so pooling does not apply to them.
+    entry = get_entry(ptype) or {}
+    keys = [] if entry.get("adapter") in ("bedrock", "vertex") else _pool_keys(
+        {**cfg, "api_keys": _explicit_api_keys})
+    if len(keys) > 1:
+        members = [cls(**{**cfg, "api_key": key}) for key in keys]
+        return CredentialPool(members, cooldown_s=cooldown_s)
+    if len(keys) == 1 and keys[0] != cfg.get("api_key"):
+        # e.g. only <VAR>_2 is set, or the var held "key," — use the clean key.
+        cfg["api_key"] = keys[0]
     return cls(**cfg)
+
+
+# ---------------------------------------------------------------------------
+# Credential pools — several API keys for ONE provider
+# ---------------------------------------------------------------------------
+
+#: How long a rate-limited / rejected key sits out before it is tried again.
+DEFAULT_KEY_COOLDOWN_S = 60.0
+
+#: Error text that means "this key is the problem", not the request: a rate
+#: limit, an exhausted quota, or a rejected credential. Anything else (a 400
+#: from a bad request, a network blip) must NOT burn the other keys.
+_KEY_ERROR_MARKERS = (
+    "429", "rate limit", "rate_limit", "ratelimit", "quota",
+    "freeusagelimit", "too many requests",
+    "401", "403", "unauthorized", "invalid api key", "invalid_api_key",
+    "authentication", "permission denied",
+)
+
+
+def _is_key_error(exc: Exception) -> bool:
+    blob = str(exc).lower()
+    return any(marker in blob for marker in _KEY_ERROR_MARKERS)
+
+
+def _split_keys(value) -> list[str]:
+    """One config/env value -> clean key list (comma-separated allowed)."""
+    if not value:
+        return []
+    if isinstance(value, (list, tuple)):
+        out: list[str] = []
+        for item in value:
+            out.extend(_split_keys(item))
+        return out
+    return [part.strip() for part in str(value).split(",") if part.strip()]
+
+
+def _pool_keys(cfg: dict) -> list[str]:
+    """Every key configured for this provider, in order, de-duplicated.
+
+    Sources, first match wins: an explicit ``api_keys:`` list or ``api_key:``
+    value in config (either may be comma-separated); otherwise the key env
+    var itself (comma-separated allowed) plus its numbered siblings
+    ``<VAR>_2``, ``<VAR>_3``, ... up to ``<VAR>_20``.
+    """
+    keys = _split_keys(cfg.get("api_keys")) or _split_keys(cfg.get("api_key"))
+    if not keys:
+        env = (cfg.get("api_key_env") or "").strip()
+        if env:
+            keys = _split_keys(os.environ.get(env))
+            for n in range(2, 21):
+                keys.extend(_split_keys(os.environ.get(f"{env}_{n}")))
+    seen: set[str] = set()
+    unique: list[str] = []
+    for key in keys:
+        if key not in seen:
+            seen.add(key)
+            unique.append(key)
+    return unique
+
+
+class CredentialPool(Provider):
+    """Several instances of the SAME provider, one per API key.
+
+    Implements the :class:`Provider` interface like :class:`ProviderChain`,
+    but the links differ only by credential. A key that answers 429 / quota /
+    auth errors is marked cooling down and the same turn is retried with the
+    next key; the pool then sticks with the key that worked. Key values are
+    never logged — only a key's position ("key 2 of 3").
+    """
+
+    # Member providers record their own usage; the pool must not count twice.
+    _metered = False
+
+    def __init__(self, providers: list[Provider],
+                 cooldown_s: float = DEFAULT_KEY_COOLDOWN_S,
+                 clock: Callable[[], float] = time.monotonic):
+        if not providers:
+            raise ValueError("CredentialPool needs at least one provider")
+        self._providers = providers
+        self._cooldown_s = max(0.0, float(cooldown_s))
+        self._clock = clock
+        self._cooling_until = [0.0] * len(providers)
+        self._cursor = 0  # index of the key to try first (last one that worked)
+        primary = providers[0]
+        self.name = primary.name
+        self.model = primary.model
+
+    @property
+    def active(self) -> Provider:
+        return self._providers[self._cursor]
+
+    @property
+    def timeout_s(self) -> float:
+        return float(sum(float(getattr(p, "timeout_s", 60.0) or 60.0)
+                         for p in self._providers))
+
+    @property
+    def max_retries(self) -> int:
+        return max(int(getattr(p, "max_retries", 1) or 1) for p in self._providers)
+
+    def is_available(self) -> bool:
+        return any(p.is_available() for p in self._providers)
+
+    def unavailable_reason(self) -> str:
+        if self.is_available():
+            return ""
+        return self._providers[0].unavailable_reason()
+
+    def _order(self) -> list[int]:
+        """Indices to try: from the cursor, skipping keys still cooling down.
+
+        If every key is cooling down, fall back to the one whose cooldown
+        ends soonest — a soft cooldown must not turn into a hard outage.
+        """
+        now = self._clock()
+        rotated = [(self._cursor + i) % len(self._providers)
+                   for i in range(len(self._providers))]
+        ready = [i for i in rotated if self._cooling_until[i] <= now]
+        if ready:
+            return ready
+        return [min(rotated, key=lambda i: self._cooling_until[i])]
+
+    def generate(
+        self,
+        messages: list[dict],
+        tools: Optional[list[dict]] = None,
+        stream: bool = False,
+        on_token: Optional[TokenCallback] = None,
+        on_thinking: Optional[ThinkingCallback] = None,
+    ) -> LLMResponse:
+        last_exc: Optional[Exception] = None
+        total = len(self._providers)
+        for idx in self._order():
+            provider = self._providers[idx]
+            if not provider.is_available():
+                continue
+            try:
+                resp = provider.generate(messages, tools=tools, stream=stream,
+                                         on_token=on_token, on_thinking=on_thinking)
+            except ProviderError as exc:
+                if not _is_key_error(exc):
+                    raise
+                last_exc = exc
+                self._cooling_until[idx] = self._clock() + self._cooldown_s
+                # Position only — never the key value, never the raw error
+                # (provider error bodies can echo request details).
+                logger.warning(
+                    "[pool] %s key %d of %d was rate-limited or rejected; "
+                    "cooling it down for %.0fs and trying the next key",
+                    provider.name, idx + 1, total, self._cooldown_s)
+                continue
+            self._cursor = idx
+            return resp
+        if last_exc is not None:
+            raise last_exc
+        raise ProviderError(
+            f"No {self.name} API key is available. {self.unavailable_reason()}")
+
+    def test_connection(self) -> bool:
+        return any(p.is_available() and p.test_connection() for p in self._providers)
 
 
 class ProviderChain(Provider):
