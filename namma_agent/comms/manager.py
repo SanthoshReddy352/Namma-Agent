@@ -85,12 +85,15 @@ class CommsManager:
 
     def status(self) -> dict:
         """Gateway snapshot for the UI: whether it's running and which channels
-        are configured / actively polling / webhook-driven."""
+        are configured / actively polling / webhook-driven, plus the last
+        Telegram delivery failure (None when deliveries succeed) so
+        Settings → Messaging can show why messages go nowhere."""
         return {
             "running": self.running,
             "available": self.channels(),
             "polling": [b.channel_name for b in self._inbound],
             "webhooks": sorted(self._webhooks.keys()),
+            "telegram_last_error": self.telegram.last_error,
         }
 
     def reload(self) -> None:

@@ -626,4 +626,4 @@ read [CONTRIBUTING.md](CONTRIBUTING.md), or say hi in
 
 ## License
 
-[MIT](LICENSE). © 2026 Santhosh Reddy and the Namma Agent contributors.
+[MIT](LICENSE). ? 2026 Santhosh Reddy and the Namma Agent contributors. See [docs/ASSETS.md](docs/ASSETS.md) for bundled image, icon, font, and sound origins/licences.

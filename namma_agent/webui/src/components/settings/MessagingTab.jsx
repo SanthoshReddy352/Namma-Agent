@@ -132,6 +132,25 @@ export function TrustControl() {
   );
 }
 
+// The last Telegram delivery failure, if any — a blocked bot or a wrong chat
+// id fails silently in the log otherwise, so the Telegram section surfaces it
+// in plain language with when it happened.
+function TelegramDeliveryError() {
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    fetchCommsStatus().then((s) => s && setError(s.telegram_last_error || null));
+  }, []);
+  if (!error) return null;
+
+  return (
+    <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-fg">
+      <span className="font-medium">Telegram delivery failed{error.at ? ` · ${new Date(error.at).toLocaleString()}` : ""}: </span>
+      {error.message}
+    </div>
+  );
+}
+
 // Settings → Messaging: the gateway, trust, and every channel's keys.
 export function MessagingTab({ form }) {
   const { data, cur, setC, env, setEnv, commitEnv } = form;
@@ -143,6 +162,7 @@ export function MessagingTab({ form }) {
         <Field label="Bot token"><Input type="password" placeholder={data.env_set?.NAMMA_TELEGRAM_TOKEN ? "•••••• (set)" : "not set"} value={env.NAMMA_TELEGRAM_TOKEN ?? ""} onChange={(v) => setEnv((e) => ({ ...e, NAMMA_TELEGRAM_TOKEN: v }))} onBlur={() => commitEnv("NAMMA_TELEGRAM_TOKEN")} /></Field>
         <Field label="Chat id"><Input placeholder={data.env_set?.NAMMA_TELEGRAM_CHAT_ID ? "(set)" : "not set"} value={env.NAMMA_TELEGRAM_CHAT_ID ?? ""} onChange={(v) => setEnv((e) => ({ ...e, NAMMA_TELEGRAM_CHAT_ID: v }))} onBlur={() => commitEnv("NAMMA_TELEGRAM_CHAT_ID")} /></Field>
         <Toggle label="Reply to inbound Telegram messages" checked={!!cur("comms.inbound_enabled", true)} onChange={(v) => setC("comms.inbound_enabled", v)} />
+        <TelegramDeliveryError />
       </Section>
       <Section title="Discord" hint="Webhook = send-only. To receive & reply, add a bot token (the bot dials out to Discord — works locally, no public URL). Enable the Message Content Intent in the Developer Portal.">
         <Field label="Webhook URL (outbound)"><Input type="password" placeholder={data.env_set?.NAMMA_DISCORD_WEBHOOK_URL ? "•••••• (set)" : "not set"} value={env.NAMMA_DISCORD_WEBHOOK_URL ?? ""} onChange={(v) => setEnv((e) => ({ ...e, NAMMA_DISCORD_WEBHOOK_URL: v }))} onBlur={() => commitEnv("NAMMA_DISCORD_WEBHOOK_URL")} /></Field>

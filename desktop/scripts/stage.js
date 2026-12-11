@@ -49,7 +49,10 @@ function stageWebui() {
   if (!args.has("--skip-webui-build") || !fs.existsSync(dist)) {
     log("building the web UI");
     if (!fs.existsSync(path.join(webui, "node_modules"))) run(IS_WIN ? "npm.cmd" : "npm", ["ci"], { cwd: webui, shell: IS_WIN });
-    run(IS_WIN ? "npm.cmd" : "npm", ["run", "build"], { cwd: webui, shell: IS_WIN });
+    run(IS_WIN ? "npm.cmd" : "npm", ["run", "build"], {
+      cwd: webui, shell: IS_WIN,
+      env: { ...process.env, NAMMA_AGENTATION: "0" },
+    });
   }
 }
 
