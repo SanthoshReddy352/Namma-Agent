@@ -9,9 +9,10 @@
     a tiny optional dep), else the fallback file.
   * Fallback file (``data/secrets.vault.json``) → values encrypted with
     **DPAPI** on Windows (real, user-bound encryption via ``crypt32``); on
-    POSIX the file is ``chmod 600`` and values are obfuscated with a
-    machine/user-derived XOR stream — honest caveat: that is *obfuscation*;
-    the file permission is the real protection there.
+    POSIX the file is ``chmod 600`` and values are obfuscated with an XOR
+    stream seeded by a random per-vault key file (``secrets.vault.key``, also
+    0600) — honest caveat: that is *obfuscation*; the file permission is the
+    real protection there.
 
 A names-only index (``data/secrets.index.json``) records what the vault holds
 (every backend), powering the Security tab's inventory without touching values.
@@ -174,12 +175,20 @@ def _dpapi(protect: bool, data: bytes) -> Optional[bytes]:
         ctypes.windll.kernel32.LocalFree(blob_out.pbData)
 
 
-def _xor_stream(data: bytes) -> bytes:
-    """Symmetric XOR keystream derived from user+machine (POSIX fallback).
-    Obfuscation, not encryption — the 0600 file mode is the actual barrier."""
-    seed = hashlib.sha256(
-        f"{os.environ.get('USER') or os.environ.get('USERNAME') or ''}"
-        f"|{uuid.getnode()}|namma-vault".encode()).digest()
+def _xor_stream(data: bytes, seed: Optional[bytes] = None) -> bytes:
+    """Symmetric XOR keystream (POSIX fallback). Obfuscation, not encryption —
+    the 0600 file mode is the actual barrier.
+
+    ``seed=None`` is the LEGACY ``xor:`` seed (``$USER`` + ``uuid.getnode()``),
+    kept only to read old vaults. It is unstable: where ``uuidd`` runs,
+    ``getnode()`` is a random node that changes whenever the daemon restarts,
+    so a value sealed one day decoded to garbage the next (a NUL byte in it
+    then crashed boot in :func:`bridge_env`). New values use ``xor2:`` with a
+    random per-vault key file instead — see :meth:`FileBackend._key`."""
+    if seed is None:
+        seed = hashlib.sha256(
+            f"{os.environ.get('USER') or os.environ.get('USERNAME') or ''}"
+            f"|{uuid.getnode()}|namma-vault".encode()).digest()
     out = bytearray()
     counter = 0
     while len(out) < len(data):
@@ -188,12 +197,56 @@ def _xor_stream(data: bytes) -> bytes:
     return bytes(b ^ k for b, k in zip(data, out))
 
 
+def _plausible_secret(raw: bytes) -> Optional[str]:
+    """Strict-decode an unsealed value; None if it is not a clean single-line
+    UTF-8 string. Secrets are tokens/keys — a control char (NUL above all)
+    means the value was unsealed with the wrong key, and handing it on would
+    poison ``os.environ`` (``ValueError: embedded null byte``)."""
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+    if not text or any(ord(c) < 32 or ord(c) == 127 for c in text):
+        return None
+    return text
+
+
 class FileBackend:
     name = "encrypted-file"
 
     def __init__(self, path: Path):
         self._path = path
+        self._key_path = path.with_suffix(".key")
         self._lock = threading.Lock()
+        self._warned: set[str] = set()
+
+    def _key(self) -> Optional[bytes]:
+        """The per-vault 32-byte XOR seed (``<vault>.key``, 0600), created on
+        first use. Stable across reboots, daemons and NIC changes — unlike the
+        legacy user+MAC seed. Losing it loses the POSIX vault values, exactly
+        like losing the vault file itself."""
+        try:
+            key = self._key_path.read_bytes()
+            if len(key) == 32:
+                return key
+        except OSError:
+            pass
+        try:
+            self._key_path.parent.mkdir(parents=True, exist_ok=True)
+            fd = os.open(self._key_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:  # a racing writer made it first — use theirs
+            try:
+                key = self._key_path.read_bytes()
+            except OSError:
+                return None
+            return key if len(key) == 32 else None
+        except OSError as exc:
+            logger.warning("[secrets] cannot create vault key %s: %s", self._key_path, exc)
+            return None
+        key = os.urandom(32)
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(key)
+        return key
 
     def _load(self) -> dict:
         try:
@@ -219,20 +272,28 @@ class FileBackend:
             if sealed is None:
                 return None
             return "dpapi:" + base64.b64encode(sealed).decode()
-        return "xor:" + base64.b64encode(_xor_stream(raw)).decode()
+        key = self._key()
+        if key is None:
+            return None
+        return "xor2:" + base64.b64encode(_xor_stream(raw, key)).decode()
 
-    def _unseal(self, sealed: str) -> Optional[str]:
+    def _unseal(self, sealed: str) -> tuple[Optional[str], str]:
+        """(plaintext or None, kind). None = unreadable here (wrong machine,
+        wrong user, lost key file, legacy seed drifted)."""
         try:
             kind, b64 = sealed.split(":", 1)
             raw = base64.b64decode(b64)
         except ValueError:
-            return None
+            return None, ""
         if kind == "dpapi":
             plain = _dpapi(False, raw) if IS_WINDOWS else None
-            return plain.decode("utf-8", errors="replace") if plain is not None else None
-        if kind == "xor":
-            return _xor_stream(raw).decode("utf-8", errors="replace")
-        return None
+            return (_plausible_secret(plain) if plain is not None else None), kind
+        if kind == "xor2":
+            key = self._key()
+            return (_plausible_secret(_xor_stream(raw, key)) if key else None), kind
+        if kind == "xor":  # legacy — readable only while user+getnode() still match
+            return _plausible_secret(_xor_stream(raw)), kind
+        return None, kind
 
     def set(self, key: str, value: str) -> bool:
         sealed = self._seal(value)
@@ -247,7 +308,22 @@ class FileBackend:
     def get(self, key: str) -> Optional[str]:
         with self._lock:
             sealed = self._load().get(key)
-        return self._unseal(sealed) if sealed else None
+        if not sealed:
+            return None
+        value, kind = self._unseal(sealed)
+        if value is None:
+            if key not in self._warned:  # once — the redaction map re-reads every 60s
+                self._warned.add(key)
+                logger.warning(
+                    "[secrets] %s is in the vault but cannot be decoded on this machine "
+                    "(sealed under another identity/key) — re-enter it in Settings", key)
+            return None
+        if kind == "xor":  # migrate a still-readable legacy value to the stable seed
+            try:
+                self.set(key, value)
+            except Exception as exc:  # noqa: BLE001 — reading must not fail on this
+                logger.warning("[secrets] re-sealing legacy %s failed: %s", key, exc)
+        return value
 
     def delete(self, key: str) -> bool:
         with self._lock:
@@ -376,7 +452,11 @@ def bridge_env() -> list[str]:
             continue  # a live env var wins — never silently overridden
         value = store.get(name)
         if value:
-            os.environ[name] = value
+            try:
+                os.environ[name] = value
+            except ValueError as exc:  # e.g. embedded NUL — never take boot down
+                logger.warning("[secrets] skipped %s: unusable value (%s)", name, exc)
+                continue
             bridged.append(name)
     if bridged:
         logger.info("[secrets] bridged %d vault secret(s) into the environment",
@@ -472,7 +552,11 @@ _SECRET_NAME_RE = re.compile(r"(TOKEN|SECRET|API_?KEY|PASSWORD|PASSWD|WEBHOOK)",
                              re.IGNORECASE)
 _MIN_SECRET_LEN = 8
 
-_red_lock = threading.Lock()
+# Reentrant: building the map reads the vault, and a vault read may LOG (e.g.
+# "cannot decode X"), whose RedactingFilter calls back into _redaction_map on
+# the same thread. A plain Lock deadlocked the whole process there.
+_red_lock = threading.RLock()
+_red_building = False  # guarded by _red_lock; a nested call gets the old cache
 _red_cache: list[tuple[str, str]] = []  # (value, name), longest value first
 _red_built_at = 0.0
 _RED_TTL = 60.0
@@ -486,26 +570,34 @@ def refresh_redaction() -> None:
 
 
 def _redaction_map() -> list[tuple[str, str]]:
-    global _red_built_at, _red_cache
+    global _red_built_at, _red_cache, _red_building
     with _red_lock:
         now = time.time()
-        if now - _red_built_at < _RED_TTL:
+        if _red_building or now - _red_built_at < _RED_TTL:
             return _red_cache
-        found: dict[str, str] = {}
-        for name, value in os.environ.items():
-            value = (value or "").strip()
-            if _SECRET_NAME_RE.search(name) and len(value) >= _MIN_SECRET_LEN:
-                found.setdefault(value, name)
-        store = _STORE  # only consult an already-built vault — no I/O storms
-        if store is not None:
-            for name in store.names():
-                value = store.get(name) or ""
-                if len(value) >= _MIN_SECRET_LEN:
-                    found.setdefault(value, name)
-        # Longest values first, so a secret containing another masks cleanly.
-        _red_cache = sorted(found.items(), key=lambda kv: -len(kv[0]))
-        _red_built_at = now
+        _red_building = True
+        try:
+            _red_cache = _build_redaction_map()
+            _red_built_at = now
+        finally:
+            _red_building = False
         return _red_cache
+
+
+def _build_redaction_map() -> list[tuple[str, str]]:
+    found: dict[str, str] = {}
+    for name, value in os.environ.items():
+        value = (value or "").strip()
+        if _SECRET_NAME_RE.search(name) and len(value) >= _MIN_SECRET_LEN:
+            found.setdefault(value, name)
+    store = _STORE  # only consult an already-built vault — no I/O storms
+    if store is not None:
+        for name in store.names():
+            value = store.get(name) or ""
+            if len(value) >= _MIN_SECRET_LEN:
+                found.setdefault(value, name)
+    # Longest values first, so a secret containing another masks cleanly.
+    return sorted(found.items(), key=lambda kv: -len(kv[0]))
 
 
 def redact(text: str) -> str:

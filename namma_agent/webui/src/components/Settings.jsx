@@ -163,7 +163,7 @@ export default function Settings({ onClose, section, onSectionChange, theme, onT
 
                 {tab === "Routines" && <RoutinesTab />}
                 {tab === "Watchers" && <WatchersTab />}
-                {tab === "Learning" && <LearningTab />}
+                {tab === "Learning" && <LearningTab assistantName={get(data, "config.assistant.name", "Namma Agent")} />}
 
                 {tab === "Status" && <StatusTab />}
 

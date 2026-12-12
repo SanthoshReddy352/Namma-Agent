@@ -29,6 +29,20 @@ const HELP_TEXT = `Commands you can type:
 - **!\`<command>\`** — run a shell command, e.g. \`!df -h\`
 - **/help** — show this list`;
 
+// Issue #55: starter prompts on the empty chat screen. Different sets per
+// mode; clicking one fills the composer (the user can still edit it).
+const AGENT_STARTERS = [
+  "Summarise a PDF I upload",
+  "Find files larger than 100 MB in my Downloads",
+  "Teach me binary search",
+  "What's the latest activity in my Downloads?",
+];
+const CHAT_STARTERS = [
+  "Draft a polite follow-up email",
+  "Explain what a closure is in JavaScript",
+  "Plan a three-day trip to Lisbon",
+];
+
 // The main conversation surface. State (messages, WS turn channel, mode, …)
 // comes from the shared app context via the router Outlet.
 export default function ChatView() {
@@ -176,6 +190,13 @@ export default function ChatView() {
   }
 
   const empty = messages.length === 0;
+  // Issue #55: starter prompts on the empty chat screen — hidden inside a room
+  // (rooms have their own placeholders) and chosen by mode.
+  const starterPrompts = useMemo(() => (room ? [] : (mode === "chat" ? CHAT_STARTERS : AGENT_STARTERS)), [mode, room]);
+  const [starterFill, setStarterFill] = useState(null);
+  // Clicking a chip fills the composer with the prompt; it is never sent, so
+  // the user can edit it first.
+  function pickStarter(prompt) { setStarterFill({ text: prompt }); }
   const lastAssistantId = [...messages].reverse().find((m) => m.role === "assistant")?.id;
   const busy = status === "thinking" || status === "queued";
   // Phase 6: STABLE context values. An inline object/function here would hand
@@ -249,7 +270,19 @@ export default function ChatView() {
               <Composer draftKey={draftKeyFor(currentSessionId?.())} skills={skills} onSend={handleSend} onStop={stop} busy={busy} mode={mode} setMode={setMode} autoFocus name={assistantName}
                         handsfree={handsfree} setHandsfree={setHandsfree} handsfreeStatus={handsfreeStatus}
                         modelLabel={modelLabel} onOpenModelPicker={() => setPickerOpen(true)}
-                        room={room} projectMode={projectMode} setProjectMode={setProjectMode} />
+                        room={room} projectMode={projectMode} setProjectMode={setProjectMode} fillRequest={starterFill} />
+              {/* Starter prompts (issue #55): under the composer, only on an
+                  empty chat outside a room. Clicking one fills the composer. */}
+              {starterPrompts.length > 0 && (
+                <div className="flex flex-wrap justify-center gap-2 mt-6" data-testid="starter-prompts">
+                  {starterPrompts.map((p) => (
+                    <button key={p} type="button" onClick={() => pickStarter(p)}
+                            className="inline-flex items-center rounded-full border border-border bg-surface-raised px-3.5 py-2 text-sm text-fg hover:bg-surface-hover transition">
+                      {p}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         ) : (

@@ -1,7 +1,7 @@
 {
   "name": "namma-agent-desktop",
   "productName": "Namma Agent",
-  "version": "2.4.4",
+  "version": "2.4.5",
   "description": "Namma Agent desktop app: the Electron shell around the local Namma Agent backend.",
   "main": "src/main.js",
   "author": "Namma Agent contributors",
@@ -21,7 +21,7 @@
     "ws": "8.23.1"
   },
   "devDependencies": {
-    "electron": "45.5.0",
+    "electron": "45.6.1",
     "electron-builder": "26.18.1"
   }
 }
