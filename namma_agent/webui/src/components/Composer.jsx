@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { loadDraft, NEW_CHAT, saveDraft } from "../drafts.js";
 import { uploadFile } from "../api.js";
 import SelectMenu from "./ui/SelectMenu.jsx";
@@ -73,6 +73,9 @@ export default function Composer({ onSend, onStop, busy, mode, setMode, autoFocu
   const [uploading, setUploading] = useState(false);
   const [recording, setRecording] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [hintIndex, setHintIndex] = useState(0);
+  const [hintsDismissed, setHintsDismissed] = useState(false);
+  const hintListId = useId();
   const fileRef = useRef(null);
   const recRef = useRef(null);
   const taRef = useRef(null);
@@ -192,21 +195,40 @@ export default function Composer({ onSend, onStop, busy, mode, setMode, autoFocu
   } else if (text.startsWith("!")) {
     hints = BANG_HINT;
   }
+  // Keyboard picking (issue #54): the highlighted row, clamped when the list
+  // shrinks as you type. Escape hides the list until the text changes again.
+  const hintsOpen = Boolean(hints && hints.length > 0 && !hintsDismissed);
+  const lastHint = hints && hints.length ? hints.length - 1 : 0;
+  const activeIndex = Math.min(hintIndex, lastHint);
+  const activeHint = hints && hints.length ? hints[activeIndex] : null;
+  const activeHintId = hintsOpen && activeHint ? `${hintListId}-${activeIndex}` : undefined;
+  function pickHint(h) {
+    if (!h || h.cmd.includes("<")) return false;
+    setText(h.cmd + " ");
+    setHintIndex(0);
+    setHintsDismissed(true); // the command is filled: hide the list until text changes again
+    taRef.current?.focus();
+    return true;
+  }
 
   return (
     <div className="relative rounded-2xl border border-border/80 bg-surface-raised/80 backdrop-blur-md shadow-soft">
       {dictErr && (
         <div role="alert" className="absolute -top-8 left-2 right-2 truncate text-sm text-danger">{dictErr}</div>
       )}
-      {hints && hints.length > 0 && (
-        <div className="absolute bottom-full mb-2 left-0 right-0 rounded-xl border border-border bg-surface-raised shadow-pop overflow-hidden">
-          {hints.map((h) => (
-            <button key={h.cmd} type="button"
-                    onClick={() => { if (h.cmd.includes("<")) return; setText(h.cmd + " "); }}
-                    className="w-full flex items-center gap-3 px-3 py-2 text-left hover:bg-surface-hover">
+      {hintsOpen && (
+        <div id={hintListId} role="listbox" aria-label="Command hints"
+             className="absolute bottom-full mb-2 left-0 right-0 rounded-xl border border-border bg-surface-raised shadow-pop overflow-hidden">
+          {hints.map((h, i) => (
+            <div key={h.cmd} id={`${hintListId}-${i}`} role="option"
+                 aria-selected={i === activeIndex}
+                 onMouseMove={() => setHintIndex(i)}
+                 onClick={() => pickHint(h)}
+                 className={`w-full flex items-center gap-3 px-3 py-2 text-left cursor-pointer
+                   ${i === activeIndex ? "bg-surface-hover" : ""}`}>
               <span className="font-mono text-sm text-brand-deep shrink-0">{h.cmd}</span>
               <span className="text-sm text-fg-muted truncate">{h.skill ? "Skill · " : ""}{h.desc}</span>
-            </button>
+            </div>
           ))}
         </div>
       )}
@@ -231,14 +253,25 @@ export default function Composer({ onSend, onStop, busy, mode, setMode, autoFocu
           ref={taRef}
           value={text}
           autoFocus={autoFocus}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => { setText(e.target.value); setHintIndex(0); setHintsDismissed(false); }}
           onKeyDown={(e) => {
+            // Command hints own the arrows/Tab/Enter/Escape while they're open.
+            if (hintsOpen) {
+              if (e.key === "ArrowDown") { e.preventDefault(); setHintIndex(activeIndex >= lastHint ? 0 : activeIndex + 1); return; }
+              if (e.key === "ArrowUp") { e.preventDefault(); setHintIndex(activeIndex <= 0 ? lastHint : activeIndex - 1); return; }
+              if (e.key === "Escape") { e.preventDefault(); setHintsDismissed(true); return; }
+              if ((e.key === "Tab" || (e.key === "Enter" && !e.shiftKey)) && pickHint(activeHint)) {
+                e.preventDefault(); return;
+              }
+            }
             if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); return; }
             // opencode-style: Tab flips Build ⇄ Plan in an empty project composer.
             if (e.key === "Tab" && !e.shiftKey && room?.room === "projects" && !text && setProjectMode) {
               e.preventDefault(); setProjectMode(projectMode === "plan" ? "build" : "plan");
             }
           }}
+          aria-activedescendant={activeHintId}
+          aria-autocomplete="list"
           rows={1}
           placeholder={room ? (ROOM_PLACEHOLDER[room.room === "projects" ? (projectMode === "plan" ? "mensor" : "faber") : room.id] || `Message ${room.role}…`)
             : mode === "chat" ? `Message ${name}…`
