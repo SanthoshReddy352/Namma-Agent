@@ -2611,6 +2611,8 @@ From `STAND_OUT.md`:
 
 ## 10. Change log
 
+- **2026-12-12 (Android dependency bumps from Dependabot #46, with the Gradle wrapper held at 9.1.0):** #46 failed CI at configuration time because its Gradle wrapper bump (9.1.0 → 9.9.3) is past 9.6, which removed `org.gradle.api.problems.internal.InternalProblems`, an internal API that AGP 8.13.2 still uses. The wrapper (`gradle-wrapper.properties`, `gradle-wrapper.jar`, `gradlew`, `gradlew.bat`) stays on dev's 9.1.0; the other 13 bumps are kept: AGP 8.13.0 → 8.13.2, Kotlin (android, compose, serialization plugins) 2.2.20 → 2.5.0, navigation-compose 2.9.4 → 2.10.2, okhttp + mockwebserver 4.12.0 → 4.12.1, kotlinx-serialization-json 1.9.0 → 1.13.0, kotlinx-coroutines-android 1.10.2 → 1.11.0, datastore-preferences 1.1.7 → 1.3.0, work-runtime-ktx 2.10.3 → 2.12.0, core-splashscreen 1.0.1 → 1.2.0, robolectric 4.15.1 → 4.18.1. `.github/dependabot.yml` now ignores `gradle-wrapper` >= 9.6 so the bump is not proposed again before the AGP 9 migration (AGP 9 changes how Kotlin is applied, so it needs its own planned change). Verified by the PR's "Android app (build + screen tests)" CI job; no local Android SDK here. Release signing config and keystore untouched.
+
 - **2026-12-12 (contributor PRs #65 and #66 merged into dev):** #66 conflicted with #63 only in `src/test/composerHints.test.jsx` (both PRs added it) and the change log; resolved by the maintainer by keeping #66's file and appending #63's two assistant-name tests. Together on dev: web UI `npm test` **196 passed** (30 files), `npm run build` passed.
 
 - **2026-12-12 (web UI: starter prompts on the empty chat, #55):** the empty chat
