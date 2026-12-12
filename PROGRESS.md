@@ -2611,13 +2611,8 @@ From `STAND_OUT.md`:
 
 ## 10. Change log
 
-- **2026-12-12 (web UI: keyboard-pickable command hints, #54):** the `/` and `!` hint list in the chat composer now works without the mouse. `Composer.jsx` keeps a highlighted index while the list is open: ArrowUp/ArrowDown move it (wrapping), Tab or Enter fill the highlighted command plus a space, and Escape hides the list until the text changes again. Enter still sends when no list is open and Shift+Enter still adds a newline; the projects-room Tab (Build ⇄ Plan) shortcut is untouched because it only fires on an empty composer. The list is now `role="listbox"` with `role="option"` rows carrying `aria-selected`, and the textarea gets `aria-activedescendant` + `aria-autocomplete="list"`. Tests: new `src/test/composerHints.test.jsx` (6 tests: /de + ArrowDown + Enter fills and sends nothing, wrap + Tab, aria-activedescendant, Escape then Enter sends, Shift+Enter newline, projects Tab). Web UI: `npm test` — 188 passed (182 before). Python suite not run (UI-only change).
+- **2026-12-12 (contributor PRs #65 and #66 merged into dev):** #66 conflicted with #63 only in `src/test/composerHints.test.jsx` (both PRs added it) and the change log; resolved by the maintainer by keeping #66's file and appending #63's two assistant-name tests. Together on dev: web UI `npm test` **196 passed** (30 files), `npm run build` passed.
 
-- **2026-12-12 (Docs, #58):** Refresh the architecture diagram with built-in Engram memory, current surfaces and tool registry; remove the obsolete Cognee service.
-
-- **2026-12-12 (contributor PRs merged into dev after 2.4.5):** #64 bundles JetBrains Mono (`@fontsource/jetbrains-mono`, Latin 400 + 600, imported in `main.jsx`) so code blocks no longer fall back to each machine's `ui-monospace` (#56); #63 configured assistant name in hints (#57, entry below); #48 `sendToSession()` appends the user bubble at once (#24, new `sendToSession.test.jsx`). Each PR's CI passed; together on dev: web UI `npm test` **187 passed** (29 files), `npm run build` passed. #66 (#54) and #67 (#58) are approved but wait on a rebase; #65 (#55) has changes requested.
-
-- **2026-12-12 (web UI: configured assistant name in hints, #57):** `/clear`, the weekly self-review and the Telegram hints kept hard-coding "Namma Agent" after a rename. `Composer.jsx` now builds the slash-command list from its `name` prop, and `MessagingTab`/`LearningTab` read `config.assistant.name` (the same source `WhatsAppPanel` already uses). New tests (`composerHints.test.jsx` + `settingsSections.test.jsx` additions) fail against the hard-coded text and pass with the configured name. Web UI: `npm test` — **186 passed**; `npm run build` — passed. Python tests not run (UI-only change).
 - **2026-12-12 (web UI: starter prompts on the empty chat, #55):** the empty chat
   screen (`ChatView.jsx` empty branch) now shows 3-4 starter prompt chips under the
   composer, set-specific (agent mode vs chat mode), hidden when `room` is set.
@@ -2631,6 +2626,14 @@ From `STAND_OUT.md`:
   composer textarea and does not send, chat-mode set differs, chips hidden in a
   room). Web UI: `npm test` — 190 passed (30 files). Python suite not rerun (no
   Python changes).
+
+- **2026-12-12 (web UI: keyboard-pickable command hints, #54):** the `/` and `!` hint list in the chat composer now works without the mouse. `Composer.jsx` keeps a highlighted index while the list is open: ArrowUp/ArrowDown move it (wrapping), Tab or Enter fill the highlighted command plus a space, and Escape hides the list until the text changes again. Enter still sends when no list is open and Shift+Enter still adds a newline; the projects-room Tab (Build ⇄ Plan) shortcut is untouched because it only fires on an empty composer. The list is now `role="listbox"` with `role="option"` rows carrying `aria-selected`, and the textarea gets `aria-activedescendant` + `aria-autocomplete="list"`. Tests: new `src/test/composerHints.test.jsx` (6 tests: /de + ArrowDown + Enter fills and sends nothing, wrap + Tab, aria-activedescendant, Escape then Enter sends, Shift+Enter newline, projects Tab). Web UI: `npm test` — 188 passed (182 before). Python suite not run (UI-only change).
+
+- **2026-12-12 (Docs, #58):** Refresh the architecture diagram with built-in Engram memory, current surfaces and tool registry; remove the obsolete Cognee service.
+
+- **2026-12-12 (contributor PRs merged into dev after 2.4.5):** #64 bundles JetBrains Mono (`@fontsource/jetbrains-mono`, Latin 400 + 600, imported in `main.jsx`) so code blocks no longer fall back to each machine's `ui-monospace` (#56); #63 configured assistant name in hints (#57, entry below); #48 `sendToSession()` appends the user bubble at once (#24, new `sendToSession.test.jsx`). Each PR's CI passed; together on dev: web UI `npm test` **187 passed** (29 files), `npm run build` passed. #66 (#54) and #67 (#58) are approved but wait on a rebase; #65 (#55) has changes requested.
+
+- **2026-12-12 (web UI: configured assistant name in hints, #57):** `/clear`, the weekly self-review and the Telegram hints kept hard-coding "Namma Agent" after a rename. `Composer.jsx` now builds the slash-command list from its `name` prop, and `MessagingTab`/`LearningTab` read `config.assistant.name` (the same source `WhatsAppPanel` already uses). New tests (`composerHints.test.jsx` + `settingsSections.test.jsx` additions) fail against the hard-coded text and pass with the configured name. Web UI: `npm test` — **186 passed**; `npm run build` — passed. Python tests not run (UI-only change).
 
 - **2026-12-12 (release 2.4.5):** PR #68 (dev → main, admin merge) and tag `v2.4.5`. The release run passed every job: Windows/macOS ×2/Linux installers, desktop app, Android, web UI tarball. The Linux AppImage smoke test passed on glibc 2.36 and 2.35, and the release has 11 assets, published (not draft). `[ ]` winget 2.4.5 manifest not prepared. `[ ]` VPS/desktop/phone not updated to 2.4.5.
 
