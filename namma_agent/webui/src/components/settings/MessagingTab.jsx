@@ -154,11 +154,14 @@ function TelegramDeliveryError() {
 // Settings → Messaging: the gateway, trust, and every channel's keys.
 export function MessagingTab({ form }) {
   const { data, cur, setC, env, setEnv, commitEnv } = form;
+  // The assistant's display name is configurable; user-facing copy must not
+  // hard-code the default (same source WhatsAppPanel reads below).
+  const assistantName = get(data, "config.assistant.name", "Namma Agent");
   return (
     <>
       <GatewayControl />
       <TrustControl />
-      <Section title="Telegram" hint="Chat with Namma Agent from your phone (outbound + inbound). Stored in .env.">
+      <Section title="Telegram" hint={`Chat with ${assistantName} from your phone (outbound + inbound). Stored in .env.`}>
         <Field label="Bot token"><Input type="password" placeholder={data.env_set?.NAMMA_TELEGRAM_TOKEN ? "•••••• (set)" : "not set"} value={env.NAMMA_TELEGRAM_TOKEN ?? ""} onChange={(v) => setEnv((e) => ({ ...e, NAMMA_TELEGRAM_TOKEN: v }))} onBlur={() => commitEnv("NAMMA_TELEGRAM_TOKEN")} /></Field>
         <Field label="Chat id"><Input placeholder={data.env_set?.NAMMA_TELEGRAM_CHAT_ID ? "(set)" : "not set"} value={env.NAMMA_TELEGRAM_CHAT_ID ?? ""} onChange={(v) => setEnv((e) => ({ ...e, NAMMA_TELEGRAM_CHAT_ID: v }))} onBlur={() => commitEnv("NAMMA_TELEGRAM_CHAT_ID")} /></Field>
         <Toggle label="Reply to inbound Telegram messages" checked={!!cur("comms.inbound_enabled", true)} onChange={(v) => setC("comms.inbound_enabled", v)} />
