@@ -1095,10 +1095,15 @@ export function useNammaAgent() {
   // the Learning Room to build/modify a topic's path in its overview thread while
   // the learner stays on the dashboard. Events route back by session_id.
   const sendToSession = useCallback((sessionId, text, mode = "agent") => {
-    if (!sessionId || !wsRef.current || wsRef.current.readyState !== 1) return false;
+    const clean = (text || "").trim();
+    if (!sessionId || !clean || !wsRef.current || wsRef.current.readyState !== 1) return false;
     const turnRef = "t" + nextId();
-    patch(sessionId, () => ({ status: "thinking", turnRef }));
-    wsRef.current.send(JSON.stringify({ type: "user_input", text, session_id: sessionId, mode, turn_ref: turnRef }));
+    patch(sessionId, (cur) => ({
+      messages: [...(cur.messages || []), { id: nextId(), role: "user", content: clean, at: now() }],
+      status: "thinking",
+      turnRef,
+    }));
+    wsRef.current.send(JSON.stringify({ type: "user_input", text: clean, session_id: sessionId, mode, turn_ref: turnRef }));
     return true;
   }, [patch]);
 
