@@ -27,6 +27,8 @@ turn with the next one. A single key behaves exactly as before.
 from __future__ import annotations
 
 import os
+import re
+import threading
 import time
 from typing import Callable, Optional
 
@@ -93,7 +95,11 @@ def build_provider(cfg: dict) -> Provider:
     keys = [] if entry.get("adapter") in ("bedrock", "vertex") else _pool_keys(
         {**cfg, "api_keys": _explicit_api_keys})
     if len(keys) > 1:
-        members = [cls(**{**cfg, "api_key": key}) for key in keys]
+        # One attempt per key: the pool itself is the retry, so a limited
+        # key fails over at once instead of sleeping through its own
+        # max_retries backoff first.
+        members = [cls(**{**cfg, "api_key": key, "max_retries": 1})
+                   for key in keys]
         return CredentialPool(members, cooldown_s=cooldown_s)
     if len(keys) == 1 and keys[0] != cfg.get("api_key"):
         # e.g. only <VAR>_2 is set, or the var held "key," — use the clean key.
@@ -112,16 +118,21 @@ DEFAULT_KEY_COOLDOWN_S = 60.0
 #: limit, an exhausted quota, or a rejected credential. Anything else (a 400
 #: from a bad request, a network blip) must NOT burn the other keys.
 _KEY_ERROR_MARKERS = (
-    "429", "rate limit", "rate_limit", "ratelimit", "quota",
+    "rate limit", "rate_limit", "ratelimit", "quota",
     "freeusagelimit", "too many requests",
-    "401", "403", "unauthorized", "invalid api key", "invalid_api_key",
-    "authentication", "permission denied",
+    "invalid api key", "invalid_api_key", "incorrect api key",
+    "api key not valid", "authentication failed", "authentication error",
 )
+
+#: Status codes match as whole numbers only: "140129 tokens" contains
+#: "401" but is a context-length 400, not a rejected key.
+_KEY_ERROR_STATUS = re.compile(r"\b(401|403|429)\b")
 
 
 def _is_key_error(exc: Exception) -> bool:
     blob = str(exc).lower()
-    return any(marker in blob for marker in _KEY_ERROR_MARKERS)
+    return bool(_KEY_ERROR_STATUS.search(blob)) or any(
+        marker in blob for marker in _KEY_ERROR_MARKERS)
 
 
 def _split_keys(value) -> list[str]:
@@ -178,7 +189,10 @@ class CredentialPool(Provider):
                  clock: Callable[[], float] = time.monotonic):
         if not providers:
             raise ValueError("CredentialPool needs at least one provider")
-        self._providers = providers
+        # Not _providers: service.info() reads that name on a chain to
+        # list its links, and a pool is ONE provider with several keys.
+        self._members = providers
+        self._lock = threading.Lock()
         self._cooldown_s = max(0.0, float(cooldown_s))
         self._clock = clock
         self._cooling_until = [0.0] * len(providers)
@@ -189,24 +203,29 @@ class CredentialPool(Provider):
 
     @property
     def active(self) -> Provider:
-        return self._providers[self._cursor]
+        with self._lock:
+            return self._members[self._cursor]
+
+    @property
+    def key_count(self) -> int:
+        return len(self._members)
 
     @property
     def timeout_s(self) -> float:
         return float(sum(float(getattr(p, "timeout_s", 60.0) or 60.0)
-                         for p in self._providers))
+                         for p in self._members))
 
     @property
     def max_retries(self) -> int:
-        return max(int(getattr(p, "max_retries", 1) or 1) for p in self._providers)
+        return max(int(getattr(p, "max_retries", 1) or 1) for p in self._members)
 
     def is_available(self) -> bool:
-        return any(p.is_available() for p in self._providers)
+        return any(p.is_available() for p in self._members)
 
     def unavailable_reason(self) -> str:
         if self.is_available():
             return ""
-        return self._providers[0].unavailable_reason()
+        return self._members[0].unavailable_reason()
 
     def _order(self) -> list[int]:
         """Indices to try: from the cursor, skipping keys still cooling down.
@@ -214,13 +233,14 @@ class CredentialPool(Provider):
         If every key is cooling down, fall back to the one whose cooldown
         ends soonest — a soft cooldown must not turn into a hard outage.
         """
-        now = self._clock()
-        rotated = [(self._cursor + i) % len(self._providers)
-                   for i in range(len(self._providers))]
-        ready = [i for i in rotated if self._cooling_until[i] <= now]
-        if ready:
-            return ready
-        return [min(rotated, key=lambda i: self._cooling_until[i])]
+        with self._lock:
+            now = self._clock()
+            rotated = [(self._cursor + i) % len(self._members)
+                       for i in range(len(self._members))]
+            ready = [i for i in rotated if self._cooling_until[i] <= now]
+            if ready:
+                return ready
+            return [min(rotated, key=lambda i: self._cooling_until[i])]
 
     def generate(
         self,
@@ -231,9 +251,9 @@ class CredentialPool(Provider):
         on_thinking: Optional[ThinkingCallback] = None,
     ) -> LLMResponse:
         last_exc: Optional[Exception] = None
-        total = len(self._providers)
+        total = len(self._members)
         for idx in self._order():
-            provider = self._providers[idx]
+            provider = self._members[idx]
             if not provider.is_available():
                 continue
             try:
@@ -243,7 +263,8 @@ class CredentialPool(Provider):
                 if not _is_key_error(exc):
                     raise
                 last_exc = exc
-                self._cooling_until[idx] = self._clock() + self._cooldown_s
+                with self._lock:
+                    self._cooling_until[idx] = self._clock() + self._cooldown_s
                 # Position only — never the key value, never the raw error
                 # (provider error bodies can echo request details).
                 logger.warning(
@@ -251,7 +272,8 @@ class CredentialPool(Provider):
                     "cooling it down for %.0fs and trying the next key",
                     provider.name, idx + 1, total, self._cooldown_s)
                 continue
-            self._cursor = idx
+            with self._lock:
+                self._cursor = idx
             return resp
         if last_exc is not None:
             raise last_exc
@@ -259,7 +281,7 @@ class CredentialPool(Provider):
             f"No {self.name} API key is available. {self.unavailable_reason()}")
 
     def test_connection(self) -> bool:
-        return any(p.is_available() and p.test_connection() for p in self._providers)
+        return any(p.is_available() and p.test_connection() for p in self._members)
 
 
 class ProviderChain(Provider):

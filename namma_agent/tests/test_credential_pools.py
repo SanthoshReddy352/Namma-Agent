@@ -138,7 +138,7 @@ def test_numbered_env_keys_build_a_pool(monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY_3", KEY_3)
     p = build_provider({"type": "openai", "model": "m"})
     assert isinstance(p, CredentialPool)
-    assert [m._api_key for m in p._providers] == [KEY_1, KEY_2, KEY_3]
+    assert [m._api_key for m in p._members] == [KEY_1, KEY_2, KEY_3]
     assert p.is_available()
 
 
@@ -146,17 +146,16 @@ def test_comma_separated_env_value_builds_a_pool(monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", f"{KEY_1}, {KEY_2}")
     monkeypatch.delenv("OPENAI_API_KEY_2", raising=False)
     monkeypatch.delenv("OPENAI_API_KEY_3", raising=False)
-    monkeypatch.delenv("OPENAI_API_KEY_3", raising=False)
     p = build_provider({"type": "openai", "model": "m"})
     assert isinstance(p, CredentialPool)
-    assert [m._api_key for m in p._providers] == [KEY_1, KEY_2]
+    assert [m._api_key for m in p._members] == [KEY_1, KEY_2]
 
 
 def test_api_keys_config_list_builds_a_pool(monkeypatch):
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     p = build_provider({"type": "openai", "model": "m", "api_keys": [KEY_1, KEY_2]})
     assert isinstance(p, CredentialPool)
-    assert [m._api_key for m in p._providers] == [KEY_1, KEY_2]
+    assert [m._api_key for m in p._members] == [KEY_1, KEY_2]
 
 
 def test_only_second_env_key_set_still_works(monkeypatch):
@@ -174,3 +173,43 @@ def test_duplicate_keys_are_deduplicated(monkeypatch):
     monkeypatch.delenv("OPENAI_API_KEY_3", raising=False)
     p = build_provider({"type": "openai", "model": "m"})
     assert not isinstance(p, CredentialPool)
+
+
+def test_context_length_400_does_not_burn_other_keys():
+    # "140129" contains "401" but is not a 401: whole-number matching only.
+    overflow = KeyedFake(
+        api_key=KEY_1,
+        fail_with="openai failed after 3 attempts: Error code: 400 - "
+                  "your messages resulted in 140129 tokens.")
+    good = KeyedFake(api_key=KEY_2)
+    with pytest.raises(ProviderError, match="140129"):
+        _pool(overflow, good).generate([{"role": "user", "content": "hi"}])
+    assert good.calls == 0
+
+
+def test_schema_error_mentioning_authentication_does_not_rotate():
+    schema = KeyedFake(
+        api_key=KEY_1,
+        fail_with="Error code: 400 - Invalid schema for function "
+                  "'web_search': 'authentication' is not a valid property")
+    good = KeyedFake(api_key=KEY_2)
+    with pytest.raises(ProviderError, match="400"):
+        _pool(schema, good).generate([{"role": "user", "content": "hi"}])
+    assert good.calls == 0
+
+
+def test_pool_is_one_provider_with_a_key_count():
+    # service.info() lists a chain via _providers; a pool must not show
+    # up there as duplicate entries.
+    pool = _pool(KeyedFake(api_key=KEY_1), KeyedFake(api_key=KEY_2))
+    assert not hasattr(pool, "_providers")
+    assert pool.key_count == 2
+
+
+def test_pool_members_try_once(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", KEY_1)
+    monkeypatch.setenv("OPENAI_API_KEY_2", KEY_2)
+    monkeypatch.delenv("OPENAI_API_KEY_3", raising=False)
+    p = build_provider({"type": "openai", "model": "m", "max_retries": 3})
+    assert isinstance(p, CredentialPool)
+    assert [m.max_retries for m in p._members] == [1, 1]
