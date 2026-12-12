@@ -3,6 +3,34 @@
 All notable changes to this project are documented here. The format is loosely
 based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [2.4.5] — 2026-12-12
+
+Linux AppImage fixes from the first outside Linux report (#62), plus fixes that landed
+since 2.4.4.
+
+### Fixed
+- **The Linux AppImage starts on Debian 12 and Ubuntu 22.04.** It was built on Ubuntu
+  24.04, so its bundled Python needed glibc 2.38 and quit at once on older distros
+  (`GLIBC_2.38 not found`). It is now built on Ubuntu 22.04 (glibc 2.35), and every
+  release starts it inside Debian 12 and Ubuntu 22.04 containers before publishing.
+  Reported by @flaviomartil.
+- **The Linux installer explains instead of crashing when it can't open its window.**
+  With no display, or no GTK/Qt backend, it says why and offers the terminal install
+  (`--cli`); double-clicked, it shows an error dialog. The window itself still needs a
+  bundled GTK/WebKit backend on Linux (open).
+- **A hosted agent no longer crash-loops on a garbled saved key.** The Linux/macOS key
+  vault's seed could change across restarts, so a key saved in Settings decoded to
+  garbage and stopped the agent from booting. New keys use a stable per-vault key file,
+  older ones are re-sealed, and a bad value is skipped with a warning instead of
+  stopping boot. A key that was already garbled must be re-entered in Settings.
+- **Telegram delivery failures show in Settings → Messaging** (a blocked bot or a wrong
+  chat id used to fail silently).
+- The installer window's first paint matches the Windows light/dark theme (#7).
+
+### Added
+- `--self-test` for the native installer: starts it, loads the bundle and exits (used
+  by the release smoke test).
+
 ## [2.4.4] — 2026-11-30
 
 Polish found while preparing the launch videos: sub-agents, web search, the Learning
