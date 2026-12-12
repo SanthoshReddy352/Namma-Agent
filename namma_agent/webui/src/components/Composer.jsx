@@ -14,9 +14,11 @@ const MAX_H = 200;
 // 1 line ≈ 1.0×, 2 lines ≈ 2.0×, so 1.5× cleanly means "wrapped past line one".
 const EXPAND_RATIO = 1.5;
 
-const SLASH_COMMANDS = [
+// The built-in command hints. `/clear` names the assistant, so it is built
+// from the (configurable) display name instead of hard-coding the default.
+const slashCommands = (name) => [
   { cmd: "/new", desc: "Start a new chat" },
-  { cmd: "/clear", desc: "Wipe Namma Agent's memory" },
+  { cmd: "/clear", desc: `Wipe ${name}'s memory` },
   { cmd: "/agent", desc: "Switch to agent mode (tools + skills)" },
   { cmd: "/chat", desc: "Switch to chat mode (talk only)" },
   { cmd: "/setup", desc: "Setup mode: models, MCP, Google, email, messaging" },
@@ -184,7 +186,7 @@ export default function Composer({ onSend, onStop, busy, mode, setMode, autoFocu
     // Built-in commands, then enabled skills: "/deep-research <topic>" runs
     // that skill's procedure for this message (the server loads it).
     hints = [
-      ...(room?.room === "projects" ? PROJECT_COMMANDS : room ? [] : SLASH_COMMANDS),
+      ...(room?.room === "projects" ? PROJECT_COMMANDS : room ? [] : slashCommands(name)),
       ...skills.map((s) => ({ cmd: "/" + s.name, desc: s.description, skill: true })),
     ].filter((c) => c.cmd.toLowerCase().startsWith(typed)).slice(0, 12);
   } else if (text.startsWith("!")) {
