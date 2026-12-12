@@ -48,6 +48,16 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+      # Gradle 9.6 removed an internal API that AGP 8.x still uses
+      # (InternalProblems), so the build fails at configuration time.
+      # Hold the wrapper below 9.6 until the AGP 9 migration.
+      - dependency-name: "gradle-wrapper"
+        versions: [">= 9.6"]
+      # navigation 2.10 and lifecycle 2.11 need AGP 9.1+ and compileSdk 37.
+      - dependency-name: "androidx.navigation:*"
+        versions: [">= 2.10"]
+      - dependency-name: "androidx.lifecycle:*"
+        versions: [">= 2.11"]
     groups:
       android-minor:
         update-types: [minor, patch]
