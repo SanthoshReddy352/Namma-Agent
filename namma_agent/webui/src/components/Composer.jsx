@@ -46,15 +46,29 @@ const ROOM_PLACEHOLDER = {
 // windows never squeeze the text field.
 export default function Composer({ onSend, onStop, busy, mode, setMode, autoFocus, name = "Namma Agent", skills = [],
                                    handsfree = false, setHandsfree, handsfreeStatus = "off", modelLabel, onOpenModelPicker,
-                                   draftKey = NEW_CHAT, room = null, projectMode = "build", setProjectMode }) {
+                                   draftKey = NEW_CHAT, room = null, projectMode = "build", setProjectMode,
+                                   fillRequest = null }) {
   // The unsent text belongs to its chat (drafts.js): restored when you come
   // back to the chat, kept across restarts for existing chats.
   const [text, setText] = useState(() => loadDraft(draftKey));
   const draftRef = useRef(draftKey);
+  // A starter chip in the empty chat fills the composer with the chosen
+  // prompt (never sends — the user can edit it first). A chip is a
+  // suggestion, not typing, so the fill is not persisted as the draft.
+  const skipNextDraftSave = useRef(false);
+  useEffect(() => {
+    if (fillRequest?.text && text !== fillRequest.text) {
+      skipNextDraftSave.current = true;
+      setText(fillRequest.text);
+    }
+  }, [fillRequest]);
   useLayoutEffect(() => {
     if (draftRef.current !== draftKey) { draftRef.current = draftKey; setText(loadDraft(draftKey)); }
   }, [draftKey]);
-  useEffect(() => { saveDraft(draftRef.current, text); }, [text]);
+  useEffect(() => {
+    if (skipNextDraftSave.current) { skipNextDraftSave.current = false; return; }
+    saveDraft(draftRef.current, text);
+  }, [text]);
   const [attachments, setAttachments] = useState([]);
   const [uploading, setUploading] = useState(false);
   const [recording, setRecording] = useState(false);

@@ -2616,6 +2616,19 @@ From `STAND_OUT.md`:
 - **2026-12-12 (contributor PRs merged into dev after 2.4.5):** #64 bundles JetBrains Mono (`@fontsource/jetbrains-mono`, Latin 400 + 600, imported in `main.jsx`) so code blocks no longer fall back to each machine's `ui-monospace` (#56); #63 configured assistant name in hints (#57, entry below); #48 `sendToSession()` appends the user bubble at once (#24, new `sendToSession.test.jsx`). Each PR's CI passed; together on dev: web UI `npm test` **187 passed** (29 files), `npm run build` passed. #66 (#54) and #67 (#58) are approved but wait on a rebase; #65 (#55) has changes requested.
 
 - **2026-12-12 (web UI: configured assistant name in hints, #57):** `/clear`, the weekly self-review and the Telegram hints kept hard-coding "Namma Agent" after a rename. `Composer.jsx` now builds the slash-command list from its `name` prop, and `MessagingTab`/`LearningTab` read `config.assistant.name` (the same source `WhatsAppPanel` already uses). New tests (`composerHints.test.jsx` + `settingsSections.test.jsx` additions) fail against the hard-coded text and pass with the configured name. Web UI: `npm test` — **186 passed**; `npm run build` — passed. Python tests not run (UI-only change).
+- **2026-12-12 (web UI: starter prompts on the empty chat, #55):** the empty chat
+  screen (`ChatView.jsx` empty branch) now shows 3-4 starter prompt chips under the
+  composer, set-specific (agent mode vs chat mode), hidden when `room` is set.
+  Every starter is a concrete task (review fix: dropped "What are you working on?"
+  and "Explain something I have open right now"). Clicking a chip fills the
+  composer (via a new `fillRequest` prop on `Composer.jsx`) without sending, so the
+  prompt can be edited first; the assistant's name is not hard-coded (hero already
+  uses the `assistantName` prop). Chips use the semantic tokens (border-border,
+  bg-surface-raised, text-fg, hover:bg-surface-hover). Tests: new
+  `src/test/starterPrompts.test.jsx` (3: agent-mode chips render, click fills the
+  composer textarea and does not send, chat-mode set differs, chips hidden in a
+  room). Web UI: `npm test` — 190 passed (30 files). Python suite not rerun (no
+  Python changes).
 
 - **2026-12-12 (release 2.4.5):** PR #68 (dev → main, admin merge) and tag `v2.4.5`. The release run passed every job: Windows/macOS ×2/Linux installers, desktop app, Android, web UI tarball. The Linux AppImage smoke test passed on glibc 2.36 and 2.35, and the release has 11 assets, published (not draft). `[ ]` winget 2.4.5 manifest not prepared. `[ ]` VPS/desktop/phone not updated to 2.4.5.
 - **2026-12-12 (Linux AppImage fails on glibc < 2.38, #62 / BUG-22):** an outside tester (Debian 12, headless) found the 2.4.4 AppImage needs `GLIBC_2.38`, because it was built on `ubuntu-latest`. `release.yml` now builds Linux on `ubuntu-22.04` (glibc 2.35), adds a smoke step that runs the AppImage `--self-test` inside `debian:12` and `ubuntu:22.04` containers before upload, and the release notes state the floor and `--cli`. `installer/__main__.py` gains `--self-test` and a Linux fallback: no display or no GTK/Qt backend → a clear message and an offer to run the terminal install (asks first; never installs unasked), or a zenity/kdialog error when there's no terminal. `[ ]` PyGObject still isn't bundled, so the Linux installer window can't open yet. Tests: `test_installer.py` 51 (+12); full suite **1,895 passed, 3 skipped**. Not verified on GitHub until the next tag.
