@@ -151,7 +151,7 @@ export default function Docs() {
             {/* OVERVIEW */}
             <section id="overview" className="docs-sec">
               <h2>Overview</h2>
-              <p>Namma Agent wraps a single model API call in everything that makes it an agent: one tool-calling loop, a registry of about 85 tools, cross-session memory, project document intelligence, a Learning Room, browser-native voice, and messaging bridges. Everything lives in the <code>namma_agent/</code> Python package, and it runs anywhere Python does.</p>
+              <p>Namma Agent wraps a single model API call in everything that makes it an agent: one tool-calling loop, a registry of about 90 tools, cross-session memory, project document intelligence, a Learning Room, browser-native voice, and messaging bridges. Everything lives in the <code>namma_agent/</code> Python package, and it runs anywhere Python does.</p>
               <p>The brain is provider-agnostic. Point it at native Anthropic, OpenAI, or Google, or any OpenAI-compatible endpoint such as Ollama or LM Studio, by editing one config key.</p>
               <Note kind="accent" title="Prefer the desktop app">The one-click installers create the environment, install dependencies, configure your first provider, and launch. The manual steps below are for setting it up yourself.</Note>
             </section>
