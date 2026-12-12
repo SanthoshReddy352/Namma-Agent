@@ -19,7 +19,10 @@ jobs:
         # macOS twice on purpose: macos-15 runners are Apple Silicon (arm64),
         # macos-15-intel are Intel (x86_64) — one DMG per architecture, arch-suffixed
         # by build.py. (macos-13 was retired: its 2.4.0 job sat queued for hours.)
-        os: [windows-latest, macos-15, macos-15-intel, ubuntu-latest]
+        # Linux is pinned to the OLDEST supported Ubuntu, not ubuntu-latest: the bundled
+        # CPython inherits the build host's glibc floor. Built on 24.04 it needed
+        # GLIBC_2.38 and would not start on Debian 12 / Ubuntu 22.04 (#62). 22.04 = 2.35.
+        os: [windows-latest, macos-15, macos-15-intel, ubuntu-22.04]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -38,6 +41,9 @@ jobs:
 
       - name: Install WebKitGTK for pywebview (Linux)
         if: runner.os == 'Linux'
+        # NOTE: apt's python3-gi lives in the *system* Python, not the setup-python 3.12
+        # PyInstaller freezes, so `gi` is NOT in the AppImage yet: on Linux the installer
+        # falls back to its terminal install (installer/__main__.py). See PROGRESS.md.
         run: |
           sudo apt-get update
           sudo apt-get install -y python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1 libgirepository1.0-dev
@@ -57,6 +63,20 @@ jobs:
       - name: Build native installer
         run: python installers/native/build.py
 
+      # The AppImage must start on the oldest distros we promise. --self-test loads the
+      # bundled libpython and imports the bundle, then exits: no window, no install.
+      - name: Smoke-test the AppImage on old glibc (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          IMG=$(ls installers/native/dist/*.AppImage)
+          for distro in debian:12 ubuntu:22.04; do
+            echo "== $distro"
+            docker run --rm -e APPIMAGE_EXTRACT_AND_RUN=1 -v "$PWD/installers/native/dist:/dist:ro" \
+              -w /tmp "$distro" "/dist/$(basename "$IMG")" --self-test
+          done
+
       - name: Build ready-to-run source zip (Linux only)
         if: runner.os == 'Linux'
         shell: bash
@@ -74,7 +94,7 @@ jobs:
       # The notes are written by ONE job: every matrix job used to append them, so the
       # 2.4.0 notes repeated "Which file do I download?" four times.
       - name: Write the release notes (once)
-        if: startsWith(github.ref, 'refs/tags/') && matrix.os == 'ubuntu-latest'
+        if: startsWith(github.ref, 'refs/tags/') && runner.os == 'Linux'
         uses: softprops/action-gh-release@v3
         with:
           generate_release_notes: true
@@ -85,7 +105,7 @@ jobs:
             - **Windows (classic installer)** → `NammaAgentInstaller-<ver>.exe`
             - **Mac (Apple Silicon — M1 and later)** → `NammaAgent-<ver>-arm64.dmg`
             - **Mac (Intel)** → `NammaAgent-<ver>-x86_64.dmg`
-            - **Linux** → `NammaAgentInstaller-<ver>-x86_64.AppImage` (`chmod +x`, then run — no libfuse2 needed), or the source zip
+            - **Linux** → `NammaAgentInstaller-<ver>-x86_64.AppImage` (`chmod +x`, then run — no libfuse2 needed; Ubuntu 22.04 / Debian 12 or newer; on a headless box add `--cli`), or the source zip
             - **Android phone** → `NammaAgent-<ver>.apk` — the native app; link it to your computer or a hosted agent, or run the agent on the phone itself ([guide](https://github.com/SanthoshReddy352/Namma-Agent/blob/main/docs/REMOTE_ACCESS.md))
             - **Server/VPS** → skip the installers: [one-line install](https://github.com/SanthoshReddy352/Namma-Agent/blob/main/docs/DEPLOY.md) (it fetches `namma-agent-webui-<ver>-<tree>.tar.gz` itself — no need to download it)
 

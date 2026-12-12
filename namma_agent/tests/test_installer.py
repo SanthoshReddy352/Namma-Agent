@@ -397,3 +397,85 @@ def test_uninstall_scripts_exist_and_kill_by_cmdline():
     # Also tears down the on-PATH `namma` launcher it added.
     assert "'Path', $kept, \"User\"" in ps1 or "SetEnvironmentVariable(\"Path\"" in ps1
     assert ".local/bin/namma" in sh
+
+
+# ── Linux: no display / no GTK backend → explain + offer --cli (#62) ─────────
+
+import installer.__main__ as entry  # noqa: E402  (guarded __main__: importing runs nothing)
+
+
+def test_gui_reason_only_on_linux_without_display():
+    assert entry.gui_unavailable_reason({}, system="Windows") is None
+    assert entry.gui_unavailable_reason({}, system="Darwin") is None
+    assert "DISPLAY" in entry.gui_unavailable_reason({}, system="Linux")
+    assert entry.gui_unavailable_reason({"DISPLAY": ":0"}, system="Linux") is None
+    assert entry.gui_unavailable_reason({"WAYLAND_DISPLAY": "wayland-0"}, system="Linux") is None
+
+
+def test_missing_backend_is_matched_by_name():
+    WebViewException = type("WebViewException", (Exception,), {})
+    assert entry.is_missing_backend(WebViewException("no GTK or QT"))
+    assert not entry.is_missing_backend(RuntimeError("boom"))
+
+
+def test_fallback_noninteractive_explains_and_never_installs(monkeypatch, capsys):
+    monkeypatch.setenv("APPIMAGE", "/home/u/NammaAgentInstaller.AppImage")
+    monkeypatch.setattr(entry, "_desktop_alert", lambda msg: None)
+    monkeypatch.setattr(entry, "cli_install", lambda: pytest.fail("must not install unasked"))
+    assert entry.fallback("No display", interactive=False) == 1
+    err = capsys.readouterr().err
+    assert "No display" in err
+    assert "/home/u/NammaAgentInstaller.AppImage --cli" in err
+
+
+@pytest.mark.parametrize("answer,expected", [("", 0), ("y", 0), ("YES", 0), ("n", 1)])
+def test_fallback_interactive_asks_before_installing(monkeypatch, answer, expected):
+    monkeypatch.setattr(entry, "cli_install", lambda: 0)
+    assert entry.fallback("No display", interactive=True, ask=lambda _q: answer) == expected
+
+
+def test_fallback_interactive_eof_does_not_install(monkeypatch):
+    monkeypatch.setattr(entry, "cli_install", lambda: pytest.fail("must not install"))
+
+    def eof(_q):
+        raise EOFError
+    assert entry.fallback("No display", interactive=True, ask=eof) == 1
+
+
+def test_run_routes_flags(monkeypatch):
+    monkeypatch.setattr(entry, "self_test", lambda: 7)
+    monkeypatch.setattr(entry, "cli_install", lambda: 8)
+    assert entry.run(["--self-test"]) == 7
+    assert entry.run(["--cli"]) == 8
+
+
+def test_run_without_display_on_linux_falls_back(monkeypatch):
+    monkeypatch.setattr(entry, "gui_unavailable_reason", lambda: "No display")
+    monkeypatch.setattr(entry, "fallback", lambda reason, interactive: 3)
+    assert entry.run([]) == 3
+
+
+def test_run_reraises_non_backend_errors(monkeypatch):
+    import installer.app as app
+    monkeypatch.setattr(entry, "gui_unavailable_reason", lambda: None)
+    monkeypatch.setattr(entry.platform, "system", lambda: "Linux")
+
+    def boom():
+        raise RuntimeError("real bug")
+    monkeypatch.setattr(app, "main", boom)
+    with pytest.raises(RuntimeError):
+        entry.run([])
+
+
+def test_run_missing_backend_on_linux_falls_back(monkeypatch):
+    import installer.app as app
+    monkeypatch.setattr(entry, "gui_unavailable_reason", lambda: None)
+    monkeypatch.setattr(entry.platform, "system", lambda: "Linux")
+    seen = {}
+    monkeypatch.setattr(entry, "fallback", lambda reason, interactive: seen.setdefault("r", reason) and 4)
+
+    def no_backend():
+        raise type("WebViewException", (Exception,), {})("You must have either QT or GTK")
+    monkeypatch.setattr(app, "main", no_backend)
+    assert entry.run([]) == 4
+    assert "GTK" in seen["r"]
