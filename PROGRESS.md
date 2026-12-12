@@ -2611,6 +2611,8 @@ From `STAND_OUT.md`:
 
 ## 10. Change log
 
+- **2026-12-12 (contributor PRs merged into dev after 2.4.5):** #64 bundles JetBrains Mono (`@fontsource/jetbrains-mono`, Latin 400 + 600, imported in `main.jsx`) so code blocks no longer fall back to each machine's `ui-monospace` (#56); #63 configured assistant name in hints (#57, entry below); #48 `sendToSession()` appends the user bubble at once (#24, new `sendToSession.test.jsx`). Each PR's CI passed; together on dev: web UI `npm test` **187 passed** (29 files), `npm run build` passed. #66 (#54) and #67 (#58) are approved but wait on a rebase; #65 (#55) has changes requested.
+
 - **2026-12-12 (web UI: configured assistant name in hints, #57):** `/clear`, the weekly self-review and the Telegram hints kept hard-coding "Namma Agent" after a rename. `Composer.jsx` now builds the slash-command list from its `name` prop, and `MessagingTab`/`LearningTab` read `config.assistant.name` (the same source `WhatsAppPanel` already uses). New tests (`composerHints.test.jsx` + `settingsSections.test.jsx` additions) fail against the hard-coded text and pass with the configured name. Web UI: `npm test` — **186 passed**; `npm run build` — passed. Python tests not run (UI-only change).
 
 - **2026-12-12 (release 2.4.5):** PR #68 (dev → main, admin merge) and tag `v2.4.5`. The release run passed every job: Windows/macOS ×2/Linux installers, desktop app, Android, web UI tarball. The Linux AppImage smoke test passed on glibc 2.36 and 2.35, and the release has 11 assets, published (not draft). `[ ]` winget 2.4.5 manifest not prepared. `[ ]` VPS/desktop/phone not updated to 2.4.5.
