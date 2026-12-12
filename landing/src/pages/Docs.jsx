@@ -151,7 +151,7 @@ export default function Docs() {
             {/* OVERVIEW */}
             <section id="overview" className="docs-sec">
               <h2>Overview</h2>
-              <p>Namma Agent wraps a single model API call in everything that makes it an agent: one tool-calling loop, a registry of about 85 tools, cross-session memory, project document intelligence, a Learning Room, browser-native voice, and messaging bridges. Everything lives in the <code>namma_agent/</code> Python package, and it runs anywhere Python does.</p>
+              <p>Namma Agent wraps a single model API call in everything that makes it an agent: one tool-calling loop, a registry of about 120 tools, cross-session memory, project document intelligence, a Learning Room, browser-native voice, and messaging bridges. Everything lives in the <code>namma_agent/</code> Python package, and it runs anywhere Python does.</p>
               <p>The brain is provider-agnostic. Point it at native Anthropic, OpenAI, or Google, or any OpenAI-compatible endpoint such as Ollama or LM Studio, by editing one config key.</p>
               <Note kind="accent" title="Prefer the desktop app">The one-click installers create the environment, install dependencies, configure your first provider, and launch. The manual steps below are for setting it up yourself.</Note>
             </section>
@@ -335,7 +335,7 @@ NAMMA_DISCORD_TOKEN=...`} />
             <section id="architecture" className="docs-sec">
               <h2>Architecture</h2>
               <p>One service wires a provider, a tool registry, memory, and document intelligence into a single agent loop. Surfaces (the web UI, voice, and messaging) all feed the same loop, so behaviour is identical no matter where a message comes from.</p>
-              <Diagram src={`${D}/architecture-overview.png`} alt="System architecture" caption="Surfaces send messages to the FastAPI service, which drives the agent loop. The loop talks to the provider chain and the capability set: tools, memory, document RAG, and the MCP client." />
+              <Diagram src={`${D}/architecture-overview.png`} alt="System architecture" caption="The web UI and linked Android app reach the agent through FastAPI. Messaging bridges and the terminal UI call the same agent loop directly." />
               <p>Adding a capability is dropping one file into <code>namma_agent/tools/</code> with a <code>register()</code> function. There is no intent routing graph; the model calls tools natively.</p>
             </section>
 
