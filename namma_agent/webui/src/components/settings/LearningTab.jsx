@@ -7,7 +7,7 @@ import { get, pctFmt, StatCard, Section, Field, Input, Select, Toggle } from "./
 // Mon=0 … Sun=6 — the same convention as the routines scheduler.
 export const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
-export function LearningTab() {
+export function LearningTab({ assistantName = "Namma Agent" }) {
   const [data, setData] = useState(null);
   const [cfg, setCfg] = useState(null);        // {self_review:{…}, learning:{…}}
   const [draft, setDraft] = useState({});      // unsaved text/number edits
@@ -62,7 +62,7 @@ export function LearningTab() {
   return (
     <>
       <Section title="Weekly self-review"
-               hint="Once a week Namma Agent mines its own sessions (tool failures, corrections you made, repeated workflows), measures memory recall offline, and writes you a report with proposals. Changes apply live — no restart.">
+               hint={`Once a week ${assistantName} mines its own sessions (tool failures, corrections you made, repeated workflows), measures memory recall offline, and writes you a report with proposals. Changes apply live — no restart.`}>
         <Toggle label="Run the review every week and deliver the report"
                 checked={!!sr.enabled}
                 onChange={(v) => save({ self_review: { enabled: v } })} />
