@@ -56,7 +56,7 @@ describe("starter prompts on the empty chat (issue #55)", () => {
     expect(screen.getByText("Find files larger than 100 MB in my Downloads")).toBeTruthy();
     expect(screen.getByText("Teach me binary search")).toBeTruthy();
     // chat-mode starters are not shown in agent mode
-    expect(screen.queryByText("What are you working on?")).toBeNull();
+    expect(screen.queryByText("Draft a polite follow-up email")).toBeNull();
     // clicking a chip fills the composer, without sending
     fireEvent.click(screen.getByText("Summarise a PDF I upload"));
     const box = screen.getByRole("textbox");
@@ -69,8 +69,8 @@ describe("starter prompts on the empty chat (issue #55)", () => {
 
   it("shows chat-mode starters in chat mode", () => {
     renderChat(baseCtx({ mode: "chat" }));
-    expect(screen.getByText("What are you working on?")).toBeTruthy();
-    expect(screen.getByText("Let's plan something fun for this weekend")).toBeTruthy();
+    expect(screen.getByText("Draft a polite follow-up email")).toBeTruthy();
+    expect(screen.getByText("Explain what a closure is in JavaScript")).toBeTruthy();
     expect(screen.queryByText("Summarise a PDF I upload")).toBeNull();
   });
 

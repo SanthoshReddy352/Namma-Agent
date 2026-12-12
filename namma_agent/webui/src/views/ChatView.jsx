@@ -38,9 +38,9 @@ const AGENT_STARTERS = [
   "What's the latest activity in my Downloads?",
 ];
 const CHAT_STARTERS = [
-  "What are you working on?",
-  "Let's plan something fun for this weekend",
-  "Explain something I have open right now",
+  "Draft a polite follow-up email",
+  "Explain what a closure is in JavaScript",
+  "Plan a three-day trip to Lisbon",
 ];
 
 // The main conversation surface. State (messages, WS turn channel, mode, …)
