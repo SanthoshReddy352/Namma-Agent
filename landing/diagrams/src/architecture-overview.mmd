@@ -1,24 +1,27 @@
 flowchart TB
   subgraph SURF["Surfaces"]
     UI["Web UI<br/>React, streaming"]
-    TG["Telegram / Discord"]
+    CHAT["Telegram · Discord<br/>WhatsApp · Slack · Signal"]
+    APP["Android<br/>linked mode"]
+    TUI["Terminal UI"]
     VO["Browser voice"]
   end
   subgraph SVC["NammaAgentService"]
     API["FastAPI server"]
     AG["Agent loop"]
   end
-  PR["Provider chain<br/>Anthropic · OpenAI · Google · local"]
+  PR["Provider chain<br/>Anthropic · OpenAI<br/>Google · OpenAI-compatible"]
   subgraph CAP["Capabilities"]
-    TR["Tool registry<br/>~85 tools"]
-    MEM["Memory<br/>SQLite + FTS5"]
+    TR["Tool registry<br/>~120 tools"]
+    MEM["Engram memory graph<br/>Facts in SQLite (FTS5)"]
     DOC["Project docs<br/>document RAG"]
     MCP["MCP client"]
   end
-  COG["Cognee<br/>Docker: graph + vectors"]
 
   UI --> API
-  TG --> API
+  CHAT --> AG
+  APP --> API
+  TUI --> AG
   VO --> UI
   API --> AG
   AG --> PR
@@ -26,7 +29,6 @@ flowchart TB
   AG --> MEM
   AG --> DOC
   AG --> MCP
-  MCP --> COG
 
   class PR accent
   class AG accent
