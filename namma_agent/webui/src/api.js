@@ -120,6 +120,23 @@ export const toggleWatcher = (id, enabled) =>
 export const deleteWatcher = (id) => j(`/api/watchers/${id}`, { method: "DELETE" });
 export const runWatcher = (id) => j(`/api/watchers/${id}/run`, { method: "POST" });
 
+// ── Automation run history (Phase 16): every routine / watcher / reminder /
+// background run, newest first. Live starts and finishes arrive over /ws and are
+// re-broadcast as "namma-automation-run" window events.
+export const listAutomationRuns = ({ kind = "", id = "", status = "", since = null, limit = 50, offset = 0 } = {}) => {
+  const q = new URLSearchParams();
+  if (kind) q.set("kind", kind);
+  if (id !== "" && id != null) q.set("id", String(id));
+  if (status) q.set("status", status);
+  if (since != null) q.set("since", String(since));
+  q.set("limit", String(limit));
+  q.set("offset", String(offset));
+  return j(`/api/automations/runs?${q}`);
+};
+export const getAutomationRun = (runId) => j(`/api/automations/runs/${encodeURIComponent(runId)}`);
+export const retryAutomationRun = (runId) =>
+  j(`/api/automations/runs/${encodeURIComponent(runId)}/retry`, { method: "POST" });
+
 // ── Checkpoints (Phase 7b): undo what a tool did to your files ──────────────
 export const listCheckpoints = (sessionId = "") =>
   j(`/api/checkpoints${sessionId ? `?session_id=${encodeURIComponent(sessionId)}` : ""}`);
@@ -735,6 +752,15 @@ export function useNammaAgent() {
       case "mcp_status":
         // Background MCP connects: Settings → MCP listens for these.
         window.dispatchEvent(new CustomEvent("namma-mcp-status", { detail: msg }));
+        break;
+      case "automation_run":
+        // Phase 16: an automation run started / finished — the History drawer,
+        // the Activity view and the routine/watcher rows listen for these.
+        window.dispatchEvent(new CustomEvent("namma-automation-run", { detail: msg }));
+        break;
+      case "automation_notice":
+        // Phase 16.4: a run failed (or reached no channel) — the shell toasts it.
+        window.dispatchEvent(new CustomEvent("namma-automation-notice", { detail: msg }));
         break;
       case "plan_updated":
         patch(key, (cur) => ({ timeline: [...cur.timeline.filter((t) => t.kind !== "plan"),

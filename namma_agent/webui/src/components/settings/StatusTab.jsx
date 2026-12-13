@@ -14,7 +14,7 @@ export function StatusRow({ label, on, detail }) {
   );
 }
 
-export function StatusTab() {
+export function StatusTab({ onOpenTab }) {
   const [st, setSt] = useState(null);
   useEffect(() => {
     let live = true;
@@ -32,6 +32,12 @@ export function StatusTab() {
     <>
       <Section title="Background activity"
                hint="Live view of everything running behind the scenes — refreshes every few seconds.">
+        {onOpenTab && (
+          <button type="button" onClick={() => onOpenTab("Activity")}
+                  className="self-start text-sm text-brand-deep dark:text-night-ink hover:underline">
+            See every automation run in Activity →
+          </button>
+        )}
         <StatusRow label="Memory writer" on={(mem.pending_writes || 0) > 0}
                    detail={mem.pending_writes ? `${mem.pending_writes} turn(s) queued for extraction` : "idle — all turns processed"} />
         <StatusRow label="Consolidator" on={!!mem.consolidator_running}

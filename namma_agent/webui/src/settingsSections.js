@@ -6,7 +6,7 @@ export const SETTINGS_GROUPS = [
   { label: "Intelligence", tabs: ["Model"] },
   { label: "Capabilities", tabs: ["Skills", "Toolsets", "MCP", "Routines", "Watchers", "Packs", "Browser"] },
   { label: "Channels", tabs: ["Messaging", "Devices"] },
-  { label: "System", tabs: ["Memory", "Security", "Checkpoints", "Learning", "Status", "About"] },
+  { label: "System", tabs: ["Memory", "Security", "Checkpoints", "Learning", "Activity", "Status", "About"] },
 ];
 export const SETTINGS_TABS = SETTINGS_GROUPS.flatMap((g) => g.tabs);
 export const DEFAULT_SETTINGS_TAB = "Behavior";

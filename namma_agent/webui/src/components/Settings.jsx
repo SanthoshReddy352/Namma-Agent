@@ -14,6 +14,7 @@ import { CheckpointsTab } from "./settings/CheckpointsTab.jsx";
 import { WatchersTab } from "./settings/WatchersTab.jsx";
 import { LearningTab } from "./settings/LearningTab.jsx";
 import { StatusTab } from "./settings/StatusTab.jsx";
+import { ActivityTab } from "./settings/AutomationRuns.jsx";
 import { MessagingTab } from "./settings/MessagingTab.jsx";
 import { DevicesTab } from "./settings/DevicesTab.jsx";
 import { SecurityTab } from "./settings/SecurityTab.jsx";
@@ -165,7 +166,8 @@ export default function Settings({ onClose, section, onSectionChange, theme, onT
                 {tab === "Watchers" && <WatchersTab />}
                 {tab === "Learning" && <LearningTab assistantName={get(data, "config.assistant.name", "Namma Agent")} />}
 
-                {tab === "Status" && <StatusTab />}
+                {tab === "Activity" && <ActivityTab />}
+                {tab === "Status" && <StatusTab onOpenTab={setTab} />}
 
                 {tab === "About" && <AboutTab />}
               </ErrorBoundary>

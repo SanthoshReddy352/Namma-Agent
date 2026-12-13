@@ -186,6 +186,15 @@ watchers:
   # poll_seconds: 60              # how often due watchers are checked
   # store_path: data/watchers.json
 
+# ── Automation run history (Phase 16) ───────────────────────────────
+# Every routine, watcher alert, reminder and background task leaves a run record
+# (status, timing, cost, delivery per channel) in the database.
+automations:
+  notify_failures: true           # a failed run sends a notice (app inbox + desktop)
+  max_consecutive_failures: 3     # turn a routine/watcher off after N failures in a row (0 = never)
+  retention_runs: 200             # keep the last N runs per automation…
+  retention_days: 90              # …or D days, whichever keeps more (pruned daily)
+
 # ── Checkpoints / undo (Phase 7b) ──────────────────────────────────
 # Before a tool CHANGES files (write_file, move/delete, organize, document
 # conversion), the paths it's about to touch are snapshotted to

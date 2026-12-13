@@ -16,6 +16,7 @@ import { PanelTitlebar, TitlebarClusters } from "./components/shell/TitleBar.jsx
 import StatusBar from "./components/shell/StatusBar.jsx";
 import RightPane from "./components/shell/RightPane.jsx";
 import { CommandPalette, ConfirmDialog, Skeleton, Toaster, isDialogOpen } from "./components/ui/index.js";
+import { toast } from "./components/ui/Toast.jsx";
 import { SETTINGS_GROUPS, settingsPath, sectionSlug } from "./settingsSections.js";
 import { MODES } from "./roles.js";
 import { needsProviderWizard, versionJustChanged } from "./onboarding.js";
@@ -121,6 +122,25 @@ function Shell() {
     });
   }, []);
   useEffect(() => { refreshProjects(); }, []);
+  // Phase 16: "Open transcript" on an automation run opens its chat; a failed
+  // run (or one whose result reached no channel) is toasted with a way to look.
+  const openSessionRef = useRef(null);
+  openSessionRef.current = (id) => { openSession(id); navigate("/"); };
+  const openSettingsRef = useRef(null);
+  openSettingsRef.current = openSettings;
+  useEffect(() => {
+    const onOpen = (e) => e.detail?.sessionId && openSessionRef.current(e.detail.sessionId);
+    const onNotice = (e) => toast(e.detail?.text || "An automation failed.", {
+      tone: "danger", duration: 10000,
+      action: { label: "See activity", onClick: () => openSettingsRef.current("Activity") },
+    });
+    window.addEventListener("namma-open-session", onOpen);
+    window.addEventListener("namma-automation-notice", onNotice);
+    return () => {
+      window.removeEventListener("namma-open-session", onOpen);
+      window.removeEventListener("namma-automation-notice", onNotice);
+    };
+  }, []);
   // "Ask a doubt" in a lesson: open the side panel on its Doubts tab.
   useEffect(() => {
     const open = () => { setPaneFocus({ tab: "doubts", at: Date.now() }); setRightPane(true); };

@@ -275,24 +275,31 @@ fun AutomationsScreen(nav: Nav) {
                     Text("Create them by asking in chat — \"every weekday at 8, send me a news brief\" or \"tell me when this page changes\". Results arrive here and in Notifications.",
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(20.dp))
                 }
+                item {
+                    ListRow("All activity", "Every routine, watcher, reminder and background task run", T.Activity,
+                        onClick = { nav.go("automations/all/all") }, onClickLabel = "Open activity")
+                }
                 item { SectionLabel("Routines") }
                 if (routines.isEmpty()) item { Text("No routines yet.", modifier = Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                items(routines, key = { "r" + it.s("id") }) { r -> AutomationRow(r, "routines", T.CalendarRepeat, actions) { data.reload() } }
+                items(routines, key = { "r" + it.s("id") }) { r -> AutomationRow(r, "routines", T.CalendarRepeat, actions, nav) { data.reload() } }
                 item { SectionLabel("Watchers") }
                 if (watchers.isEmpty()) item { Text("No watchers yet.", modifier = Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                items(watchers, key = { "w" + it.s("id") }) { w -> AutomationRow(w, "watchers", T.Eye, actions) { data.reload() } }
+                items(watchers, key = { "w" + it.s("id") }) { w -> AutomationRow(w, "watchers", T.Eye, actions, nav) { data.reload() } }
             }
         }
     }
 }
 
 @Composable
-private fun AutomationRow(o: JsonObject, kind: String, icon: androidx.compose.ui.graphics.vector.ImageVector, actions: com.namma.agent.ui.Actions, reload: () -> Unit) {
+private fun AutomationRow(o: JsonObject, kind: String, icon: androidx.compose.ui.graphics.vector.ImageVector, actions: com.namma.agent.ui.Actions, nav: Nav, reload: () -> Unit) {
     var confirm by remember { mutableStateOf(false) }
     val id = o.s("id")
     val detail = listOf(o.s("schedule"), o.s("cron"), o.s("kind"), o.s("target"), o.s("prompt").take(80), o.s("intent").take(80))
         .filter { it.isNotBlank() }.distinct().joinToString(" · ")
+    // Phase 16.8: tap a row for its History; the pill and run line show how it's doing.
+    Column {
     ListRow(o.s("name").ifBlank { o.s("title") }.ifBlank { "Untitled" }, detail, icon, maxSubtitleLines = 2,
+        onClick = { nav.go("automations/${kind.dropLast(1)}/$id") }, onClickLabel = "Open history",
         trailing = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { actions.run("Running now — the result arrives in Notifications") { it.post("/api/$kind/$id/run") } }) { Text("Run") }
@@ -302,6 +309,16 @@ private fun AutomationRow(o: JsonObject, kind: String, icon: androidx.compose.ui
                 IconButton(onClick = { confirm = true }) { Icon(T.Trash, "Delete") }
             }
         })
+    Row(Modifier.padding(start = 66.dp, end = 16.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        RunStatusChip(o.s("last_status"), paused = o.s("paused_reason").isNotBlank())
+        val line = com.namma.agent.data.AutomationRuns.runLine(o)
+        if (line.isNotBlank()) {
+            Spacer(Modifier.width(8.dp))
+            Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.semantics { contentDescription = "Run summary: $line" })
+        }
+    }
+    }
     if (confirm) ConfirmDialog("Delete this ${kind.dropLast(1)}?", "It stops running.", "Delete", destructive = true,
         onConfirm = { actions.run(after = reload) { it.delete("/api/$kind/$id") } }, onDismiss = { confirm = false })
 }

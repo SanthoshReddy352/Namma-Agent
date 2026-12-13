@@ -37,8 +37,9 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 
 #: run_turn(prompt, session_id) -> (content, session_id)
 RunTurn = Callable[[str, Optional[str]], tuple[str, str]]
-#: deliver(routine_name, content) -> None
-Deliver = Callable[[str, str], None]
+#: deliver(routine_name, content) -> per-channel results [{channel, ok, error}]
+#: (None from an older deliver that reports nothing)
+Deliver = Callable[[str, str], Optional[list]]
 
 
 # ── store ─────────────────────────────────────────────────────────────────────
@@ -110,6 +111,20 @@ def next_occurrence(schedule: dict, after_ts: float) -> Optional[float]:
     return None
 
 
+def missed_occurrences(schedule: dict, anchor: float, until: float,
+                       cap: int = 1000) -> list[float]:
+    """Every time ``schedule`` fired after ``anchor`` and up to ``until``."""
+    out: list[float] = []
+    t = anchor
+    while len(out) < cap:
+        nxt = next_occurrence(schedule, t)
+        if nxt is None or nxt > until or nxt <= t:
+            break
+        out.append(nxt)
+        t = nxt
+    return out
+
+
 def due_routines(items: list[dict], now: float) -> list[dict]:
     """Enabled routines whose next occurrence (after their last run / creation)
     has passed."""
@@ -133,10 +148,15 @@ class RoutineRunner:
     """Polls the store and runs due routines through the agent."""
 
     def __init__(self, run_turn: RunTurn, deliver: Deliver,
-                 config: Optional[dict] = None, interval: float = 30.0):
+                 config: Optional[dict] = None, interval: float = 30.0,
+                 recorder=None):
+        from namma_agent.core.automation_runs import NullRecorder
+
         self._run_turn = run_turn
         self._deliver = deliver
         self._config = config
+        # Phase 16: every run leaves a record (core.automation_runs).
+        self.recorder = recorder or NullRecorder()
         self._interval = max(5.0, float(interval))
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
@@ -165,6 +185,11 @@ class RoutineRunner:
         self._thread = None
 
     def _loop(self) -> None:
+        # Schedules that came due while the app was off are settled first (16.5).
+        try:
+            self.catch_up(time.time())
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("[routines] catch-up failed: %s", exc)
         while not self._stop.wait(self._interval):
             try:
                 self.tick(time.time())
@@ -179,28 +204,95 @@ class RoutineRunner:
         fired = due_routines(items, now)
         for it in fired:
             self.run_routine(it, now=now)
-            it["last_run_ts"] = now
         if fired:
             save_routines(items, self._config)
         return fired
 
-    def run_routine(self, routine: dict, now: Optional[float] = None) -> str:
+    #: At most this many ``missed`` rows per routine per catch-up; the rest are
+    #: counted in the last row's summary.
+    MAX_MISSED_ROWS = 10
+
+    def catch_up(self, now: float) -> list[tuple[dict, int]]:
+        """Settle schedules that came due while the app was off (Phase 16.5).
+
+        Every due time older than a grace period (two poll intervals, at least two
+        minutes) is recorded as ``missed``. Then the routine's ``catch_up`` policy
+        applies: ``run_once`` (default) runs it once now with ``trigger=catch_up``;
+        ``skip`` only moves its anchor to now. Returns [(routine, missed count)]."""
+        grace = max(120.0, 2 * self._interval)
+        items = load_routines(self._config)
+        settled = []
+        for it in items:
+            if not it.get("enabled", True):
+                continue
+            anchor = it.get("last_run_ts")
+            if anchor is None:
+                anchor = it.get("created_at")
+            if anchor is None:
+                continue
+            missed = missed_occurrences(it.get("schedule") or {}, float(anchor), now - grace)
+            if not missed:
+                continue
+            name = str(it.get("name") or f"routine {it.get('id')}")
+            shown = missed[-self.MAX_MISSED_ROWS:]
+            hidden = len(missed) - len(shown)
+            for i, at in enumerate(shown):
+                note = "The app was not running at this time."
+                if hidden and i == len(shown) - 1:
+                    note += f" {hidden} earlier missed time(s) are not listed."
+                self.recorder.record("routine", it.get("id"), name, "missed", at,
+                                     summary=note)
+            policy = str(it.get("catch_up") or "run_once")
+            if policy == "skip":
+                it["last_run_ts"] = now
+                it["last_status"] = "missed"
+            else:
+                self.run_routine(it, now=now, trigger="catch_up")
+            settled.append((it, len(missed)))
+        if settled:
+            save_routines(items, self._config)
+        return settled
+
+    def run_routine(self, routine: dict, now: Optional[float] = None,
+                    trigger: str = "schedule") -> str:
         """Execute one routine's prompt as an agent turn and deliver the result.
-        The routine keeps its own session, so runs can build on earlier ones."""
-        name = routine.get("name") or f"routine {routine.get('id')}"
-        try:
-            content, session_id = self._run_turn(str(routine.get("prompt") or ""),
-                                                 routine.get("session_id"))
-            routine["session_id"] = session_id
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("[routines] %s failed: %s", name, exc)
-            content = ""
-        if content:
+        The routine keeps its own session, so runs can build on earlier ones.
+
+        Every attempt is recorded (Phase 16): ``failed`` when the turn raised,
+        ``no_output`` when it produced nothing, ``succeeded`` otherwise; the
+        routine record gets ``last_run_ts``, ``last_status`` and ``last_run_id``
+        after the attempt."""
+        from namma_agent.core.automation_runs import final_status, maybe_pause
+
+        name = str(routine.get("name") or f"routine {routine.get('id')}")
+        content = ""
+        with self.recorder.run("routine", routine.get("id"), name, trigger=trigger) as run:
             try:
-                self._deliver(str(name), content)
+                content, session_id = self._run_turn(str(routine.get("prompt") or ""),
+                                                     routine.get("session_id"))
+                routine["session_id"] = session_id
+                run.set(session_id=session_id)
             except Exception as exc:  # noqa: BLE001
-                logger.warning("[routines] delivery of %s failed: %s", name, exc)
+                logger.warning("[routines] %s failed: %s", name, exc)
+                run.fail(str(exc) or type(exc).__name__)
+                content = ""
+            if content:
+                run.set(summary=content[:500], delivery=self._safe_deliver(name, content))
+            elif run.status is None:
+                run.status = "no_output"
+            maybe_pause(self.recorder, run, routine, self._config)
+        routine["last_run_ts"] = time.time() if now is None else now
+        routine["last_status"] = final_status(run)
+        routine["last_run_id"] = run.id
         return content
+
+    def _safe_deliver(self, name: str, content: str) -> list:
+        try:
+            out = self._deliver(name, content)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("[routines] delivery of %s failed: %s", name, exc)
+            return [{"channel": "all", "ok": False, "error": str(exc)[:300]}]
+        return out if isinstance(out, list) else []
 
 
 # ── tools ─────────────────────────────────────────────────────────────────────
@@ -224,7 +316,8 @@ def register_routine_tools(registry, runner: RoutineRunner,
         rid = max((int(i.get("id", 0)) for i in items), default=0) + 1
         item = {"id": rid, "name": name, "prompt": prompt, "schedule": schedule,
                 "enabled": True, "created_at": time.time(), "last_run_ts": None,
-                "session_id": None}
+                "session_id": None,
+                "catch_up": "skip" if args.get("catch_up") == "skip" else "run_once"}
         items.append(item)
         save_routines(items, config)
         runner.ensure_started()
@@ -267,6 +360,9 @@ def register_routine_tools(registry, runner: RoutineRunner,
         if item is None:
             return ToolResult(ok=False, content="", error="no routine with that id")
         item["enabled"] = bool(args.get("enabled", True))
+        if item["enabled"]:
+            item.pop("paused_reason", None)
+            item.pop("paused_at", None)
         save_routines(items, config)
         if item["enabled"]:
             runner.ensure_started()
@@ -287,8 +383,7 @@ def register_routine_tools(registry, runner: RoutineRunner,
         item = _find(items, args.get("id"))
         if item is None:
             return ToolResult(ok=False, content="", error="no routine with that id")
-        content = runner.run_routine(item)
-        item["last_run_ts"] = time.time()
+        content = runner.run_routine(item, trigger="manual")
         save_routines(items, config)
         return ToolResult(ok=True, content=content or "(the routine produced no output)")
 
@@ -306,6 +401,10 @@ def register_routine_tools(registry, runner: RoutineRunner,
              "schedule": {"type": "object", "description": (
                  "{kind: 'interval', every_minutes: N} | {kind: 'daily', at: 'HH:MM'} "
                  "| {kind: 'weekly', weekday: 0-6 (Mon=0), at: 'HH:MM'}")},
+             "catch_up": {"type": "string", "enum": ["run_once", "skip"],
+                          "description": (
+                              "if the app was off when it came due: run it once when "
+                              "the app is back (run_once, default) or skip it")},
          },
          "required": ["name", "prompt", "schedule"]},
         _create, destructive=True)

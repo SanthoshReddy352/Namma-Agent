@@ -1,8 +1,9 @@
 // Settings → WatchersTab (split out of Settings.jsx, Phase 9 W1).
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { deleteWatcher, listWatchers, runWatcher, toggleWatcher } from "../../api.js";
-import { get, agoTs, Section, Toggle } from "./shared.jsx";
+import { agoTs, Section, Toggle } from "./shared.jsx";
+import { HistoryDrawer, runLine, StatusPill, useAutomationRunEvents } from "./AutomationRuns.jsx";
 
 // ── Watchers: event-driven triggers with a "does it matter" gate ──────────────
 export function triggerLabel(t) {
@@ -19,9 +20,15 @@ export function WatchersTab() {
   const [busy, setBusy] = useState(0);        // id being checked
   const [confirmId, setConfirmId] = useState(0);
   const [ranMsg, setRanMsg] = useState("");
+  const [history, setHistory] = useState(null); // the watcher whose History drawer is open
 
   const load = () => listWatchers().then((r) => setItems(r?.watchers || []));
   useEffect(() => { load(); }, []);
+  // A watcher run finished (here or on a schedule): refresh the status pills.
+  const onRun = useCallback((msg) => {
+    if (msg.event === "finished" && msg.run?.kind === "watcher") load();
+  }, []);
+  useAutomationRunEvents(onRun);
 
   const doToggle = async (it) => { await toggleWatcher(it.id, !it.enabled); load(); };
   const doDelete = async (id) => { setConfirmId(0); await deleteWatcher(id); load(); };
@@ -51,12 +58,20 @@ export function WatchersTab() {
               <div className="flex items-center gap-2">
                 <span className="text-base font-medium text-fg truncate">{it.name}</span>
                 <span className="text-xs rounded-full border border-border px-2 py-0.5 text-fg-subtle shrink-0 max-w-[220px] truncate">{triggerLabel(it.trigger)}</span>
+                <StatusPill status={it.last_status} paused={it.enabled ? "" : it.paused_reason} />
+              </div>
+              <div className="text-xs text-fg-muted truncate" data-testid="run-line">
+                {runLine(it)}
               </div>
               <div className="text-xs text-fg-subtle truncate">
                 {it.intent} · checked {agoTs(it.last_check_ts)} · fired {agoTs(it.last_fired_ts)}
                 {it.last_result ? ` · ${it.last_result}` : ""}
               </div>
             </div>
+            <button onClick={() => setHistory(it)}
+                    className="shrink-0 px-2.5 py-1 rounded-lg border border-border text-sm hover:border-brand/60">
+              History
+            </button>
             <button onClick={() => doRun(it)} disabled={busy === it.id}
                     className="shrink-0 px-2.5 py-1 rounded-lg border border-border text-sm hover:border-brand/60 disabled:opacity-50">
               {busy === it.id ? "Checking…" : "Check now"}
@@ -77,6 +92,7 @@ export function WatchersTab() {
         ))}
         {ranMsg && <div className="text-sm text-fg-muted">{ranMsg}</div>}
       </Section>
+      {history && <HistoryDrawer kind="watcher" item={history} onClose={() => setHistory(null)} />}
       <Section title="How firing works"
                hint="Trigger checks are cheap polls with no model calls. Only when something actually changed does one model pass judge it against the watcher's intent — ignore / notify / act. Actions run with destructive tools always declined, and results deliver like routines (messaging channels, desktop fallback)." />
     </>

@@ -100,6 +100,31 @@ class FakeAgent {
                      {"source":"me","target":"coorg","rel":"visited","relation":"visited"},
                      {"source":"coorg","target":"blr","rel":"near","relation":"near"}]}""",
         "/api/memory/status" to """{"items":214,"entities":58,"relations":131}""",
+        // Phase 16.8: automations with their run stats, and their run history.
+        "/api/routines" to """{"routines":[
+            {"id":1,"name":"Morning brief","prompt":"Summarise my calendar and the top AI news","enabled":true,
+             "last_status":"failed","last_run_at":1795000000,"last_duration_ms":1300,"next_run_at":1795050000,"success_rate":0.64,"runs":11},
+            {"id":2,"name":"Weekly review","prompt":"Review my week","enabled":false,"last_status":"failed",
+             "paused_reason":"Paused after 3 failed runs in a row","last_run_at":1794700000,"success_rate":0,"runs":3}]}""",
+        "/api/watchers" to """{"watchers":[
+            {"id":4,"name":"Invoice PDFs","intent":"tell me when an invoice lands","enabled":true,
+             "last_status":"succeeded","last_run_at":1794990000,"last_duration_ms":900,"success_rate":1.0,"runs":2}]}""",
+        "/api/automations/runs" to """{"limit":25,"offset":0,"runs":[
+            {"id":"a1","kind":"routine","automation_id":"1","name":"Morning brief","trigger":"manual","status":"failed",
+             "started_at":1795000000,"finished_at":1795000001.3,"duration_ms":1300,"error":"401 invalid api key","summary":"",
+             "gate_decision":"","gate_reason":"","session_id":"","tool_steps":0,"tokens_in":0,"tokens_out":0,"cost":null,"delivery":null},
+            {"id":"a2","kind":"routine","automation_id":"1","name":"Morning brief","trigger":"schedule","status":"succeeded",
+             "started_at":1794913200,"finished_at":1794913212.4,"duration_ms":12400,"error":"","summary":"Two meetings, one moved to 3 pm.",
+             "session_id":"s1","tool_steps":3,"tokens_in":8800,"tokens_out":540,"cost":0.0037,
+             "delivery":[{"channel":"telegram","ok":true,"error":""},{"channel":"whatsapp","ok":false,"error":"not ready"}]},
+            {"id":"a3","kind":"watcher","automation_id":"4","name":"Invoice PDFs","trigger":"event","status":"gated_out",
+             "started_at":1794990000,"duration_ms":700,"gate_decision":"ignore","gate_reason":"only a temporary download file",
+             "summary":"New file: ~tmp.pdf"}]}""",
+        "/api/automations/runs/a2" to """{"id":"a2","kind":"routine","automation_id":"1","name":"Morning brief","trigger":"schedule",
+            "status":"succeeded","started_at":1794913200,"duration_ms":12400,"error":"","summary":"Two meetings, one moved to 3 pm.",
+            "reply":"Two meetings today, one moved to **3 pm**.","steps":[{"kind":"tool","name":"calendar_list"},{"kind":"tool","name":"web_search"}],
+            "session_id":"s1","tool_steps":3,"tokens_in":8800,"tokens_out":540,"cost":0.0037,
+            "delivery":[{"channel":"telegram","ok":true,"error":""},{"channel":"whatsapp","ok":false,"error":"not ready"}]}""",
         "/api/memory/core" to """{"ok":true,"user":{"pct":34,"entries":[{"id":1,"text":"Prefers short answers with examples"},{"id":2,"text":"Lives in Bengaluru"}]},"agent":{"pct":12,"entries":[{"id":3,"text":"Ask before running destructive commands"}]}}""",
     )
 

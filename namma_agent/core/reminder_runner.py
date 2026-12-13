@@ -15,7 +15,7 @@ from typing import Callable
 from namma_agent.core.logger import logger
 from namma_agent.tools import scheduler as _store
 
-OnFire = Callable[[dict], None]
+OnFire = Callable[[dict], object]
 
 
 def due_reminders(items: list[dict], now: float) -> list[dict]:
@@ -27,15 +27,26 @@ def due_reminders(items: list[dict], now: float) -> list[dict]:
     return out
 
 
-def fire_due(now: float, on_fire: OnFire) -> list[dict]:
-    """Load the store, fire due reminders, mark them, save. Returns those fired."""
+def fire_due(now: float, on_fire: OnFire, recorder=None) -> list[dict]:
+    """Load the store, fire due reminders, mark them, save. Returns those fired.
+    Each delivery is recorded in the run history (Phase 16); ``on_fire`` may
+    return per-channel results ``[{channel, ok, error}]``."""
+    from namma_agent.core.automation_runs import NullRecorder
+
+    rec = recorder or NullRecorder()
     items = _store._load()
     fired = due_reminders(items, now)
     for it in fired:
-        try:
-            on_fire(it)
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("[reminders] on_fire failed for #%s: %s", it.get("id"), exc)
+        text = str(it.get("text") or "")
+        with rec.run("reminder", it.get("id"), text[:80], trigger="schedule") as run:
+            try:
+                out = on_fire(it)
+                run.set(summary=text[:500], delivery=out if isinstance(out, list) else None)
+                if isinstance(out, list) and out and not any(d.get("ok") for d in out):
+                    run.fail("delivery failed on every channel")
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("[reminders] on_fire failed for #%s: %s", it.get("id"), exc)
+                run.fail(str(exc) or type(exc).__name__)
         it["fired"] = True
         it["fired_at"] = int(now)
     if fired:
@@ -44,8 +55,9 @@ def fire_due(now: float, on_fire: OnFire) -> list[dict]:
 
 
 class ReminderRunner:
-    def __init__(self, on_fire: OnFire, interval: float = 30.0):
+    def __init__(self, on_fire: OnFire, interval: float = 30.0, recorder=None):
         self._on_fire = on_fire
+        self._recorder = recorder
         self._interval = max(5.0, float(interval))
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -63,7 +75,7 @@ class ReminderRunner:
     def _loop(self) -> None:
         while not self._stop.wait(self._interval):
             try:
-                fired = fire_due(time.time(), self._on_fire)
+                fired = fire_due(time.time(), self._on_fire, self._recorder)
                 if fired:
                     logger.info("[reminders] fired %d reminder(s)", len(fired))
             except Exception as exc:  # noqa: BLE001

@@ -54,6 +54,10 @@ DEFAULT_CORE: tuple[str, ...] = (
     "make_dir", "move_path", "copy_path", "delete_path", "organize_dir",
     "list_checkpoints", "rollback", "create_skill",
     "add_reminder", "list_reminders", "add_task", "list_tasks",
+    # Phase 16.9 live check (2026-12-13, gpt-4.1-mini): asked "did my routine run
+    # today?" with this tool deferred, the model read reminders and tasks and
+    # answered wrongly that it hadn't run.
+    "automation_history",
     "open_browser_url", "play_youtube", "send_notification",
     "search_conversations", "system_info",
     "about_namma", "exit_namma",

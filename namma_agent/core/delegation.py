@@ -271,6 +271,22 @@ class _Unscoped:
         return getattr(self._inner, name)
 
 
+def _record_background(rec: Any, run: dict) -> None:
+    """Map a finished background run onto its automation-run record."""
+    status = run.get("status")
+    summary = str(run.get("summary") or "")
+    rec.set(session_id=run.get("child_session_id") or run.get("session_id"),
+            summary=(("(partial) " if status == "partial" else "") + summary)[:500] or None)
+    rec.tool_steps = int(run.get("steps") or 0)
+    if status == "cancelled":
+        rec.status = "cancelled"
+    elif status in ("completed", "partial"):
+        if not summary.strip():
+            rec.status = "no_output"
+    else:
+        rec.fail(str(run.get("error") or run.get("exit_reason") or "failed"))
+
+
 class DelegationManager:
     def __init__(self, *, db, registry: ToolRegistry, parent_agent,
                  resolve_provider: Callable[[], Any],
@@ -285,6 +301,9 @@ class DelegationManager:
         self.resolve_provider = resolve_provider
         self.skills_getter = skills_getter
         self.get_comms = get_comms
+        # Phase 16: background runs leave an automation-run record (set by the
+        # service; None in tests that build the manager directly).
+        self.recorder = None
         self.publish = publish
         self.config = config if config is not None else {}
         self.research_tools = tuple(research_tools)
@@ -806,8 +825,14 @@ class DelegationManager:
                             session_id=session)
 
         def _work() -> None:
-            self._execute(run, provider, run["_spec"]["_registry"], None)
-            self._report(run)
+            from namma_agent.core.automation_runs import NullRecorder
+
+            recorder = self.recorder or NullRecorder()
+            with recorder.run("background", run["id"], run["name"], trigger="manual",
+                              event={"goal": str(run.get("goal") or "")[:300]}) as rec:
+                self._execute(run, provider, run["_spec"]["_registry"], None)
+                _record_background(rec, run)
+                self._report(run)
 
         self._pool().submit(contextvars.copy_context().run, _work)
         return self.public(run)

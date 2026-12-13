@@ -51,6 +51,8 @@ import com.namma.agent.ui.components.ChatBackdrop
 import com.namma.agent.ui.components.LocalMdEnv
 import com.namma.agent.ui.components.MdEnv
 import com.namma.agent.ui.components.NavItem
+import com.namma.agent.ui.screens.AutomationHistoryScreen
+import com.namma.agent.ui.screens.AutomationRunScreen
 import com.namma.agent.ui.screens.ChatsScreen
 import com.namma.agent.ui.screens.ConnectScreen
 import com.namma.agent.ui.screens.DeviceMemoryScreen
@@ -192,6 +194,10 @@ private fun HomeShell(openSession: String?) {
                 composable("project/{id}") { e -> ProjectScreen(e.arguments?.getString("id").orEmpty(), nav) }
                 composable("topic/{id}") { e -> TopicScreen(e.arguments?.getString("id").orEmpty(), nav) }
                 composable("inbox") { InboxScreen(nav) }
+                composable("automations/{kind}/{id}") { e ->
+                    AutomationHistoryScreen(e.arguments?.getString("kind").orEmpty(), e.arguments?.getString("id").orEmpty(), nav)
+                }
+                composable("automation-run/{id}") { e -> AutomationRunScreen(e.arguments?.getString("id").orEmpty(), nav) }
             }
             SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (onTab) 92.dp else 80.dp))
             AnimatedVisibility(

@@ -38,6 +38,19 @@ ApprovalFn = Callable[[str, dict], bool]
 SpeakFn = Callable[[str], None]
 
 
+def _parse_gate_verdict(text: str) -> tuple[str, str]:
+    """The watcher gate's answer "notify - the price fell below 500" → (decision,
+    reason). An answer that names no verdict becomes notify (never drop)."""
+    raw = (text or "").strip()
+    low = raw.lower().lstrip("*_`\"' ")
+    for decision in ("ignore", "notify", "act"):
+        if low.startswith(decision):
+            rest = low[len(decision):]
+            reason = raw[len(raw) - len(rest):] if rest else ""
+            return decision, reason.strip(" -–—:.*_`\"'")[:300]
+    return "notify", f"unclear gate answer {raw[:40]!r}; notified anyway"
+
+
 def _valid_hhmm(value: str) -> bool:
     """True for a well-formed 24h wall-clock time like '03:30'."""
     try:
@@ -138,6 +151,17 @@ class NammaAgentService(SetupMixin):
         # Background calls a turn caused (memory writer, title, summary) update
         # that reply's saved footer; open chats get the new numbers live.
         _set_turn_listener(lambda p: self.broadcast.publish("turn_usage", p))
+        # Phase 16: automation run history. Runs a previous process left
+        # "running" (it stopped mid-run) are closed before any runner starts.
+        from namma_agent.core.automation_runs import RunRecorder
+        self.run_recorder = RunRecorder(self.db, listener=self._on_automation_run)
+        self._last_run_prune = 0.0
+        try:
+            self.db.close_stale_automation_runs()
+            self._prune_automation_runs()
+        except Exception as exc:  # noqa: BLE001
+            from namma_agent.core.logger import logger
+            logger.debug("[runs] closing stale runs failed: %s", exc)
         # Tools the user turned off in the Toolsets tab (user_config.yaml:
         # tools.disabled) are excluded from every turn and refused if called.
         disabled_tools = (self.config.get("tools") or {}).get("disabled") or []
@@ -301,6 +325,8 @@ class NammaAgentService(SetupMixin):
                     publish=self.broadcast.publish, config=self.config) or {}
         # Phase 3: the delegation runtime (runs, fan-out, cancellation tree).
         self.delegation = self._agent_tool_handles.get("delegation")
+        if self.delegation is not None:
+            self.delegation.recorder = self.run_recorder
 
         # Wave 5: messaging channels (Telegram/Discord). Outbound send is always
         # available; the Telegram *inbound* bridge spawns a background polling
@@ -337,7 +363,8 @@ class NammaAgentService(SetupMixin):
 
             self.routines = RoutineRunner(
                 self._routine_turn, self._deliver_routine, config=self.config,
-                interval=float(routines_cfg.get("poll_seconds", 30)))
+                interval=float(routines_cfg.get("poll_seconds", 30)),
+                recorder=self.run_recorder)
             with self.registry.categorize("routines"):
                 register_routine_tools(self.registry, self.routines,
                                        config=self.config)
@@ -369,11 +396,20 @@ class NammaAgentService(SetupMixin):
                 self._routine_turn, self._deliver_watcher,
                 execute_tool=lambda name, args: self.registry.execute(name, args),
                 gate=self._watcher_gate, config=self.config,
-                interval=float(watchers_cfg.get("poll_seconds", 60)))
+                interval=float(watchers_cfg.get("poll_seconds", 60)),
+                recorder=self.run_recorder)
             with self.registry.categorize("watchers"):
                 register_watcher_tools(self.registry, self.watchers,
                                        config=self.config)
             self.watchers.ensure_started()
+
+        # Phase 16.9: the agent reads the run history ("did my brief run today?").
+        if registry is None:
+            from namma_agent.core.automation_history import register_automation_history_tool
+
+            with self.registry.categorize("routines"):
+                register_automation_history_tool(
+                    self.registry, lambda: self.db, automations=self._automations_for_history)
 
         # Phase 3: the weekly self-review. OFF by default (self_review.enabled)
         # until the user has verified a manual run — the runner thread only
@@ -1057,34 +1093,198 @@ class NammaAgentService(SetupMixin):
         """One scheduled routine run = one normal agent turn in the routine's own
         persistent session (runs build on earlier ones). Destructive tools are
         always DECLINED — a scheduled run has nobody to ask for approval."""
+        from namma_agent.core.automation_runs import current_run
         from namma_agent.core.trust import decline_all
         res = self.run_turn(prompt, session_id=session_id, mode="agent",
                             approval=decline_all)
+        run = current_run()
+        if run is not None:
+            run.note_turn(res)
         return res.content, res.session_id
 
-    def _deliver_routine(self, name: str, content: str) -> None:
-        """Routine results reach the user wherever they are: messaging channels
-        first, desktop notification as the fallback."""
-        if self.comms is not None and self.comms.any_available:
+    def _on_automation_run(self, event: str, row: dict) -> None:
+        """Every automation run start/finish reaches open windows live (Phase 16);
+        a failed run gets a notice (16.4), and old runs are pruned daily (16.10)."""
+        keep = ("id", "kind", "automation_id", "name", "trigger", "status", "started_at",
+                "finished_at", "duration_ms", "summary", "error", "gate_decision", "paused")
+        self.broadcast.publish("automation_run", {
+            "event": event, "run": {k: row.get(k) for k in keep}})
+        if event != "finished":
+            return
+        from namma_agent.core.automation_runs import automations_config, failure_notice
+        if automations_config(self.config)["notify_failures"]:
+            text = failure_notice(row)
+            if text:
+                self._send_failure_notice(row, text)
+        import time as _time
+        if _time.time() - self._last_run_prune > 86400:
+            self._prune_automation_runs()
+
+    def _prune_automation_runs(self) -> int:
+        """Keep the last N runs per automation or D days, whichever keeps more."""
+        import time as _time
+
+        from namma_agent.core.automation_runs import automations_config
+        cfg = automations_config(self.config)
+        self._last_run_prune = _time.time()
+        try:
+            return self.db.prune_automation_runs(cfg["retention_runs"], cfg["retention_days"])
+        except Exception:  # noqa: BLE001 — housekeeping must never break a run
+            return 0
+
+    def _send_failure_notice(self, row: dict, text: str) -> list[dict]:
+        """A failed automation reaches the app inbox (linked phones), open windows
+        and the desktop notification — once per failed run."""
+        results: list[dict] = []
+        self.broadcast.publish("automation_notice", {"run_id": row.get("id"),
+                                                     "kind": row.get("kind"), "text": text})
+        if self.comms is not None and getattr(self.comms, "app", None) is not None:
             try:
-                sent = self.comms.send_each(f"📋 {name}\n\n{content}")
-                # The phone inbox alone doesn't reach someone at this desk.
-                if any(ch != "app" for ch in sent):
-                    return
-            except Exception:  # noqa: BLE001 — fall through to the desktop
-                pass
+                # The first line becomes the phone notification's title (16.8).
+                results += self.comms.send_results("Automation failed\n" + text, channel="app")
+            except Exception as exc:  # noqa: BLE001
+                results.append({"channel": "app", "ok": False, "error": str(exc)[:300]})
         try:
             from namma_agent.core.notifications import send_native_notification
 
-            send_native_notification(f"{assistant_name(self.config)} — {name}",
-                                     content[:200])
-        except Exception:  # noqa: BLE001 — delivery is best-effort
-            pass
+            ok = send_native_notification(f"{assistant_name(self.config)} — automation failed",
+                                          text[:200])
+            results.append({"channel": "desktop", "ok": ok is not False, "error": ""})
+        except Exception as exc:  # noqa: BLE001
+            results.append({"channel": "desktop", "ok": False, "error": str(exc)[:300]})
+        return results
+
+    # -- automation run history (Phase 16.6) ------------------------------------
+
+    def list_automation_runs(self, kind: str = "", automation_id: str = "",
+                             status: str = "", since: Optional[float] = None,
+                             limit: int = 50, offset: int = 0) -> list[dict]:
+        return self.db.list_automation_runs(kind=kind or None,
+                                            automation_id=automation_id or None,
+                                            status=status or None, since=since,
+                                            limit=limit, offset=offset)
+
+    def automation_run_detail(self, run_id: str) -> Optional[dict]:
+        """The run record plus what its agent turn did: the reply and its tool
+        steps, read from the run's session (the turns saved while it ran)."""
+        row = self.db.get_automation_run(run_id)
+        if row is None:
+            return None
+        row = dict(row)
+        row["steps"], row["reply"] = [], ""
+        sid = row.get("session_id")
+        if sid and row.get("started_at"):
+            from datetime import datetime, timezone
+            lo = float(row["started_at"]) - 1
+            hi = float(row.get("finished_at") or row["started_at"]) + 5
+            for t in self.db.session_turns(sid, limit=2000):
+                try:
+                    ts = datetime.fromisoformat(str(t["created_at"]))
+                    if ts.tzinfo is None:
+                        ts = ts.replace(tzinfo=timezone.utc)
+                    at = ts.timestamp()
+                except (TypeError, ValueError):
+                    continue
+                if t["role"] == "assistant" and lo <= at <= hi:
+                    row["reply"] = t.get("content") or ""
+                    row["steps"] = list((t.get("meta") or {}).get("steps") or [])
+        return row
+
+    def retry_automation_run(self, run_id: str) -> dict:
+        """Run the same automation again now (a manual run)."""
+        row = self.db.get_automation_run(run_id)
+        if row is None:
+            return {"ok": False, "error": "no such run", "status_code": 404}
+        try:
+            aid = int(row["automation_id"])
+        except (TypeError, ValueError):
+            aid = None
+        if row["kind"] == "routine" and aid is not None:
+            content = self.run_routine_now(aid)
+            if content is None:
+                return {"ok": False, "error": "that routine no longer exists", "status_code": 404}
+        elif row["kind"] == "watcher" and aid is not None:
+            res = self.run_watcher_now(aid)
+            if res is None:
+                return {"ok": False, "error": "that watcher no longer exists", "status_code": 404}
+        else:
+            return {"ok": False, "status_code": 400,
+                    "error": f"a {row['kind']} run can't be retried from here"}
+        latest = self.db.list_automation_runs(kind=row["kind"], automation_id=aid, limit=1)
+        return {"ok": True, "run": latest[0] if latest else None}
+
+    def _with_run_stats(self, kind: str, items: list[dict]) -> list[dict]:
+        """List rows get last status / last run / next run / success rate (16.6)."""
+        from namma_agent.core.routines import next_occurrence
+        from namma_agent.core.watchers import check_interval_seconds
+        out = []
+        for it in items:
+            it = dict(it)
+            try:
+                st = self.db.automation_run_stats(kind, it.get("id"))
+            except Exception:  # noqa: BLE001
+                st = {}
+            it["last_status"] = st.get("last_status") or it.get("last_status")
+            it["last_run_at"] = st.get("last_run_at")
+            it["last_duration_ms"] = st.get("last_duration_ms")
+            it["success_rate"] = st.get("success_rate")
+            it["runs"] = st.get("runs", 0)
+            nxt = None
+            if it.get("enabled", True):
+                if kind == "routine":
+                    anchor = it.get("last_run_ts") or it.get("created_at")
+                    if anchor is not None:
+                        nxt = next_occurrence(it.get("schedule") or {}, float(anchor))
+                else:
+                    last = it.get("last_check_ts")
+                    import time as _time
+                    nxt = (float(last) + check_interval_seconds(it)) if last else _time.time()
+            it["next_run_at"] = nxt
+            out.append(it)
+        return out
+
+    def _deliver(self, icon: str, name: str, content: str) -> list[dict]:
+        """Send an automation's result wherever the user is — messaging channels
+        first, the desktop notification as the fallback — and say how each
+        channel went: ``[{channel, ok, error}]`` (Phase 16). ``ok`` means the
+        channel accepted the message; some send in the background."""
+        results: list[dict] = []
+        if self.comms is not None and self.comms.any_available:
+            try:
+                results = self.comms.send_results(f"{icon} {name}\n\n{content}")
+            except Exception as exc:  # noqa: BLE001 — fall through to the desktop
+                results = [{"channel": "messaging", "ok": False, "error": str(exc)[:300]}]
+            # The phone inbox alone doesn't reach someone at this desk.
+            if any(r.get("ok") and r.get("channel") != "app" for r in results):
+                return results
+        try:
+            from namma_agent.core.notifications import send_native_notification
+
+            ok = send_native_notification(f"{assistant_name(self.config)} — {name}",
+                                          content[:200])
+            results.append({"channel": "desktop", "ok": ok is not False,
+                            "error": "" if ok is not False else "no notifier available"})
+        except Exception as exc:  # noqa: BLE001 — delivery is best-effort
+            results.append({"channel": "desktop", "ok": False, "error": str(exc)[:300]})
+        return results
+
+    def _deliver_routine(self, name: str, content: str) -> list[dict]:
+        return self._deliver("📋", name, content)
+
+    def _automations_for_history(self) -> list[dict]:
+        """Routines and watchers, with their run stats, for automation_history."""
+        out = []
+        for kind, lister, on in (("routine", self.list_routines, self.routines),
+                                 ("watcher", self.list_watchers, self.watchers)):
+            if on is None:
+                continue
+            out += [{**it, "kind": kind} for it in lister()]
+        return out
 
     def list_routines(self) -> list[dict]:
         from namma_agent.core.routines import load_routines
 
-        return load_routines(self.config)
+        return self._with_run_stats("routine", load_routines(self.config))
 
     def set_routine_enabled(self, routine_id: int, enabled: bool) -> bool:
         from namma_agent.core.routines import load_routines, save_routines
@@ -1094,6 +1294,9 @@ class NammaAgentService(SetupMixin):
         if item is None:
             return False
         item["enabled"] = bool(enabled)
+        if enabled:
+            item.pop("paused_reason", None)
+            item.pop("paused_at", None)
         save_routines(items, self.config)
         if enabled and self.routines is not None:
             self.routines.ensure_started()
@@ -1114,45 +1317,31 @@ class NammaAgentService(SetupMixin):
 
         if self.routines is None:
             return None
-        import time as _time
 
         items = load_routines(self.config)
         item = next((i for i in items if int(i.get("id", 0)) == int(routine_id)), None)
         if item is None:
             return None
-        content = self.routines.run_routine(item)
-        item["last_run_ts"] = _time.time()
+        content = self.routines.run_routine(item, trigger="manual")
         save_routines(items, self.config)
         return content
 
     # -- watchers ------------------------------------------------------------
 
-    def _deliver_watcher(self, name: str, content: str) -> None:
-        """Watcher pings ride the same delivery path as routines: messaging
-        channels first, desktop notification as the fallback."""
-        if self.comms is not None and self.comms.any_available:
-            try:
-                sent = self.comms.send_each(f"🔔 {name}\n\n{content}")
-                if any(ch != "app" for ch in sent):
-                    return
-            except Exception:  # noqa: BLE001 — fall through to the desktop
-                pass
-        try:
-            from namma_agent.core.notifications import send_native_notification
+    def _deliver_watcher(self, name: str, content: str) -> list[dict]:
+        """Watcher pings ride the same delivery path as routines."""
+        return self._deliver("🔔", name, content)
 
-            send_native_notification(f"{assistant_name(self.config)} — {name}",
-                                     content[:200])
-        except Exception:  # noqa: BLE001 — delivery is best-effort
-            pass
-
-    def _watcher_gate(self, name: str, intent: str, summary: str) -> str:
+    def _watcher_gate(self, name: str, intent: str, summary: str) -> tuple[str, str]:
         """The 'only if it matters' pass: one cheap no-tools model call deciding
-        notify / act / ignore against the watcher's stated intent. Raises on
-        provider failure — the runner falls back to notify (never drop)."""
+        notify / act / ignore against the watcher's stated intent, with a short
+        reason for the run history. Raises on provider failure — the runner falls
+        back to notify (never drop)."""
         messages = [
             {"role": "system", "content":
                 "You triage watcher events for a personal assistant. Reply with "
-                "exactly one word: ignore, notify, or act."},
+                "one word — ignore, notify, or act — then \" - \" and a reason of "
+                "at most 12 words."},
             {"role": "user", "content":
                 f"A watcher named “{name}” fired. The user's stated intent for it:\n"
                 f"{intent or '(none given — lean toward notify)'}\n\n"
@@ -1164,19 +1353,15 @@ class NammaAgentService(SetupMixin):
                 "- ignore — noise; not what the user asked to hear about\n"
                 "- notify — matters; send the change summary as a short ping\n"
                 "- act — matters AND the watcher's follow-up task should run first\n"
-                "Answer with one word:"},
+                "Answer with the word, \" - \", and the short reason:"},
         ]
         resp = _labeled(self.provider_for(None), "watcher").generate(messages, tools=None, stream=False)
-        word = (resp.content or "").strip().lower()
-        for decision in ("ignore", "notify", "act"):
-            if word.startswith(decision):
-                return decision
-        return "notify"
+        return _parse_gate_verdict(resp.content or "")
 
     def list_watchers(self) -> list[dict]:
         from namma_agent.core.watchers import load_watchers
 
-        return load_watchers(self.config)
+        return self._with_run_stats("watcher", load_watchers(self.config))
 
     def set_watcher_enabled(self, watcher_id: int, enabled: bool) -> bool:
         from namma_agent.core.watchers import load_watchers, save_watchers
@@ -1186,6 +1371,9 @@ class NammaAgentService(SetupMixin):
         if item is None:
             return False
         item["enabled"] = bool(enabled)
+        if enabled:
+            item.pop("paused_reason", None)
+            item.pop("paused_at", None)
         save_watchers(items, self.config)
         if enabled and self.watchers is not None:
             self.watchers.ensure_started()
@@ -1210,7 +1398,7 @@ class NammaAgentService(SetupMixin):
         item = next((i for i in items if int(i.get("id", 0)) == int(watcher_id)), None)
         if item is None:
             return None
-        outcome = self.watchers.check_watcher(item)
+        outcome = self.watchers.check_watcher(item, trigger="manual")
         save_watchers(items, self.config)
         return {"outcome": outcome, "last_result": item.get("last_result")}
 
@@ -1395,14 +1583,20 @@ class NammaAgentService(SetupMixin):
         try:
             from namma_agent.core.reminder_runner import ReminderRunner
 
-            def on_fire(reminder: dict) -> None:
+            def on_fire(reminder: dict) -> list[dict]:
                 msg = f"Reminder: {reminder.get('text', '')}"
-                self._speak(msg)
+                results = []
+                try:
+                    self._speak(msg)
+                    results.append({"channel": "voice", "ok": True, "error": ""})
+                except Exception as exc:  # noqa: BLE001
+                    results.append({"channel": "voice", "ok": False, "error": str(exc)[:300]})
                 if self.comms is not None and self.comms.any_available:
-                    self.comms.send(msg)
+                    results += self.comms.send_results(msg)
+                return results
 
             interval = float((self.config.get("scheduler") or {}).get("poll_seconds", 30))
-            return ReminderRunner(on_fire, interval=interval)
+            return ReminderRunner(on_fire, interval=interval, recorder=self.run_recorder)
         except Exception:  # noqa: BLE001
             return None
 

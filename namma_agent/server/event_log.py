@@ -68,6 +68,11 @@ EVENT_SCHEMA: dict[str, tuple[str, ...]] = {
     "visual": ("session_id", "artifact"),
     "a2ui": ("session_id", "message"),
     "subagent": ("run",),
+    # Phase 16: an automation run started or finished (routine, watcher,
+    # reminder, background task) — not tied to a chat.
+    "automation_run": ("event", "run"),
+    # Phase 16.4: a failed automation run (or one whose result reached no channel).
+    "automation_notice": ("run_id", "kind", "text"),
     "speak": ("text",),
     "quiz": (),
     "learn_suggestion": (),

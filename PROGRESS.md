@@ -33,10 +33,10 @@
 | | |
 |---|---|
 | Version | 2.4.4 (`namma_agent/version.py`; `desktop/package.json` matches) |
-| Test suite | **1,991 passed, 3 skipped** (2026-12-13, live check 3 fix: "this reply" kept in the breakdown; 1,990 after background calls in the turn cost, web UI 214; 1,980 after D-8 approval waits out of the headline TTFT, web UI 211; Phase 15 live check 2 fixes: parallel `delegate_task`, sub-agent ₹, approval wait in the TTFT breakdown; web UI 210 passed; 1,975 after the Phase 15 rest: replay, working set, study notes, prices, INR, TTFT breakdown, secret-in-chat check; web UI 209 passed; Android `Phase15Test.kt` +7, not run here; 1,950 after the live-run fix: one secret card per credential; 1,949 after Phase 15 turn quality; web UI 203 passed; 1,895 on 2026-12-12, Linux AppImage glibc floor + installer --cli fallback, #62; 1,883 on 2026-12-11, stable POSIX vault seed + boot bridge hardening, BUG-21, rebased on the Telegram delivery-error tests; 1,874 before the rebase; 1,863 on 2026-11-30, plain-Python test detection; 1,861 after the unclosed question block; 1,860 after core-memory triples; 1,858 after the sub-agent budget floor; 1,856 after the .env BOM fix; 1,855 after the flagged-page fix; 1,853 at release 2.4.1; 1,849 after the 2.4.0 release fixes; 1,848 after Phase 8 round 7; 1,847 after round 6; 1,844 after round 5; 1,843 after round 4: on-device agent, sub-agents on Android, real default model, hosted reconnect; 1,838 after round 3: hosted-agent mode, QR web links, mobile contract test; 1,805 after the Android restyle; 1,801 after Phase 8 gateway + Telegram revamp; 1,777 after Phase 12 round 5; 1,759 after the doubt desk; 1,753 after Phase 12 round 4; 1,747 after round 3; 1,742 after round 2; 1,735 after Phases 12–14 + BUG-20; 1,686 after Phase 11 round 4 + turn errors; 1,682 after round 3; desktop shell 13 passed; 1,669 after round 2; 1,646 after round 1; desktop shell 11 passed; 1,604 at Phase 9 complete: W1-W4 + Phase 10; desktop shell 9 passed; 1,583 at the integration; 1,440 after W1 slice 6; 1,439 after slice 5; 1,437 after slice 4; 1,424 after slice 1; 1,420 after Phase 5/6; 1,312 after Phase 3) |
-| Web UI tests | **214 passed** (2026-12-13, background calls in the turn cost; 211 after D-8; 210 after Phase 15 live check 2; 209 after the Phase 15 rest; 182 on 2026-12-03, Agentation dev-only toolbar; 2026-11-30, approval wording; 181 before) — `cd namma_agent/webui && npm test` (Vitest + React Testing Library; 179 after Phase 8 round 6; 177 after Phase 8 round 5; 169 after the Android restyle; 168 after Phase 8; 165 before Phase 8; 143 before Phases 12–13; 118 at Phase 9 complete; 106 at the Phase 9 integration; 84 after W1 slice 6; 63 after W1 slice 5; 51 after slice 4; 38 after slice 3; 34 after slice 2; 29 after slice 1) |
+| Test suite | **2,070 passed, 3 skipped** (2026-12-13, Phase 16 complete: live check fixes, phone notice title; Android 78 tests built and run here, 0 failures; 2,066 after Phase 16.9 `automation_history` tool; 2,053 after Phase 16.7 web History UI: web UI 225; Phase 16.4–16.6 + 16.10: notices, auto-pause, catch-up, run API, retention; 2,027 after Phase 16.1–16.3 automation run history; 1,991 after the live check 3 fix: "this reply" kept in the breakdown; 1,990 after background calls in the turn cost, web UI 214; 1,980 after D-8 approval waits out of the headline TTFT, web UI 211; Phase 15 live check 2 fixes: parallel `delegate_task`, sub-agent ₹, approval wait in the TTFT breakdown; web UI 210 passed; 1,975 after the Phase 15 rest: replay, working set, study notes, prices, INR, TTFT breakdown, secret-in-chat check; web UI 209 passed; Android `Phase15Test.kt` +7, not run here; 1,950 after the live-run fix: one secret card per credential; 1,949 after Phase 15 turn quality; web UI 203 passed; 1,895 on 2026-12-12, Linux AppImage glibc floor + installer --cli fallback, #62; 1,883 on 2026-12-11, stable POSIX vault seed + boot bridge hardening, BUG-21, rebased on the Telegram delivery-error tests; 1,874 before the rebase; 1,863 on 2026-11-30, plain-Python test detection; 1,861 after the unclosed question block; 1,860 after core-memory triples; 1,858 after the sub-agent budget floor; 1,856 after the .env BOM fix; 1,855 after the flagged-page fix; 1,853 at release 2.4.1; 1,849 after the 2.4.0 release fixes; 1,848 after Phase 8 round 7; 1,847 after round 6; 1,844 after round 5; 1,843 after round 4: on-device agent, sub-agents on Android, real default model, hosted reconnect; 1,838 after round 3: hosted-agent mode, QR web links, mobile contract test; 1,805 after the Android restyle; 1,801 after Phase 8 gateway + Telegram revamp; 1,777 after Phase 12 round 5; 1,759 after the doubt desk; 1,753 after Phase 12 round 4; 1,747 after round 3; 1,742 after round 2; 1,735 after Phases 12–14 + BUG-20; 1,686 after Phase 11 round 4 + turn errors; 1,682 after round 3; desktop shell 13 passed; 1,669 after round 2; 1,646 after round 1; desktop shell 11 passed; 1,604 at Phase 9 complete: W1-W4 + Phase 10; desktop shell 9 passed; 1,583 at the integration; 1,440 after W1 slice 6; 1,439 after slice 5; 1,437 after slice 4; 1,424 after slice 1; 1,420 after Phase 5/6; 1,312 after Phase 3) |
+| Web UI tests | **226 passed** (2026-12-13, Phase 16 live check: the gate's reason on a filtered-out run's line; 225 after Phase 16.7; 214 after background calls in the turn cost; 211 after D-8; 210 after Phase 15 live check 2; 209 after the Phase 15 rest; 182 on 2026-12-03, Agentation dev-only toolbar; 2026-11-30, approval wording; 181 before) — `cd namma_agent/webui && npm test` (Vitest + React Testing Library; 179 after Phase 8 round 6; 177 after Phase 8 round 5; 169 after the Android restyle; 168 after Phase 8; 165 before Phase 8; 143 before Phases 12–13; 118 at Phase 9 complete; 106 at the Phase 9 integration; 84 after W1 slice 6; 63 after W1 slice 5; 51 after slice 4; 38 after slice 3; 34 after slice 2; 29 after slice 1) |
 | Run | `python -m namma_agent --server` → http://127.0.0.1:8000 (desktop: `python -m namma_agent`) |
-| Android | `cd mobile/android && ./gradlew assembleDebug testDebugUnitTest` (JAVA_HOME = Android Studio's JBR; JDK 26's jlink breaks the build) · **61 unit/screen tests** (+1 opt-in live; 58 before the 2026-11-30 reminder fix) · desktop shell 29 · desktop shell **30 passed** |
+| Android | `cd mobile/android && ./gradlew assembleDebug testDebugUnitTest` (JAVA_HOME = Android Studio's JBR, JDK 25 in Android Studio 2026.2.3; JDK 26's jlink breaks the build; SDK at `D:\Android\Sdk`; on this 16 GB machine add `--max-workers=1 -Dorg.gradle.jvmargs=-Xmx1536m -Pkotlin.compiler.execution.strategy=in-process`) · **78 unit/screen tests, 0 failures, 1 skipped** (2026-12-13, Phase 16.8; 61 before; +1 opt-in live; 58 before the 2026-11-30 reminder fix) · desktop shell 29 · desktop shell **30 passed** |
 | Phone testing | `python -m namma_agent serve --lan` or `--tunnel cloudflared` → scan the printed QR in the app |
 | Test | `.venv/Scripts/python.exe -m pytest namma_agent/tests -q` (no API key needed) |
 | Lint | `.venv/Scripts/python.exe -m ruff check namma_agent` |
@@ -2412,7 +2412,7 @@ Steps:
   *2026-12-13: done for web and desktop (`reflexes.setup_switch_card`,
   `setup_tools.known_service`, `SetupSwitchCard.jsx`). Android: `SetupSwitchCard` in
   `ChatScreen.kt` (switches the mode and resends), unit-tested in `Phase15Test.kt`;
-  `[!]` not compiled here (needs Android Studio's JBR; only JDK 26 is installed).*
+  compiled and `Phase15Test.kt` run 2026-12-13 (Android Studio's JDK, SDK on D:).*
 - [x] Add a false-claim check: if the final answer claims a config change ("I've
   added/configured/connected …") but no setup or config tool succeeded this turn,
   re-prompt once to correct it, and record a `reflex` step.
@@ -2471,7 +2471,7 @@ Steps:
   *2026-12-13: done for web and desktop (`RunsPanel.jsx`). Android: `RunCard` shows
   rounds / limit, why it stopped, cost and "resumed", with a Resume button in the side
   sheet (`RunsStrip.kt`, `Runs.kt`, `WorkspaceSheet.kt`), unit-tested in `Phase15Test.kt`;
-  `[!]` not compiled here.*
+  compiled and `Phase15Test.kt` run 2026-12-13 (Android Studio's JDK, SDK on D:).*
 - [x] Tests (`tests/test_delegation_finish.py`, 11): floor applied; the wrap-up round produces a summary; partial status
   reported to the parent; resume continues the same session; duplicate guard; error saved.
 - [x] Live check: a 3-child research fan-out completes with no partial runs and no
@@ -2542,12 +2542,15 @@ Steps:
   failed/flagged results, the cache breakpoint, exact replay, chat mode never replays tool
   messages, the unchanged pointer (across turns and within one), the study note outside
   the system prompt, and the benchmark targets.*
-- [~] Done when, on the benchmark and live with a real model, turn-2 input tokens drop
+- [x] Done when, on the benchmark and live with a real model, turn-2 input tokens drop
   by at least 70% and tool calls by at least 80% against the baseline.
   *Benchmark (2026-12-13): billed turn-2 input down 72% when the model re-reads
   everything, 70% for a model that reads only what it needs (0 reads in turn 2, from 8),
   43% for one that re-reads half; raw input tokens go up (the cached prefix is longer).
-  Not yet measured live.*
+  Live (check 2, 2026-12-13, gpt-4.1-mini), against turn 1 as the baseline (a turn 2
+  that re-read everything would repeat turn 1's reads): tool calls 15 → 0 (−100%);
+  billed input (fresh + cached at OpenAI's 25% rate) 37,152 → 7,521 token-equivalents
+  (−80%); cost $0.0165 → $0.0032 (−81%). Both targets met.*
 
 **15.4 Honest token and cost stats** (BUG-27)
 Causes found:
@@ -2601,7 +2604,7 @@ Steps:
   2026-12-13: INR added; every `usage_log` row carries its `turn_id` (and `run_id` for
   sub-agent calls), and a test checks the rows sum to the footer. Android footer: cost,
   ₹, "incl. sub-agents" and "~" for estimates (`ChatScreen.kt` `turnStats`), unit-tested;
-  `[!]` not compiled here. 2026-12-13: calls a turn causes after its reply is saved
+  compiled and `Phase15Test.kt` run 2026-12-13 (Android Studio's JDK, SDK on D:). 2026-12-13: calls a turn causes after its reply is saved
   are added to that reply: the turn's ledger is marked saved (`Ledger.mark_saved`)
   and later calls under it go to `Database.add_turn_usage` (tokens, cost, ₹,
   `by_kind`, a `background` bucket); the memory writer queues each exchange with the
@@ -2662,7 +2665,7 @@ Steps:
   Build it for web, desktop and Android.
   *2026-12-13: the agent emits `first_token` once, at the first answer text (D-7); web
   records `sentAt` on send and saves `client_ttft` on the reply; Android does the same
-  with `System.nanoTime()` (`[!]` Android not compiled here).*
+  with `System.nanoTime()` (compiled and `Phase15Test.kt` run 2026-12-13 (Android Studio's JDK, SDK on D:)).*
 - [x] Server-side timestamps for the breakdown: `received_at`, `started_at` (after the
   queue), `first_model_delta_at` (thinking or answer), `first_answer_delta_at`.
   *Partly: the server stamps `received_at` when the prompt arrives and TTFT runs from
@@ -2723,7 +2726,7 @@ about $0.08):*
   Downloads folder; the approval timed out after 5 minutes as a decline, so nothing ran.
   Typing the same text again and pressing Enter sent exactly what was typed.
 
-#### Phase 16 — Automation run history and activity [E0] — `[ ]`
+#### Phase 16 — Automation run history and activity [E0] — `[x]` (done 2026-12-13; live check below — `no_output` not reproduced live, see there)
 **Problem (owner, 2026-12-12):** routines and watchers record no events. Nobody can
 tell if a run happened, when, how, or whether it succeeded.
 - `core/routines.py` `run_routine` keeps only `last_run_ts`, set even when the run failed.
@@ -2735,105 +2738,212 @@ tell if a run happened, when, how, or whether it succeeded.
 ran, when, how, and whether it worked.
 
 **16.1 Run store**
-- [ ] Add an `automation_runs` table to `core/memory.py` (`Database`) with these
+- [x] Add an `automation_runs` table to `core/memory.py` (`Database`) with these
   columns: `id`, `kind` (routine / watcher / reminder / background), `automation_id`,
   `name`, `trigger` (schedule / event / manual / catch_up), `started_at`, `finished_at`,
   `duration_ms`, `status`, `summary`, `error`, `gate_decision`, `gate_reason`,
   `session_id`, `tool_steps`, `tokens_in`, `tokens_out`, `cost`, `delivery` (JSON),
   `event` (JSON trigger payload summary).
-- [ ] Add indexes on `(kind, automation_id, started_at)` and on `status`.
-- [ ] Add `Database` methods: `start_run`, `finish_run`, `list_runs(kind, automation_id,
+- [x] Add indexes on `(kind, automation_id, started_at)` and on `status`.
+- [x] Add `Database` methods: `start_run`, `finish_run`, `list_runs(kind, automation_id,
   status, since, limit, offset)`, `get_run`, `run_stats(kind, automation_id)` (last
   status, success rate, average duration), `prune_runs`.
-- [ ] Fix the status set: `running`, `succeeded`, `failed`, `no_output`, `gated_out`,
+- [x] Fix the status set: `running`, `succeeded`, `failed`, `no_output`, `gated_out`,
   `skipped`, `missed`, `cancelled`.
-- [ ] Tests (`test_automation_runs.py`): schema migrates on an existing DB, start/finish
+- [x] Tests (`test_automation_runs.py`): schema migrates on an existing DB, start/finish
   round-trip, filters, stats, pruning.
+  *Done 2026-12-13. The table and methods live in `core/automation_store.py`
+  (`AutomationRunsMixin`, mixed into `Database` like the rooms store). The methods are
+  named `start_automation_run`, `finish_automation_run`, `get_automation_run`,
+  `list_automation_runs`, `automation_run_stats`, `prune_automation_runs`, because
+  `Database.get_run` / `list_runs` already belong to sub-agent runs. Times are epoch
+  seconds, like the routine and watcher stores. Success rate counts succeeded and
+  gated_out (the gate doing its job) against failed and no_output; skipped, missed
+  and cancelled runs are left out. Extra: `close_stale_automation_runs` marks rows a
+  stopped process left `running` as `cancelled` at startup, and
+  `automation_failures_in_a_row` is ready for 16.4's auto-pause.*
 
 **16.2 Recorder that cannot forget**
-- [ ] Add `core/automation_runs.py` with `RunRecorder`. It is a context manager:
+- [x] Add `core/automation_runs.py` with `RunRecorder`. It is a context manager:
   `with recorder.run(kind, id, name, trigger) as run:`. It writes `running` at start and
   **always** writes a finished row. An exception becomes `failed` with the error text.
-- [ ] Add `run.set(...)` helpers for summary, gate decision, session id and delivery results.
-- [ ] Collect turn metrics (tool steps, tokens, cost) from the agent turn the run executed,
+- [x] Add `run.set(...)` helpers for summary, gate decision, session id and delivery results.
+- [x] Collect turn metrics (tool steps, tokens, cost) from the agent turn the run executed,
   through the existing usage accounting (`core/usage.py`).
-- [ ] Tests: a crash inside the block still produces a `failed` row; nested runs; a
+- [x] Tests: a crash inside the block still produces a `failed` row; nested runs; a
   recorder failure never breaks the run itself.
+  *Done 2026-12-13 (`core/automation_runs.py`). The recorder opens a usage ledger, so
+  the agent turn, its sub-agents and a watcher's gate call all add into the run's
+  tokens and cost. Tool steps come from `current_run().note_turn(result)` in
+  `service._routine_turn`. The exception is re-raised after the `failed` row is
+  written. `NullRecorder` keeps runners built without a database working.*
 
 **16.3 Wire every runner**
-- [ ] `RoutineRunner.run_routine`:
+- [x] `RoutineRunner.run_routine`:
   - wrap the run in the recorder;
   - `failed` on exception, `no_output` on empty content, `succeeded` otherwise;
   - set `last_run_ts` only after the attempt, and add `last_status` and `last_run_id`
     to the routine record.
-- [ ] `WatcherRunner.check_watcher`: record each **fired** check with the gate decision
+- [x] `WatcherRunner.check_watcher`: record each **fired** check with the gate decision
   (`notify` / `act` / `ignore` → `gated_out`) and its reason. Quiet polls only update a
   counter, so the table isn't flooded. Record check errors as `failed`.
-- [ ] `reminder_runner.py`: record each delivered reminder.
-- [ ] `background_task`: record each background run.
-- [ ] Make delivery return per-channel results. `service._deliver_routine` (and the
+- [x] `reminder_runner.py`: record each delivered reminder.
+- [x] `background_task`: record each background run.
+- [x] Make delivery return per-channel results. `service._deliver_routine` (and the
   watcher equivalent) returns `[{channel, ok, error}]` for Telegram, WhatsApp, Signal,
   app inbox and desktop toast, and the recorder stores it.
-- [ ] Tests: each runner's success, failure, empty and gated paths write the right
+- [x] Tests: each runner's success, failure, empty and gated paths write the right
   status; delivery partial-failure recorded.
+  *Done 2026-12-13. Choices made: a watcher check error is recorded only when it
+  differs from the previous result, so a broken watcher polled every minute doesn't
+  write 1,440 rows a day. The gate now answers "word - reason" (`_parse_gate_verdict`;
+  an unclear answer still means notify). Delivery results come from the new
+  `CommsManager.send_results` (`send_each` is built on it); `ok` means the channel
+  accepted the message, and Discord and Slack post in the background, so a later HTTP
+  failure there isn't seen. A reminder whose delivery failed on every channel is
+  `failed`. Background tasks map completed/partial → succeeded (partial noted in the
+  summary), an empty summary → no_output, cancelled → cancelled, anything else →
+  failed. 36 tests.*
 
 **16.4 Live events and failure notices**
-- [ ] Emit `automation_run` events (`started` / `finished`, with id, kind, status) on the
+- [x] Emit `automation_run` events (`started` / `finished`, with id, kind, status) on the
   event bus (`core/events.py`) and over `/ws`.
-- [ ] Failure notice: a `failed` run, or one whose delivery failed on every channel, sends
+  *`service._on_automation_run` publishes `automation_run` {event, run} on the
+  broadcaster, which feeds `/ws` (in `EVENT_SCHEMA`).*
+- [x] Failure notice: a `failed` run, or one whose delivery failed on every channel, sends
   a notice to the app inbox and the desktop notification. Config:
   `automations.notify_failures` (default on).
-- [ ] Auto-pause: after `automations.max_consecutive_failures` (default 3) failures in a
+- [x] Auto-pause: after `automations.max_consecutive_failures` (default 3) failures in a
   row, disable the automation, record why, and notify.
-- [ ] Tests: event payloads; notice sent once per failure; auto-pause triggers and is
+- [x] Tests: event payloads; notice sent once per failure; auto-pause triggers and is
   shown in the record.
+  *Done 2026-12-13. Notices (`failure_notice`, `service._send_failure_notice`) go to the
+  app inbox channel, open windows (`automation_notice` event) and the desktop
+  notification. Background tasks get none: they already report into their chat and
+  messaging. Auto-pause (`maybe_pause`) runs inside the run block, so the failing
+  run's error says "Paused after 3 failed runs in a row" and the record gets
+  `paused_reason` / `paused_at`; turning it back on (tool, API or Settings toggle)
+  clears them. Limit: a watcher that keeps hitting the SAME check error records it
+  once, so that alone never pauses it; failed actions and new errors do count.*
 
 **16.5 Missed runs and catch-up**
-- [ ] At startup, find schedules that came due while the agent was off and record them as
+- [x] At startup, find schedules that came due while the agent was off and record them as
   `missed`.
-- [ ] Per-routine `catch_up` policy: `run_once` (default) or `skip`. Catch-up runs carry
+- [x] Per-routine `catch_up` policy: `run_once` (default) or `skip`. Catch-up runs carry
   `trigger=catch_up`.
-- [ ] Tests: offline window over one or more due times gives exactly one catch-up run,
+- [x] Tests: offline window over one or more due times gives exactly one catch-up run,
   or none with `skip`.
+  *Done 2026-12-13 (`RoutineRunner.catch_up`, run once when the poll thread starts).
+  A due time counts as missed when it is older than two poll intervals (at least two
+  minutes). At most 10 `missed` rows per routine; the last one says how many earlier
+  times are not listed. `create_routine` takes `catch_up`.*
 
 **16.6 API**
-- [ ] `GET /api/automations/runs?kind=&id=&status=&since=&limit=&offset=`.
-- [ ] `GET /api/automations/runs/{run_id}`: the record plus the run's tool steps from its
+- [x] `GET /api/automations/runs?kind=&id=&status=&since=&limit=&offset=`.
+- [x] `GET /api/automations/runs/{run_id}`: the record plus the run's tool steps from its
   session.
-- [ ] `POST /api/automations/runs/{run_id}/retry`: re-run the same automation now.
-- [ ] Add `last_status`, `last_run_at`, `next_run_at` and `success_rate` to the existing
+- [x] `POST /api/automations/runs/{run_id}/retry`: re-run the same automation now.
+- [x] Add `last_status`, `last_run_at`, `next_run_at` and `success_rate` to the existing
   `/api/routines` and `/api/watchers` lists.
-- [ ] Device keys can read runs. Retry follows the same rules as the existing `run` routes.
-- [ ] Tests: filters, paging, auth, retry.
+- [x] Device keys can read runs. Retry follows the same rules as the existing `run` routes.
+- [x] Tests: filters, paging, auth, retry.
+  *Done 2026-12-13. The run detail finds the reply and tool steps among the turns the
+  routine's session saved while the run was open. Retry works for routines and
+  watchers; a reminder or background run answers 400. Device keys pass because
+  `/api/automations/` is not on the gateway's denied list. Smoke-tested on the real
+  service build in a scratch data folder.*
 
 **16.7 Web and desktop UI**
-- [ ] `RoutinesTab.jsx` and `WatchersTab.jsx`: status pill, "last run 08:00 · 12 s", next
-  run, success rate on every row.
-- [ ] A **History** drawer per automation: a run timeline with status, duration, delivery
+- [x] `RoutinesTab.jsx` and `WatchersTab.jsx`: status pill, "last run 08:00 · 12 s", next
+  run, success rate on every row. (2026-12-13; "Paused" pill with the reason as its tooltip;
+  rows refresh when a run of that kind finishes.)
+- [x] A **History** drawer per automation: a run timeline with status, duration, delivery
   per channel, gate reason, error, and **Open transcript** and **Retry** buttons.
-- [ ] A global **Activity** view (all automations, filters by kind and status, live updates
-  from `/ws`), linked from Settings → Status and from the notifications inbox.
-- [ ] Vitest: row status, drawer contents, a live event updating a row, empty states.
+  (2026-12-13, `components/settings/AutomationRuns.jsx`; 25 runs a page with "Show older
+  runs"; Retry for routines and watchers only.)
+- [x] A global **Activity** view (all automations, filters by kind and status, live updates
+  from `/ws`), linked from Settings → Status and from the notifications inbox. (2026-12-13:
+  Settings → System → Activity. There is no notifications inbox page in the web UI, so the
+  failure notice shows as a toast whose **See activity** opens it.)
+- [x] Vitest: row status, drawer contents, a live event updating a row, empty states.
+  (`test/automationRuns.test.jsx`, 10 tests.)
 
 **16.8 Android**
-- [ ] Settings → Routines & watchers: the same status pills, a History screen and a run
-  detail screen (`SettingsScreens.kt` / `MoreScreens.kt`, `Api.kt`).
-- [ ] Failure notices arrive through the inbox worker.
-- [ ] Screen test with `FakeAgent` runs.
+- [x] Settings → Routines & watchers: the same status pills, a History screen and a run
+  detail screen (`SettingsScreens.kt` / `MoreScreens.kt`, `Api.kt`). (2026-12-13: each row
+  shows a status chip — Paused when auto-paused — and "last run · duration · next · % ok";
+  tapping it opens its History (25 a page, "Show older runs", the pause reason); a run's
+  screen has status, time, error, gate decision, the reply, tools, delivery chips per
+  channel, tokens / cost / tool steps, **Open transcript** and **Retry**. An **All activity**
+  row lists every run with kind filters. `data/AutomationRuns.kt` (formatting),
+  `ui/screens/AutomationScreens.kt`, routes in `Root.kt`, rows in `MoreScreens.kt`.)
+- [x] Failure notices arrive through the inbox worker. (The app inbox copy now carries the
+  title "Automation failed" with the notice as its body, so the phone's notification has a
+  title; `test_automation_runs.py` +2, one checks every field the app reads. Live: three
+  notices reached a linked test phone's inbox.)
+- [x] Screen test with `FakeAgent` runs. (`ScreensTest.automationRunHistory` — rows, History,
+  run detail, All activity — plus `AutomationRunsTest.kt` (6). Built here for the first
+  time on 2026-12-13 after installing Android Studio, SDK at `D:\Android\Sdk`:
+  `testDebugUnitTest assembleDebug` 78 tests, 0 failures, 1 skipped; the APK builds. The
+  first run failed because the Settings row sat under the floating tab bar after the
+  scroll, so the test now clicks it by its semantics action. On this 16 GB machine Gradle
+  needs `--max-workers=1 -Dorg.gradle.jvmargs=-Xmx1536m` and in-process Kotlin; the
+  default settings ran out of memory.)
 
 **16.9 Agent tool**
-- [ ] Add an `automation_history` tool (read-only): "did my morning brief run today?",
-  "why did the price watcher fail?".
-- [ ] Test it with recorded runs.
+- [x] Add an `automation_history` tool (read-only): "did my morning brief run today?",
+  "why did the price watcher fail?". (2026-12-13, `core/automation_history.py`, in the
+  routines toolset. Filters: name (part of it), kind, status, period today / 24h / 7d /
+  30d / all, limit; `run_id` for one run's full detail. It also names matching routines
+  and watchers with on / off / PAUSED and their next run, so "never ran" and "paused" get
+  an answer too.)
+- [x] Test it with recorded runs. (`test_automation_history.py`, 13 tests.)
+- [x] Live (2026-12-13, gpt-4.1-mini): asked "did my Live hello routine run today, and why
+  didn't the watcher alert me about the .tmp file?", the model first read reminders and
+  tasks and said the routine had not run, because the tool was deferred behind tool search
+  and small models rarely search. `automation_history` is now in `DEFAULT_CORE`; re-asked,
+  it called the tool twice and answered the routine part correctly. It then fetched one run
+  per automation, saw only the later invoice alert and guessed about the .tmp file, so a
+  named lookup now always lists at least 5 runs (the filtered one and its gate reason are
+  then in the result). `test_automation_history.py` 15.
 
 **16.10 Retention**
-- [ ] Keep the last 200 runs per automation or 90 days, whichever is longer
+- [x] Keep the last 200 runs per automation or 90 days, whichever is longer
   (`automations.retention_*`). Prune daily.
-- [ ] Test the prune boundary.
+- [x] Test the prune boundary.
+  *Done 2026-12-13: pruned at startup and then at the first finished run after 24 h
+  (`service._prune_automation_runs`, `automations.retention_runs` / `retention_days`).*
 
 **Done when:** a routine that succeeds, one that fails (bad key), one with no output,
 and a watcher the gate ignores all show the right status, timing and delivery result in
 the web, desktop and Android history, verified live in a scratch profile.
+
+*Live check, 2026-12-13 (OpenAI gpt-4.1-mini, two scratch servers, about $0.023; a linked
+test phone so the app inbox gave a real delivery result; desktop notifications real):*
+- **Fails (bad key):** a made-up key gave OpenAI's real 401 on 3 manual runs (4.7–9.4 s
+  each, three provider retries). Each run: `failed`, the 401 text as the error, no
+  delivery. After the third the routine turned itself off ("Paused after 3 failed runs in
+  a row"); `last_status` failed, success rate 0%. Three notices reached the phone inbox
+  titled "Automation failed"; the last ends "…so it is turned off until you turn it back on".
+- **Succeeds:** "Live hello" `succeeded` in 6.6 s, 9,697 in / 20 out tokens, $0.003911,
+  0 tool steps, the reply as summary, delivery ✓ app ✓ desktop.
+- **No output:** *not reproduced live.* Told to reply with nothing, the model did return
+  an empty reply, but the agent loop's empty-reply nudge (`_EMPTY_NUDGE` in
+  `core/agent.py`) asked it to continue and it then wrote a sentence, so the run was
+  `succeeded` (3.3 s). `no_output` stays covered by `test_automation_runs.py` only; a
+  routine can only end with no output if the model stays empty after the nudge.
+- **Watcher, gate ignores:** baseline, then a `~dl8841.tmp` file → `gated_out` in 1.7 s,
+  gate "ignore — Temporary file, not an invoice PDF", no delivery; then `invoice-2041.pdf`
+  → `succeeded` in 1.4 s, gate "notify", delivery ✓ app ✓ desktop. Each gate call cost
+  about $0.00012.
+- **Web (and desktop, same UI):** Settings → Activity listed all four runs with status,
+  time, duration and "run by hand". Found: the filtered-out run's line showed the raw
+  "File change under C:\…" event text, not why it was filtered; the line now shows
+  "Gate: <reason>" for `gated_out` runs (`AutomationRuns.jsx`, web test +1). Re-checked
+  live after a rebuild.
+- **Agent tool:** see 16.9 (two fixes).
+- Real `data/` and `~/.namma_agent` unchanged; the key was typed into a hidden prompt and
+  lived only in the scratch server process, which is now stopped.
 
 ---
 
@@ -3612,7 +3722,7 @@ background, reduced-motion support.
 | BUG-18 | Low | Observed live 2026-11-25: Telegram sends at startup return HTTP 403 (bot blocked or wrong chat id in the local config) | `comms/telegram.py` / local config | `[ ]` Check the owner's bot/chat config; surface a clear error in the Messaging tab |
 | BUG-22 | High | External report #62 (2026-12-12, Debian 12): the Linux AppImage died at start with `GLIBC_2.38 not found`; the release built it on `ubuntu-latest` (24.04), so the bundled libpython needed glibc ≥ 2.38. Also, on Linux the installer window can never open (PyGObject not bundled) and failed with a traceback | `.github/workflows/release.yml`, `installer/__main__.py` | `[x]` 2026-12-12, released in **2.4.5**: Linux release pinned to `ubuntu-22.04`; release smoke step runs the AppImage `--self-test` on `debian:12` and `ubuntu:22.04`; without a display or a GTK/Qt backend the installer explains, offers `--cli` in a terminal, or shows a zenity/kdialog error when double-clicked (`test_installer.py` +12). Verified: the v2.4.5 release run's smoke step printed `installer self-test ok` on glibc 2.36 (debian:12) and 2.35 (ubuntu:22.04). `[ ]` GUI backend bundling open |
 | BUG-21 | Critical | Hosted VPS agent crash-looped for ~2 days (22,700+ restarts): `ValueError: embedded null byte` in `bridge_env`. The POSIX file vault seeded its XOR stream with `$USER` + `uuid.getnode()`; with `uuidd` running, `getnode()` is a random node that changes when the daemon restarts, so `OPENAI_API_KEY` (saved via Settings 2026-12-07) decoded to garbage after the 2026-12-09 restart | `core/secrets.py` | `[x]` fixed 2026-12-11: new values are sealed `xor2:` with a random per-vault key file (`secrets.vault.key`, 0600); legacy `xor:` values are read and re-sealed; undecodable values return `None` with a one-time warning; `bridge_env` skips unusable values; the redaction-map rebuild is reentrancy-safe (a vault warning used to self-deadlock it). `test_secrets.py` +5. The lost key itself is unrecoverable: re-enter it in Settings |
-| BUG-23 | Medium | Owner report 2026-12-12: routines and watchers leave no run history. Nobody can tell whether a run happened, when, how, or if it succeeded. `run_routine` sets `last_run_ts` even when the run failed; exceptions and delivery failures only reach the log; an empty result is dropped silently; watchers keep one `last_result` that the next check overwrites; reminders and background tasks keep nothing | `core/routines.py`, `core/watchers.py`, `core/reminder_runner.py` | `[ ]` Planned as Phase 16 (automation run history) |
+| BUG-23 | Medium | Owner report 2026-12-12: routines and watchers leave no run history. Nobody can tell whether a run happened, when, how, or if it succeeded. `run_routine` sets `last_run_ts` even when the run failed; exceptions and delivery failures only reach the log; an empty result is dropped silently; watchers keep one `last_result` that the next check overwrites; reminders and background tasks keep nothing | `core/routines.py`, `core/watchers.py`, `core/reminder_runner.py` | `[x]` Fixed 2026-12-13 (Phase 16): every routine, watcher, reminder and background-task run is recorded with status, timing, error, gate reason and delivery per channel, shown in the web, desktop and Android history and answerable by the agent (`automation_history`); failures notify and auto-pause after 3. Verified live on gpt-4.1-mini |
 | BUG-24 | High | Owner report 2026-12-12: in Agent mode, setup requests get wrong answers and claims of changes that were never made, with no pointer to Setup mode. `_AGENT_PREAMBLE` never mentions Setup mode; the live setup snapshot is only in Setup mode's prompt; setup tools can be deferred behind tool search | `core/persona.py`, `core/setup_tools.py`, `core/agent.py` | `[~]` Phase 15.1 (2026-12-13) |
 | BUG-25 | High | Owner report 2026-12-12: sub-agents fail partway. Installed app: 8 of 37 runs ended `partial / step_limit`, all with a parent-chosen budget of 8 steps / 40K tokens; `delegate_task` still returned ok, so the parent redid the work or delegated again; `error` empty; the step counter (tool calls) disagrees with the limit (rounds) | `core/delegation.py`, Runs panel | `[~]` Phase 15.2 (2026-12-13) |
 | BUG-26 | Critical (cost) | Owner report 2026-12-12: after "read this project and understand it", the very next related question re-reads everything and burns the tokens again. `recent_turns(with_actions=True)` keeps only final text + an `[actions]` list; tool results are dropped when the turn ends | `core/memory.py`, `core/agent.py` | `[~]` Phase 15.3 (2026-12-13) |
@@ -3800,6 +3910,13 @@ From `STAND_OUT.md`:
 ---
 
 ## 10. Change log
+
+- **2026-12-13 (Phase 16 complete: Android 16.8, live check, fixes):** **Android:** routine and watcher rows show a status chip and run line and open a History screen; a run's screen shows status, error, gate, reply, tools, delivery chips, tokens / cost, Open transcript and Retry; an All activity screen lists every run with kind filters (`data/AutomationRuns.kt`, `ui/screens/AutomationScreens.kt`, `Root.kt`, `MoreScreens.kt`; `AutomationRunsTest.kt` 6, `ScreensTest.automationRunHistory`, `FakeAgent.kt` routes). The phone's copy of a failure notice now has the title "Automation failed" (`service._send_failure_notice`; `test_automation_runs.py` +2). Android Studio installed (winget) with the SDK at `D:\Android\Sdk`, so the app was built here for the first time: 78 tests, 0 failures, 1 skipped, APK builds; this also compiles the Phase 15 Android work. **Live check** on gpt-4.1-mini (two scratch servers, about $0.023; results under Phase 16 "Done when"): bad key → 3 real 401 failures, auto-pause, 3 titled phone notices; success, watcher gate ignore and notify all recorded with timing and delivery. Not reproduced live: `no_output` (the agent's empty-reply nudge made the model answer). Fixes from it: `automation_history` added to `DEFAULT_CORE` (deferred, the model answered "did my routine run?" from reminders, wrongly); a named history lookup lists at least 5 runs (with 1 it guessed why a file was skipped); the web run line shows "Gate: <reason>" for filtered-out runs. Tests: `test_automation_history.py` 15, web `automationRuns.test.jsx` 11. Full suite 2,070 passed / 3 skipped; web 226; ruff clean. Real `data/` and `~/.namma_agent` unchanged.
+- **2026-12-13 (Phase 16.9: `automation_history` agent tool):** New read-only tool in `core/automation_history.py` (routines toolset) so the agent can answer "did my morning brief run today?" and "why did the price watcher fail?" from the run history. Filters: part of the name, kind, status, period (today from local midnight / 24h / 7d / 30d / all), limit; `run_id` gives one run's full error, result, tool steps, tokens, cost and session. Each run line has status, time ("today 08:00"), duration, trigger, error, gate decision and reason, and delivery per channel. Matching routines and watchers are listed with on / off / PAUSED, run count, success rate and next run, so an automation with no runs in the period, or a paused one, still gets an answer; an unknown name lists the known automations. `service._automations_for_history` feeds it. `test_automation_history.py` (13). Full suite 2,066 passed / 3 skipped; ruff clean. Smoke-tested in a real service build in a scratch folder: registered, not destructive, answers from the scratch database. Note: the real `data/namma_agent.db` gained an empty `automation_runs` table at 09:30:29, between this session's commands and about 20 s before the installed desktop app started; no sessions or turns changed, and neither test suite run touched it.
+- **2026-12-13 (Phase 16.7: web History UI):** Routine and watcher rows show a status pill (Paused when auto-paused, with the reason), a run line ("last run 09:20 · 12 s · next Mon 08:00 · 70% ok") and a **History** button. The History drawer lists runs newest first; opening one shows the gate decision and reason, error, reply, tool steps, delivery per channel, tokens and cost, with **Open transcript** and **Retry**. New Settings → System → **Activity** tab lists every routine, watcher, reminder and background-task run with kind and status filters and updates live from `/ws`; Settings → Status links to it. A failure notice shows as a danger toast with **See activity**. The notice text now drops the repeated pause note from the error and cuts long errors at 200 characters. Checked in the browser on a seeded scratch server: pills, run lines, drawer details, Open transcript, Retry (the routine paused live after its third failure), watcher gate reason, Activity filters, live runs and the toast; the History drawer was too tall for the window and now scrolls inside it. Web UI 225 passed (32 files); build OK. Full suite 2,053 passed / 3 skipped; ruff clean. Real `data/` unchanged.
+- **2026-12-13 (Phase 16.4–16.6 + 16.10: notices, auto-pause, catch-up, API, retention):** A failed run, or one whose result reached no channel, sends one notice to the app inbox, open windows (`automation_notice`) and the desktop. After `automations.max_consecutive_failures` (3) failures in a row a routine or watcher is turned off, with the reason on the record and in the run's error; turning it back on clears it. Schedules missed while the app was off are recorded as `missed` (at most 10 rows) and run once with `trigger=catch_up`, or skipped per routine (`catch_up: skip`). New routes `GET /api/automations/runs`, `GET /api/automations/runs/{id}` (with the turn's reply and tool steps) and `POST …/retry`; `/api/routines` and `/api/watchers` rows carry `last_status`, `last_run_at`, `next_run_at`, `success_rate`. Runs are pruned at startup and daily (200 per automation or 90 days). `automations:` block in `config.yaml`. `test_automation_runs.py` now 62. Full suite 2,053 passed / 3 skipped; ruff clean. Real service build smoke-tested in a scratch folder; real `data/` unchanged.
+
+- **2026-12-13 (Phase 16.1–16.3: automation run history):** Phase 15 committed on dev (`90a898f`), and the 15.3 live numbers recorded (turn-2 tool calls −100%, billed input −80%). New `automation_runs` table and store (`core/automation_store.py`, mixed into `Database`) and `RunRecorder` (`core/automation_runs.py`), which always writes a finished row, counts the run's tokens, cost and tool steps, and never lets its own errors break a run. Routines record succeeded / failed / no_output and set `last_status` / `last_run_id` after every attempt. Watchers record fired checks with the gate's decision and reason (ignore → gated_out) and new check errors; quiet polls only bump `quiet_checks`. Reminders and background tasks record every run. Delivery now reports per channel (`CommsManager.send_results`, `service._deliver`). Runs left `running` by a stopped process are cancelled at startup. Live `automation_run` events go over `/ws`. `test_automation_runs.py` (36). Full suite 2,027 passed / 3 skipped; ruff clean. Not yet: failure notices and auto-pause (16.4), catch-up (16.5), API (16.6), web and Android UI (16.7–16.8), agent tool (16.9), the daily prune job (16.10), and the live check.
 
 - **2026-12-13 (Phase 15.4 live check 3 + fix):** 5 real replies on OpenAI gpt-4.1-mini through the web UI in 3 chats on a scratch server ($0.0245). The footers equal every call the replies caused, exactly (45,754 tokens, $0.023631); the only calls outside them were Engram's scheduled daily consolidation (4 calls, $0.000891). 15.4's live check and reconciliation tests are ticked. Fix: a reply without sub-agents had no breakdown saved, so after a background call its tooltip lost the "this reply" line; `Database.add_turn_usage` (`core/memory.py`) now starts one (`test_turn_background_cost.py` +1, fails without the fix). Full suite 1,991 passed / 3 skipped; ruff clean. Real `data/` and `~/.namma_agent` unchanged.
 

@@ -7,12 +7,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.test.core.app.ApplicationProvider
 import com.namma.agent.data.AppState
 import com.namma.agent.data.ServerProfile
@@ -100,6 +104,50 @@ class ScreensTest {
         shot("31_workspace_runs")
         rule.onNodeWithText("Plan 1").performClick()
         waitText("Summarise results"); shot("32_workspace_plan")
+    }
+
+    /** Phase 16.8: routine and watcher rows show how they're doing; History and a run's detail. */
+    @Test fun automationRunHistory() {
+        val url = agent.start()
+        val app = AppState(ApplicationProvider.getApplicationContext())
+        runBlocking {
+            app.store.snapshot().first.forEach { app.store.remove(it.id) }
+            app.store.upsert(ServerProfile(id = "s1", url = url, assistantName = "Jarvis"))
+        }
+        rule.setContent {
+            CompositionLocalProvider(LocalApp provides app) {
+                NammaTheme("default", "light") { NammaRoot(pairRequest = null, onPairConsumed = {}, openSession = null) }
+            }
+        }
+        waitText("How transformers pay attention")
+        tab("Settings"); waitText("Behavior")
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Routines & watchers"))
+        // The row can end up under the floating tab bar after the scroll: click it by its action.
+        rule.onNodeWithText("Routines & watchers").performSemanticsAction(SemanticsActions.OnClick)
+        waitText("Morning brief")
+        waitText("64% ok")                                   // the run line
+        rule.onNodeWithContentDescription("Status: Paused").assertExists()   // Weekly review
+        rule.onNodeWithContentDescription("Status: Failed").assertExists()   // Morning brief
+        shot("40_automations_status")
+
+        rule.onNodeWithText("Morning brief").performClick()
+        waitText("401 invalid api key"); waitText("Two meetings, one moved")
+        shot("41_automation_history")
+        rule.onNodeWithText("Two meetings, one moved", substring = true).performClick()
+        waitText("Delivery"); waitText("whatsapp — not ready")
+        waitText("calendar_list"); waitText("9,340 tokens")
+        rule.onNodeWithText("Open transcript").assertExists()
+        rule.onNodeWithText("Retry").assertExists()
+        shot("42_automation_run")
+        back(); back()
+
+        rule.onNodeWithText("All activity").performClick()
+        waitText("Invoice PDFs"); waitText("Gate: only a temporary download file")
+        shot("43_activity")
+
+        val seen = synchronized(agent.requests) { agent.requests.toList() }
+        assertTrue(seen.toString(), seen.any { it.endsWith("/api/automations/runs") })
+        assertTrue(seen.toString(), seen.any { it.endsWith("/api/automations/runs/a2") })
     }
 
     @Test fun onDeviceMode() {

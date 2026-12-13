@@ -1842,6 +1842,38 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
         res = service.run_watcher_now(watcher_id)
         return {"ok": res is not None, **(res or {})}
 
+    # -- automation run history (Phase 16.6) -----------------------------------
+    # Linked devices may read runs and retry, like the routine/watcher run routes.
+
+    @app.get("/api/automations/runs")
+    def automation_runs(kind: str = "", id: str = "", status: str = "",
+                        since: Optional[float] = None, limit: int = 50, offset: int = 0):
+        """Every automation run (routines, watchers, reminders, background tasks),
+        newest first, filtered by kind / automation id / status / since."""
+        limit = max(1, min(int(limit), 500))
+        offset = max(0, int(offset))
+        return {"runs": service.list_automation_runs(kind=kind, automation_id=id,
+                                                     status=status, since=since,
+                                                     limit=limit, offset=offset),
+                "limit": limit, "offset": offset}
+
+    @app.get("/api/automations/runs/{run_id}")
+    def automation_run(run_id: str):
+        """One run, plus the reply and tool steps of the agent turn it ran."""
+        row = service.automation_run_detail(run_id)
+        if row is None:
+            raise HTTPException(status_code=404, detail="no such run")
+        return row
+
+    @app.post("/api/automations/runs/{run_id}/retry")
+    def automation_run_retry(run_id: str):
+        """Run the same automation again now."""
+        res = service.retry_automation_run(run_id)
+        if not res.get("ok"):
+            raise HTTPException(status_code=res.get("status_code", 400),
+                                detail=res.get("error") or "retry failed")
+        return res
+
     # -- learning settings (Settings → System → Learning) ---------------------
     # Deliberately NOT under /api/learning/… — that prefix is the Learning Room's
     # topic namespace, where GET /api/learning/{topic_id} would swallow "settings".

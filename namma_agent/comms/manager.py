@@ -128,16 +128,30 @@ class CommsManager:
             return any(b.channel_name == "whatsapp" for b in self._inbound)
         return "whatsapp" in self._webhooks
 
+    def send_results(self, text: str, channel: str = "all") -> list[dict]:
+        """Send to one named channel or 'all' and report each available channel:
+        ``[{channel, ok, error}]`` (Phase 16 run history). ``ok`` means the channel
+        accepted the message — some (Discord, Slack) post in the background. A
+        configured-but-not-ready channel (WhatsApp before its QR is linked) is
+        reported as not ok; a channel that raises is reported, not raised."""
+        channel = (channel or "all").lower()
+        out: list[dict] = []
+        for name, ch in self._channels().items():
+            if channel not in ("all", name) or not ch.available:
+                continue
+            try:
+                ok = bool(ch.send(text))
+                err = "" if ok else "not ready"
+            except Exception as exc:  # noqa: BLE001
+                ok, err = False, str(exc)[:300]
+            out.append({"channel": name, "ok": ok, "error": err})
+        return out
+
     def send_each(self, text: str, channel: str = "all") -> list[str]:
         """Send to one named channel or 'all'; return the names that actually
         dispatched. A configured-but-not-ready channel (e.g. WhatsApp QR before it's
         linked) is skipped — its ``send`` returns False — so it won't be listed."""
-        channel = (channel or "all").lower()
-        out: list[str] = []
-        for name, ch in self._channels().items():
-            if channel in ("all", name) and ch.available and ch.send(text):
-                out.append(name)
-        return out
+        return [r["channel"] for r in self.send_results(text, channel) if r["ok"]]
 
     def send(self, text: str, channel: str = "all") -> bool:
         """Send to one named channel or 'all'. True if any channel dispatched."""

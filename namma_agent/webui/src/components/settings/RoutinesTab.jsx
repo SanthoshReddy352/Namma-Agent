@@ -1,8 +1,9 @@
 // Settings → RoutinesTab (split out of Settings.jsx, Phase 9 W1).
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { deleteRoutine, listRoutines, runRoutine, toggleRoutine } from "../../api.js";
-import { get, agoTs, Section, Toggle } from "./shared.jsx";
+import { Section, Toggle } from "./shared.jsx";
+import { HistoryDrawer, runLine, StatusPill, useAutomationRunEvents } from "./AutomationRuns.jsx";
 
 // ── Routines: standing scheduled agent runs (created by asking the assistant) ──
 export function scheduleLabel(s) {
@@ -19,9 +20,15 @@ export function RoutinesTab() {
   const [busy, setBusy] = useState(0);        // id being run
   const [confirmId, setConfirmId] = useState(0);
   const [ranMsg, setRanMsg] = useState("");
+  const [history, setHistory] = useState(null); // the routine whose History drawer is open
 
   const load = () => listRoutines().then((r) => setItems(r?.routines || []));
   useEffect(() => { load(); }, []);
+  // A routine run finished (here or on a schedule): refresh the status pills.
+  const onRun = useCallback((msg) => {
+    if (msg.event === "finished" && msg.run?.kind === "routine") load();
+  }, []);
+  useAutomationRunEvents(onRun);
 
   const doToggle = async (it) => { await toggleRoutine(it.id, !it.enabled); load(); };
   const doDelete = async (id) => { setConfirmId(0); await deleteRoutine(id); load(); };
@@ -51,11 +58,19 @@ export function RoutinesTab() {
               <div className="flex items-center gap-2">
                 <span className="text-base font-medium text-fg truncate">{it.name}</span>
                 <span className="text-xs rounded-full border border-border px-2 py-0.5 text-fg-subtle shrink-0">{scheduleLabel(it.schedule)}</span>
+                <StatusPill status={it.last_status} paused={it.enabled ? "" : it.paused_reason} />
+              </div>
+              <div className="text-xs text-fg-muted truncate" data-testid="run-line">
+                {runLine(it)}
               </div>
               <div className="text-xs text-fg-subtle truncate">
-                {it.prompt} · last run {agoTs(it.last_run_ts)}
+                {it.prompt}
               </div>
             </div>
+            <button onClick={() => setHistory(it)}
+                    className="shrink-0 px-2.5 py-1 rounded-lg border border-border text-sm hover:border-brand/60">
+              History
+            </button>
             <button onClick={() => doRun(it)} disabled={busy === it.id}
                     className="shrink-0 px-2.5 py-1 rounded-lg border border-border text-sm hover:border-brand/60 disabled:opacity-50">
               {busy === it.id ? "Running…" : "Run now"}
@@ -76,6 +91,7 @@ export function RoutinesTab() {
         ))}
         {ranMsg && <div className="text-sm text-fg-muted">{ranMsg}</div>}
       </Section>
+      {history && <HistoryDrawer kind="routine" item={history} onClose={() => setHistory(null)} />}
       <Section title="How results reach you"
                hint="Runs deliver over your configured messaging channels (Settings → Messaging); with none configured, you get a desktop notification. Destructive tools are always declined during scheduled runs." />
     </>
