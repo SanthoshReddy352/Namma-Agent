@@ -229,6 +229,21 @@ def load_config(path: Optional[str] = None) -> dict[str, Any]:
     return data
 
 
+def replace_config_key(key: str, value, path: Optional[str] = None) -> dict:
+    """Set one top-level key of the user config to ``value`` outright (no deep
+    merge, so entries the user removed really go), and return the merged config."""
+    cfg_path = Path(path) if path else _config_path()
+    local = _local_overrides_path(cfg_path)
+    current = (yaml.safe_load(local.read_text(encoding="utf-8")) or {}) if local.exists() else {}
+    current[key] = value
+    local.parent.mkdir(parents=True, exist_ok=True)
+    tmp = local.with_name(local.name + ".tmp")
+    tmp.write_text(yaml.safe_dump(current, sort_keys=False, default_flow_style=False),
+                   encoding="utf-8")
+    tmp.replace(local)
+    return load_config(path)
+
+
 def update_config(updates: dict, path: Optional[str] = None) -> dict:
     """Persist ``updates`` (deep-merged) into the user config and return the
     merged effective config. Leaves the commented base ``config.yaml`` untouched."""

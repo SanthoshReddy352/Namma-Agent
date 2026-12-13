@@ -13,6 +13,7 @@ embeddings, no vector DB, no separate stores.
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import threading
 import uuid
@@ -232,6 +233,10 @@ _SESSION_MIGRATIONS = [
     # Per-turn stats (time-to-first-token + token count) so they persist across
     # reloads, shown in the message footer. JSON: {"ttft": float, "tokens": int}.
     "ALTER TABLE turns ADD COLUMN meta TEXT",
+    # Phase 15.4: every model call of one user prompt (sub-agents included) shares
+    # a turn id; a sub-agent's calls also carry its run id.
+    "ALTER TABLE usage_log ADD COLUMN turn_id TEXT",
+    "ALTER TABLE usage_log ADD COLUMN run_id TEXT",
 ]
 
 
@@ -270,6 +275,128 @@ def action_record(steps: list) -> str:
     if not lines:
         return ""
     return "[actions: tools that really ran in this turn]\n" + "\n".join(lines)
+
+
+#: Argument keys that name a local file, checked for changes when a saved tool
+#: result is replayed on a later turn (Phase 15.3).
+_CARRY_PATH_KEYS = ("path", "file_path", "file")
+
+
+def _carry_label(entry: dict) -> str:
+    args = entry.get("args") if isinstance(entry.get("args"), dict) else {}
+    shown = []
+    for k in _TRACE_KEYS:
+        v = args.get(k)
+        if v in (None, "", [], {}):
+            continue
+        v = str(v).replace("\n", " ")
+        shown.append(f"{k}={v[:160] + '…' if len(v) > 160 else v}")
+        if len(shown) == 2:
+            break
+    return f"{entry.get('tool') or '?'}({', '.join(shown)})"
+
+
+def _carry_freshness(entry: dict) -> str:
+    """'' when the file a saved result came from is unchanged (or unknown), else a
+    short marker telling the model to re-read it."""
+    mtime = entry.get("mtime")
+    args = entry.get("args") if isinstance(entry.get("args"), dict) else {}
+    path = next((args.get(k) for k in _CARRY_PATH_KEYS if args.get(k)), None)
+    if mtime is None or not path:
+        return ""
+    try:
+        now = os.path.getmtime(os.path.expanduser(str(path)))
+    except OSError:
+        return " — NOTE: this file no longer exists at that path"
+    if abs(now - float(mtime)) > 1e-6:
+        return " — NOTE: the file CHANGED after this was read; re-read it before relying on it"
+    return ""
+
+
+def carry_block(carry: list, budget: int, kept: Optional[list] = None) -> tuple[str, int]:
+    """Render one turn's saved tool results (Phase 15.3) within ``budget`` chars.
+
+    Returns ``(text, chars_used)``. Entries are kept in the order they ran until one
+    no longer fits; the rest are counted so the model knows to re-run them if it
+    needs them. Results of files that changed since are flagged, never hidden."""
+    if not carry or budget <= 0:
+        return "", 0
+    parts: list[str] = []
+    used = 0
+    dropped = 0
+    for entry in carry:
+        if not isinstance(entry, dict):
+            continue
+        output = str(entry.get("output") or "")
+        if not output:
+            continue
+        piece = f"### {_carry_label(entry)}{_carry_freshness(entry)}\n{output}"
+        if dropped or used + len(piece) > budget:
+            dropped += 1
+            continue
+        parts.append(piece)
+        used += len(piece)
+        if kept is not None:
+            kept.append(entry)
+    if not parts:
+        return "", 0
+    head = ("[tool results from this turn — still in your context. Reuse them instead of "
+            "running the same tools again; re-run one only if it is marked CHANGED, was "
+            "cut off, or you need something it doesn't contain]")
+    tail = (f"\n[{dropped} more result(s) from this turn were not kept — re-run them if "
+            "needed]" if dropped else "")
+    text = head + "\n" + "\n\n".join(parts) + tail
+    return text, used
+
+
+def changed_since_read(entries: list) -> list[str]:
+    """Paths among replayed results whose file changed or vanished since it was
+    read; the turn's new message names them, since the replayed copy itself stays
+    byte-identical for the prompt cache."""
+    out: list[str] = []
+    for e in entries:
+        if not e.get("verbatim") or not _carry_freshness(e):
+            continue
+        args = e.get("args") if isinstance(e.get("args"), dict) else {}
+        path = next((str(args[k]) for k in _CARRY_PATH_KEYS if args.get(k)), "")
+        if path and path not in out:
+            out.append(path)
+    return out
+
+
+def _wire_messages(wire: list) -> list[dict]:
+    """Saved turn messages back in the agent's own message shape."""
+    from namma_agent.core.providers.base import ToolCall
+    out = []
+    for m in wire:
+        msg = {k: v for k, v in m.items() if k != "tool_calls"}
+        if m.get("tool_calls"):
+            msg["tool_calls"] = [ToolCall(id=tc.get("id", ""), name=tc.get("name", ""),
+                                          args=tc.get("args") or {})
+                                 for tc in m["tool_calls"]]
+        out.append(msg)
+    return out
+
+
+def study_block(notes: list) -> str:
+    """The "files you already studied" block (Phase 15.3) from saved notes, oldest
+    first. Each note is ``{"files": [...], "when": "...", "summary": "..."}``."""
+    lines = []
+    for n in notes:
+        files = [str(f) for f in (n.get("files") or []) if f][:40]
+        if not files:
+            continue
+        more = len(n.get("files") or []) - len(files)
+        lines.append(f"- {n.get('when') or 'earlier'}: read {len(files) + max(more, 0)} file(s): "
+                     + ", ".join(files) + (f" (+{more} more)" if more > 0 else ""))
+        if n.get("summary"):
+            lines.append(f"  What you concluded then: {str(n['summary'])[:600]}")
+    if not lines:
+        return ""
+    return ("FILES YOU ALREADY STUDIED IN THIS CHAT (kept even when older messages are "
+            "summarised). Answer from what you learned; re-read a file only if the "
+            "question needs a detail you no longer have, or it may have changed:\n"
+            + "\n".join(lines))
 
 
 # Sidebar label for a chat that has started but has no reply (or title) yet.
@@ -447,7 +574,9 @@ class Database(RoomsStoreMixin):
         return new_id
 
     def recent_turns(self, session_id: str, limit: int = 12,
-                     with_actions: bool = False) -> list[dict]:
+                     with_actions: bool = False, carry_chars: int = 0,
+                     working_set: Optional[list] = None,
+                     verbatim: bool = False) -> list[dict]:
         """Return the last ``limit`` turns in chronological order. Only real
         conversation roles — UI-only turns (e.g. persisted 'quiz' cards) never
         enter the model's message history.
@@ -461,18 +590,70 @@ class Database(RoomsStoreMixin):
         assistant turn really ran (from its persisted steps), so a follow-up
         ("undo that", "delete the folder") knows WHAT was done and WHERE — the
         final text alone often omits paths, and the honesty rule otherwise makes
-        the model distrust its own earlier claims."""
+        the model distrust its own earlier claims.
+
+        ``carry_chars`` (Phase 15.3) replays the saved tool RESULTS of the newest
+        assistant turns, newest first, within that many characters. Without it a
+        follow-up question had only the previous reply's summary and re-read every
+        file it had just read (owner report, 2026-12-12).
+
+        ``working_set``, when given, receives every replayed entry with a
+        ``replies_ago`` count, so the agent can answer a repeat read from it.
+
+        ``verbatim`` replays a turn's saved messages exactly as they were sent
+        (its user message, tool calls and tool results) when they fit the carry
+        budget, so the provider's prompt cache still holds them. Callers pass it
+        only when the model is given tools (tool messages need them)."""
         with self._lock:
             rows = self.conn.execute(
                 "SELECT role, content, meta FROM turns WHERE session_id=? "
                 "AND role IN ('user','assistant') ORDER BY id DESC LIMIT ?",
                 (session_id, limit),
             ).fetchall()
+        # Carry budget is spent newest turn first (rows are newest-first here).
+        carried: dict[int, str] = {}
+        replayed: dict[int, list] = {}
+        if with_actions and carry_chars > 0:
+            left = int(carry_chars)
+            for i, r in enumerate(rows):
+                if left <= 0:
+                    break
+                if r["role"] != "assistant" or not r["meta"]:
+                    continue
+                try:
+                    meta = json.loads(r["meta"]) or {}
+                    carry = meta.get("carry") or []
+                    wire = meta.get("wire") or []
+                except (ValueError, TypeError, AttributeError):
+                    carry, wire = [], []
+                replies_ago = sum(1 for x in rows[:i + 1] if x["role"] == "assistant")
+                size = sum(len(str(m.get("content") or "")) for m in wire)
+                if verbatim and wire and size <= left and (r["content"] or "").strip():
+                    replayed[i] = wire
+                    left -= size
+                    if working_set is not None:
+                        working_set.extend({**e, "replies_ago": replies_ago,
+                                            "verbatim": True} for e in carry)
+                    continue
+                kept: list = []
+                text, used = carry_block(carry, left, kept)
+                if working_set is not None:
+                    working_set.extend({**e, "replies_ago": replies_ago} for e in kept)
+                if text:
+                    carried[i] = text
+                    left -= used
         turns = []
-        for r in reversed(rows):
+        for i in range(len(rows) - 1, -1, -1):
+            r = rows[i]
             if r["role"] == "assistant" and not (r["content"] or "").strip():
                 continue
             content = r["content"]
+            if i in replayed:
+                if turns and turns[-1]["role"] == "user":
+                    turns.pop()          # replaced by the message as it was sent
+                turns.extend(_wire_messages(replayed[i]))
+                turns.append({"role": "assistant", "content": content})
+                continue
             if with_actions and r["role"] == "assistant" and r["meta"]:
                 try:
                     steps = (json.loads(r["meta"]) or {}).get("steps") or []
@@ -481,6 +662,8 @@ class Database(RoomsStoreMixin):
                 record = action_record(steps)
                 if record:
                     content = f"{content}\n\n{record}"
+                if i in carried:
+                    content = f"{content}\n\n{carried[i]}"
             turns.append({"role": r["role"], "content": content})
         return turns
 
@@ -626,6 +809,25 @@ class Database(RoomsStoreMixin):
             ).fetchone()
         return int(row["c"])
 
+    def study_notes(self, session_id: str, limit: int = 5) -> list[dict]:
+        """The newest ``limit`` study notes of a chat (Phase 15.3), oldest first.
+        Read from the turns table, so they outlive the message window and
+        compaction."""
+        with self._lock:
+            rows = self.conn.execute(
+                "SELECT meta, created_at FROM turns WHERE session_id=? AND role='assistant' "
+                "AND meta LIKE '%\"study\"%' ORDER BY id DESC LIMIT ?",
+                (session_id, limit)).fetchall()
+        notes = []
+        for r in rows:
+            try:
+                note = (json.loads(r["meta"]) or {}).get("study")
+            except (ValueError, TypeError, AttributeError):
+                note = None
+            if isinstance(note, dict) and note.get("files"):
+                notes.append({**note, "when": note.get("when") or str(r["created_at"])[:16]})
+        return list(reversed(notes))
+
     def session_turns(self, session_id: str, limit: int = 200) -> list[dict]:
         """All turns for a session in chronological order (for summarization and the
         UI history). Carries persisted per-turn stats (`meta`) and `tools_used` so a
@@ -646,6 +848,10 @@ class Database(RoomsStoreMixin):
                 meta = json.loads(r["meta"]) if r["meta"] else None
             except (ValueError, TypeError):
                 meta = None
+            if isinstance(meta, dict) and meta.keys() & {"carry", "wire", "study"}:
+                # Saved tool results are for the model's next turns, not the UI.
+                meta = {k: v for k, v in meta.items()
+                        if k not in ("carry", "wire", "study")} or None
             out.append({"id": r["id"], "role": r["role"], "content": r["content"], "tools_used": tools,
                         "meta": meta, "created_at": r["created_at"]})
         return out
@@ -1366,8 +1572,10 @@ class Database(RoomsStoreMixin):
                 meta = json.loads(r["meta"] or "{}")
             except ValueError:
                 continue
-            tokens = int(meta.get("tokens") or 0)
-            cached = int(meta.get("cached") or 0)
+            # `own_tokens` (Phase 15.4): a turn's `tokens` includes its sub-agents,
+            # whose own turns are saved too — sum each loop once.
+            tokens = int(meta.get("own_tokens", meta.get("tokens")) or 0)
+            cached = int(meta.get("own_cached", meta.get("cached")) or 0)
             if not tokens and not cached:
                 continue
             day = (r["created_at"] or "")[:10]
@@ -1456,7 +1664,8 @@ class Database(RoomsStoreMixin):
 
     def log_usage(self, *, kind: str, session_id: str = "", step: int = 0,
                   provider: str = "", model: str = "",
-                  usage: Optional[dict] = None) -> None:
+                  usage: Optional[dict] = None, turn_id: str = "",
+                  run_id: str = "") -> None:
         """Append one model call's normalized usage (see providers.base.USAGE_KEYS)."""
         u = usage or {}
         vals = [int(u.get(k, 0) or 0) for k in
@@ -1467,15 +1676,82 @@ class Database(RoomsStoreMixin):
             cur = self.conn.execute(
                 "INSERT INTO usage_log (created_at, session_id, kind, step, provider, "
                 "model, input_tokens, output_tokens, cache_read_tokens, "
-                "cache_write_tokens) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                "cache_write_tokens, turn_id, run_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                 (_now(), session_id or None, kind or "background", int(step or 0),
-                 provider or "", model or "", *vals))
+                 provider or "", model or "", *vals, turn_id or None, run_id or None))
             # Cheap periodic retention: every 500th row prunes the old tail.
             if (cur.lastrowid or 0) % 500 == 0:
                 cutoff = (datetime.now(timezone.utc)
                           - timedelta(days=self.USAGE_RETENTION_DAYS)).isoformat()
                 self.conn.execute("DELETE FROM usage_log WHERE created_at < ?", (cutoff,))
             self.conn.commit()
+
+    #: The footer fields a background call can change (sent to open chats).
+    TURN_STAT_KEYS = ("tokens", "cached", "usage", "calls", "cost", "cost_inr",
+                      "cost_partial", "unpriced", "estimated", "by_kind", "background")
+
+    def add_turn_usage(self, turn_id: int, *, kind: str, model: str = "",
+                       usage: Optional[dict] = None, cost: Optional[float] = None,
+                       inr_per_usd: float = 0.0) -> Optional[dict]:
+        """Add one model call a turn caused after its reply was saved (the memory
+        writer, the chat title, compaction, a chat summary) to that reply's saved
+        footer (Phase 15.4). Returns the updated footer fields, or None when the
+        turn is gone."""
+        u = usage or {}
+        keys = ("input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens")
+        vals = {k: int(u.get(k) or 0) for k in keys}
+        if not any(vals.values()):
+            return None
+        billable = vals["input_tokens"] + vals["output_tokens"] + vals["cache_write_tokens"]
+        with self._lock:
+            row = self.conn.execute("SELECT meta FROM turns WHERE id=?",
+                                    (int(turn_id),)).fetchone()
+            if row is None:
+                return None
+            try:
+                meta = json.loads(row[0]) if row[0] else {}
+            except ValueError:
+                meta = {}
+            if "by_kind" not in meta and meta.get("tokens"):
+                # A reply with no sub-agents saves no breakdown; start one with the
+                # reply's own loop so the tooltip still lists "this reply" (live
+                # check 3: it showed only the title and memory lines).
+                meta["by_kind"] = {"turn": {"calls": int(meta.get("calls") or 0),
+                                            "tokens": int(meta.get("tokens") or 0),
+                                            "cost": float(meta.get("cost") or 0.0)}}
+            buckets = meta.setdefault("usage", {k: 0 for k in keys})
+            for k in keys:
+                buckets[k] = int(buckets.get(k) or 0) + vals[k]
+            meta["tokens"] = int(meta.get("tokens") or 0) + billable
+            meta["cached"] = int(meta.get("cached") or 0) + vals["cache_read_tokens"]
+            meta["calls"] = int(meta.get("calls") or 0) + 1
+            by_kind = meta.setdefault("by_kind", {})
+            bucket = by_kind.setdefault(kind or "background", {"calls": 0, "tokens": 0, "cost": 0.0})
+            bucket["calls"] = int(bucket.get("calls") or 0) + 1
+            bucket["tokens"] = int(bucket.get("tokens") or 0) + billable
+            bg = meta.setdefault("background", {"calls": 0, "tokens": 0, "cost": 0.0})
+            bg["calls"] = int(bg.get("calls") or 0) + 1
+            bg["tokens"] = int(bg.get("tokens") or 0) + billable
+            if cost is None:
+                unpriced = set(meta.get("unpriced") or [])
+                unpriced.add(model or "?")
+                meta["unpriced"] = sorted(unpriced)
+                if meta.get("cost") is not None:
+                    meta["cost_partial"] = True
+            else:
+                bucket["cost"] = round(float(bucket.get("cost") or 0.0) + cost, 6)
+                bg["cost"] = round(float(bg.get("cost") or 0.0) + cost, 6)
+                if meta.get("cost") is None and meta.get("unpriced"):
+                    meta["cost_partial"] = True
+                meta["cost"] = round(float(meta.get("cost") or 0.0) + cost, 6)
+            if u.get("estimated"):
+                meta["estimated"] = True
+            if inr_per_usd and isinstance(meta.get("cost"), (int, float)):
+                meta["cost_inr"] = round(meta["cost"] * inr_per_usd, 2)
+            self.conn.execute("UPDATE turns SET meta=? WHERE id=?",
+                              (json.dumps(meta), int(turn_id)))
+            self.conn.commit()
+        return {k: meta[k] for k in self.TURN_STAT_KEYS if k in meta}
 
     def usage_requests(self, session_id: str = "", limit: int = 100) -> list[dict]:
         """The newest model calls (optionally for one chat), newest first."""

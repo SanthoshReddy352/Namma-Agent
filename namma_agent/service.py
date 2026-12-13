@@ -133,7 +133,11 @@ class NammaAgentService(SetupMixin):
         # Per-request usage log (core/usage.py): every model call — chat steps
         # and background work alike — lands in this database's usage_log.
         from namma_agent.core.usage import set_sink as _set_usage_sink
+        from namma_agent.core.usage import set_turn_listener as _set_turn_listener
         _set_usage_sink(self.db)
+        # Background calls a turn caused (memory writer, title, summary) update
+        # that reply's saved footer; open chats get the new numbers live.
+        _set_turn_listener(lambda p: self.broadcast.publish("turn_usage", p))
         # Tools the user turned off in the Toolsets tab (user_config.yaml:
         # tools.disabled) are excluded from every turn and refused if called.
         disabled_tools = (self.config.get("tools") or {}).get("disabled") or []
@@ -1987,7 +1991,10 @@ class NammaAgentService(SetupMixin):
                 f"User: {user[:600]}\n\nAssistant: {assistant[:600]}\n\nTitle:"},
         ]
         try:
-            resp = _labeled(self.provider_for(None), "title").generate(messages, tools=None, stream=False)
+            # Phase 15.4: the title call is part of what the first reply cost.
+            with self._for_reply(session_id, turns, first=True):
+                resp = _labeled(self.provider_for(None), "title").generate(messages, tools=None,
+                                                                          stream=False)
         except Exception as exc:  # noqa: BLE001
             from namma_agent.core.logger import logger
             logger.warning("[service] auto-title failed: %s", exc)
@@ -2071,6 +2078,18 @@ class NammaAgentService(SetupMixin):
         (best-effort, in the background) when a new project chat starts."""
         return self._summarize_pending(limit=limit, project_id=project_id)
 
+    def _for_reply(self, session_id: str, turns: list[dict], first: bool = False):
+        """Attribute the model calls in a ``with`` block to a saved reply of this
+        chat (its first or its last), so that reply's footer includes them."""
+        from namma_agent.core.usage import for_saved_turn
+        replies = [t for t in turns if t.get("role") == "assistant"]
+        reply = (replies[0] if first else replies[-1]) if replies else None
+        meta = (reply or {}).get("meta") or {}
+        return for_saved_turn(session_id, (reply or {}).get("id"),
+                              turn_id=str(meta.get("usage_id") or ""),
+                              inr_per_usd=getattr(self.agent, "inr_per_usd", 0.0) or 0.0,
+                              db=self.db)
+
     def _summarize_pending(self, limit: int = 1, project_id: Optional[str] = None) -> int:
         summarize = getattr(self.registry, "_summarize_turns", None)
         if summarize is None:
@@ -2081,7 +2100,9 @@ class NammaAgentService(SetupMixin):
             if len(turns) < 2:
                 continue
             try:
-                summary = summarize(turns)
+                # Phase 15.4: a chat's summary is added to its last reply's cost.
+                with self._for_reply(sid, turns):
+                    summary = summarize(turns)
             except Exception as exc:  # noqa: BLE001
                 from namma_agent.core.logger import logger
                 logger.warning("[service] session summary failed: %s", exc)
@@ -2556,6 +2577,27 @@ class NammaAgentService(SetupMixin):
             agent.turn_token_budget = max(0, int(conv.get("turn_token_budget", 0) or 0))
         except (TypeError, ValueError):
             agent.turn_token_budget = 0
+        # Phase 15.4: model prices for the per-turn cost (config `pricing:`).
+        from namma_agent.core import pricing
+        pricing.set_overrides(self.config.get("pricing") or {})
+        try:
+            agent.inr_per_usd = max(0.0, float(
+                (self.config.get("cost_display") or {}).get("inr_per_usd") or 0))
+        except (TypeError, ValueError):
+            agent.inr_per_usd = 0.0
+        # Phase 15.3: replay earlier turns' tool results on follow-up turns.
+        from namma_agent.core.agent import CARRY_MAX_CHARS, DEFAULT_CARRY_FRACTION
+        try:
+            raw = conv.get("carry_tool_results")
+            agent.carry_fraction = min(0.5, max(0.0, float(
+                DEFAULT_CARRY_FRACTION if raw is None else raw)))
+        except (TypeError, ValueError):
+            agent.carry_fraction = DEFAULT_CARRY_FRACTION
+        try:
+            agent.carry_max_chars = max(0, int(conv.get("carry_tool_results_max_chars",
+                                                        CARRY_MAX_CHARS) or 0))
+        except (TypeError, ValueError):
+            agent.carry_max_chars = CARRY_MAX_CHARS
         try:
             agent.context_fraction = min(0.95, max(0.0, float(
                 conv.get("context_fraction", 0.6) if conv.get("context_fraction") is not None
@@ -2856,6 +2898,7 @@ class NammaAgentService(SetupMixin):
         should_cancel: Optional[Callable[[], bool]] = None,
         askpass: Optional[Callable[[str], Optional[str]]] = None,
         model_id: Optional[str] = None,
+        started_at: Optional[float] = None,
     ) -> AgentResult:
         """Run one turn. Events fan out to narration, final-answer speech, and the
         sink. ``model_id`` picks one of the configured model profiles (the chat's
@@ -2908,7 +2951,7 @@ class NammaAgentService(SetupMixin):
             result = self.agent.process_turn(
                 text, session_id=session_id, on_token=on_token, approval=approval,
                 mode=mode, should_cancel=should_cancel, emit=emit,
-                provider=turn_provider,
+                provider=turn_provider, started_at=started_at,
             )
             self._record_inline_visuals(getattr(result, "session_id", None) or session_id,
                                         getattr(result, "content", "") or "")

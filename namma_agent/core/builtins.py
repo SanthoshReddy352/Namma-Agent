@@ -1292,10 +1292,10 @@ def register_agent_tools(registry: ToolRegistry, agent, provider, db,
 
     _budget_schema = {
         "type": "object",
-        "description": ("limits for each child: max_steps (tool rounds; at least 8 are given, "
-                        "usually omit it), max_tokens (the "
+        "description": ("limits for each child: max_steps (tool rounds; at least 15 are "
+                        "given, usually omit it), max_tokens (the "
                         "child's whole turn: every round's input + output, and each round "
-                        "re-sends its prompt and tools, ~4k; below 20000 is raised to 20000; "
+                        "re-sends its prompt and tools, ~4k; below 60000 is raised to 60000; "
                         "usually omit it)"),
         "properties": {"max_steps": {"type": "integer"}, "max_tokens": {"type": "integer"}},
     }
@@ -1352,6 +1352,11 @@ def register_agent_tools(registry: ToolRegistry, agent, provider, db,
                 "persona": _persona_schema,
                 "budget": _budget_schema,
                 "task": {"type": "string", "description": "alias of goal"},
+                "resume": {"type": "string", "description": (
+                    "run_id of a child that stopped before finishing (status=partial): "
+                    "it continues in its own session, with its earlier findings, under "
+                    "twice the budget. Use this instead of redoing its work or "
+                    "delegating the same goal again; goal/tasks are then not needed")},
             },
         },
         handler=delegate_task,

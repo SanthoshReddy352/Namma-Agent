@@ -221,6 +221,9 @@ class SkillCapture:
                 with self._lock:
                     self._running = False
 
-        thread = threading.Thread(target=_work, name="SkillCapture", daemon=True)
+        # Copied context: its model calls are added to the turn that caused them.
+        import contextvars
+        thread = threading.Thread(target=contextvars.copy_context().run, args=(_work,),
+                                  name="SkillCapture", daemon=True)
         thread.start()
         return thread

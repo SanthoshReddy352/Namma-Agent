@@ -52,6 +52,37 @@ data class Msg(
     val dbId: String? = null,
     /** The plan (update_todos) this reply ended with, from its saved steps. */
     val plan: List<Todo> = emptyList(),
+    /** Phase 15.4: the whole turn's cost in USD (null = unknown), in rupees when a rate is set. */
+    val cost: Double? = null,
+    val costInr: Double? = null,
+    val costPartial: Boolean = false,
+    /** Of [tokens], what the turn's sub-agents used. */
+    val subTokens: Int = 0,
+    /** The provider sent no usage; the counts are estimates. */
+    val estimated: Boolean = false,
+    /** Phase 15.5: time to first token measured on this phone, from tapping send. */
+    val clientSeconds: Double? = null,
+)
+
+/** Time to first token as this phone measured it, less the time approval cards
+ *  waited for the user (the server reports it on `first_token`; owner decision D-8). */
+internal fun phoneTtft(elapsedNanos: Long, approvalSeconds: Double?): Double =
+    maxOf(0.0, elapsedNanos / 1e9 - (approvalSeconds ?: 0.0))
+
+/** The footer fields of a saved or live turn (agent.py turn_meta / turn_result). */
+internal fun Msg.withTurnStats(o: JsonObject): Msg = copy(
+    tokens = o.i("tokens"), seconds = o.d("ttft"), cached = o.i("cached"),
+    cost = o.d("cost"), costInr = o.d("cost_inr"), costPartial = o.b("cost_partial"),
+    subTokens = o.o("by_kind").o("delegate").i("tokens"), estimated = o.b("estimated"),
+)
+
+/** Phase 15.4: a call the reply caused after it was saved (memory writer, chat
+ *  title, summary) changed its saved footer (`turn_usage`). Time to first token is
+ *  not part of it, so it is kept. */
+internal fun Msg.withLaterUsage(o: JsonObject): Msg = copy(
+    tokens = o.i("tokens"), cached = o.i("cached"), cost = o.d("cost"),
+    costInr = o.d("cost_inr"), costPartial = o.b("cost_partial"),
+    subTokens = o.o("by_kind").o("delegate").i("tokens"), estimated = o.b("estimated"),
 )
 
 data class Approval(val id: String, val tool: String, val args: String)
@@ -88,6 +119,8 @@ class ChatViewModel(private val app: AppState, initialSession: String?) : ViewMo
     val uploading = MutableStateFlow(false)
 
     private var turnRef: String? = null
+    private var sentAtNanos: Long = 0
+    private var firstTokenSeconds: Double? = null
     private var clientRef: String? = null
     private var streamId: String? = null
 
@@ -209,7 +242,7 @@ class ChatViewModel(private val app: AppState, initialSession: String?) : ViewMo
                 val plan = (meta["steps"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { it as? JsonObject }
                     ?.lastOrNull { it.s("kind") == "plan" }?.objs("plan")?.map { Todo(it.s("content").ifBlank { it.s("text") }, it.s("status")) }.orEmpty()
                 Msg(id, "assistant", t.s("content"), steps = parseSteps(meta["steps"]),
-                    tokens = meta.i("tokens"), seconds = meta.d("ttft"), cached = meta.i("cached"), dbId = dbId, plan = plan)
+                    dbId = dbId, plan = plan).withTurnStats(meta)
             }
             "error" -> Msg(id, "error", t.s("content"))
             "quiz" -> {
@@ -289,6 +322,10 @@ class ChatViewModel(private val app: AppState, initialSession: String?) : ViewMo
                 val idx = messages.indexOfLast { it.role == "user" }
                 if (idx >= 0 && messages[idx].dbId == null) messages[idx] = messages[idx].copy(dbId = e.s("turn_id"))
             }
+            // Phase 15.5: the agent's first answer token; measured from this phone's send.
+            "first_token" -> if (mine(e) && !stale(e) && firstTokenSeconds == null && sentAtNanos > 0) {
+                firstTokenSeconds = phoneTtft(System.nanoTime() - sentAtNanos, e.d("approval"))
+            }
             "token" -> if (mine(e) && !stale(e)) {
                 ensureStream(); busy.value = true
                 val t = e.s("text")
@@ -347,13 +384,19 @@ class ChatViewModel(private val app: AppState, initialSession: String?) : ViewMo
                 }
             }
             "session_titled" -> if (e.s("session_id") == _sessionId.value) title.value = e.s("title")
+            "turn_usage" -> if (e.s("session_id") == _sessionId.value) {
+                val id = e.s("assistant_turn_id")
+                val idx = messages.indexOfFirst { it.role == "assistant" && it.dbId == id }
+                if (idx >= 0) messages[idx] = messages[idx].withLaterUsage(e.o("stats"))
+            }
             "turn_result" -> if (mine(e) && !stale(e)) {
                 ensureStream()
                 val steps = parseSteps(e["steps"])
                 updateStream { m ->
                     m.copy(text = e.s("content").ifBlank { m.text }, streaming = false,
                         steps = if (steps.isNotEmpty()) steps else m.steps.map { it.copy(running = false) },
-                        tokens = e.i("tokens"), seconds = e.d("ttft"), cached = e.i("cached"))
+                    ).withTurnStats(e).copy(clientSeconds = firstTokenSeconds,
+                        dbId = e.s("assistant_turn_id").ifBlank { null } ?: m.dbId)
                 }
                 if (_sessionId.value == null) _sessionId.value = e.s("session_id")
                 finishTurn()
@@ -422,6 +465,8 @@ class ChatViewModel(private val app: AppState, initialSession: String?) : ViewMo
         )
         if (!socket.send(msg)) { notice.value = "Couldn't send — check your connection."; return false }
         lastUserText = clean
+        sentAtNanos = System.nanoTime()
+        firstTokenSeconds = null
         messages.add(Msg("u-$ref", "user", clean))
         streamId = null
         ensureStream()

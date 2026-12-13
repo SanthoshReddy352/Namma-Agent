@@ -4,7 +4,7 @@
 > and technical decisions. It replaced `Namma_Agent_Port.md` (Hermes parity) and
 > `STAND_OUT.md` (stand-out plan) on 2026-11-25. Both live on in git history.
 >
-> **Last updated:** 2026-12-11 · **Version:** 2.4.4 · **Tests:** see §1
+> **Last updated:** 2026-12-13 · **Version:** 2.4.4 · **Tests:** see §1
 
 ## How to use this file (rules)
 
@@ -33,8 +33,8 @@
 | | |
 |---|---|
 | Version | 2.4.4 (`namma_agent/version.py`; `desktop/package.json` matches) |
-| Test suite | **1,895 passed, 3 skipped** (2026-12-12, Linux AppImage glibc floor + installer --cli fallback, #62; 1,883 on 2026-12-11, stable POSIX vault seed + boot bridge hardening, BUG-21, rebased on the Telegram delivery-error tests; 1,874 before the rebase; 1,863 on 2026-11-30, plain-Python test detection; 1,861 after the unclosed question block; 1,860 after core-memory triples; 1,858 after the sub-agent budget floor; 1,856 after the .env BOM fix; 1,855 after the flagged-page fix; 1,853 at release 2.4.1; 1,849 after the 2.4.0 release fixes; 1,848 after Phase 8 round 7; 1,847 after round 6; 1,844 after round 5; 1,843 after round 4: on-device agent, sub-agents on Android, real default model, hosted reconnect; 1,838 after round 3: hosted-agent mode, QR web links, mobile contract test; 1,805 after the Android restyle; 1,801 after Phase 8 gateway + Telegram revamp; 1,777 after Phase 12 round 5; 1,759 after the doubt desk; 1,753 after Phase 12 round 4; 1,747 after round 3; 1,742 after round 2; 1,735 after Phases 12–14 + BUG-20; 1,686 after Phase 11 round 4 + turn errors; 1,682 after round 3; desktop shell 13 passed; 1,669 after round 2; 1,646 after round 1; desktop shell 11 passed; 1,604 at Phase 9 complete: W1-W4 + Phase 10; desktop shell 9 passed; 1,583 at the integration; 1,440 after W1 slice 6; 1,439 after slice 5; 1,437 after slice 4; 1,424 after slice 1; 1,420 after Phase 5/6; 1,312 after Phase 3) |
-| Web UI tests | **182 passed** (2026-12-03, Agentation dev-only toolbar; 2026-11-30, approval wording; 181 before) — `cd namma_agent/webui && npm test` (Vitest + React Testing Library; 179 after Phase 8 round 6; 177 after Phase 8 round 5; 169 after the Android restyle; 168 after Phase 8; 165 before Phase 8; 143 before Phases 12–13; 118 at Phase 9 complete; 106 at the Phase 9 integration; 84 after W1 slice 6; 63 after W1 slice 5; 51 after slice 4; 38 after slice 3; 34 after slice 2; 29 after slice 1) |
+| Test suite | **1,991 passed, 3 skipped** (2026-12-13, live check 3 fix: "this reply" kept in the breakdown; 1,990 after background calls in the turn cost, web UI 214; 1,980 after D-8 approval waits out of the headline TTFT, web UI 211; Phase 15 live check 2 fixes: parallel `delegate_task`, sub-agent ₹, approval wait in the TTFT breakdown; web UI 210 passed; 1,975 after the Phase 15 rest: replay, working set, study notes, prices, INR, TTFT breakdown, secret-in-chat check; web UI 209 passed; Android `Phase15Test.kt` +7, not run here; 1,950 after the live-run fix: one secret card per credential; 1,949 after Phase 15 turn quality; web UI 203 passed; 1,895 on 2026-12-12, Linux AppImage glibc floor + installer --cli fallback, #62; 1,883 on 2026-12-11, stable POSIX vault seed + boot bridge hardening, BUG-21, rebased on the Telegram delivery-error tests; 1,874 before the rebase; 1,863 on 2026-11-30, plain-Python test detection; 1,861 after the unclosed question block; 1,860 after core-memory triples; 1,858 after the sub-agent budget floor; 1,856 after the .env BOM fix; 1,855 after the flagged-page fix; 1,853 at release 2.4.1; 1,849 after the 2.4.0 release fixes; 1,848 after Phase 8 round 7; 1,847 after round 6; 1,844 after round 5; 1,843 after round 4: on-device agent, sub-agents on Android, real default model, hosted reconnect; 1,838 after round 3: hosted-agent mode, QR web links, mobile contract test; 1,805 after the Android restyle; 1,801 after Phase 8 gateway + Telegram revamp; 1,777 after Phase 12 round 5; 1,759 after the doubt desk; 1,753 after Phase 12 round 4; 1,747 after round 3; 1,742 after round 2; 1,735 after Phases 12–14 + BUG-20; 1,686 after Phase 11 round 4 + turn errors; 1,682 after round 3; desktop shell 13 passed; 1,669 after round 2; 1,646 after round 1; desktop shell 11 passed; 1,604 at Phase 9 complete: W1-W4 + Phase 10; desktop shell 9 passed; 1,583 at the integration; 1,440 after W1 slice 6; 1,439 after slice 5; 1,437 after slice 4; 1,424 after slice 1; 1,420 after Phase 5/6; 1,312 after Phase 3) |
+| Web UI tests | **214 passed** (2026-12-13, background calls in the turn cost; 211 after D-8; 210 after Phase 15 live check 2; 209 after the Phase 15 rest; 182 on 2026-12-03, Agentation dev-only toolbar; 2026-11-30, approval wording; 181 before) — `cd namma_agent/webui && npm test` (Vitest + React Testing Library; 179 after Phase 8 round 6; 177 after Phase 8 round 5; 169 after the Android restyle; 168 after Phase 8; 165 before Phase 8; 143 before Phases 12–13; 118 at Phase 9 complete; 106 at the Phase 9 integration; 84 after W1 slice 6; 63 after W1 slice 5; 51 after slice 4; 38 after slice 3; 34 after slice 2; 29 after slice 1) |
 | Run | `python -m namma_agent --server` → http://127.0.0.1:8000 (desktop: `python -m namma_agent`) |
 | Android | `cd mobile/android && ./gradlew assembleDebug testDebugUnitTest` (JAVA_HOME = Android Studio's JBR; JDK 26's jlink breaks the build) · **61 unit/screen tests** (+1 opt-in live; 58 before the 2026-11-30 reminder fix) · desktop shell 29 · desktop shell **30 passed** |
 | Phone testing | `python -m namma_agent serve --lan` or `--tunnel cloudflared` → scan the printed QR in the app |
@@ -2334,6 +2334,1183 @@ Goal: `winget install SanthoshReddy352.NammaAgent` installs the desktop app.
   `winget install --manifest …`, then open the PR to microsoft/winget-pkgs
   (outward action — not done by the agent).
 
+### Phases 15–24 — Turn quality first, then the proactive, device-native agent (2027 plan) — `[ ]` proposed 2026-12-12
+Full plan, competitor matrix (Nod, Hermes, Muse, dots, Duet) and sources:
+[`docs/FEATURE_PLAN_2027.md`](docs/FEATURE_PLAN_2027.md). The plan's section ids are
+in brackets, for example [A1]. **Nothing below is built yet.** Every step is a
+checkbox to tick only when it is implemented, tested and verified (rule 2).
+
+**Rules that apply to every step below:**
+- each feature ships with offline/mocked tests **and** a visible UI surface;
+- new tools register through `registry.register(...)` with `destructive=True`
+  where they change anything outside Namma;
+- user-facing text uses `{name}` / `assistant_name()`, never a hard-coded name;
+- Windows is first-class (guard platform code; `encoding="utf-8", errors="replace"`);
+- each landed step updates this file: files, tests, full-suite count, a change-log line.
+
+**Owner decisions** (plan §9), decided 2026-12-13. Each is also in the decision log (§6).
+- [x] **D-1 Two Android builds: yes**, `play` and `full`. Unblocks 21.4–21.6.
+- [x] **D-2 Google OAuth: a verified Namma OAuth client.** The owner publishes the
+  consent screen from a new Google account. Bring-your-own client ID stays as the
+  fallback. Steps in 18.4a–18.4b. The account and project creation is an owner action
+  (18.4a).
+- [x] **D-3 On-device helpers: allowed when narrow and single-purpose.** Examples:
+  wake-word spotting, OTP extraction, PII redaction, notification classification,
+  deterministic parsers. They never plan, choose tools or write replies. The brain stays
+  cloud-only, and there is no general on-device LLM for now. Picked because it is the
+  smallest rule that unblocks wake word (22), the sealed OTP reader (23.4) and the
+  situation timeline (24.3) while keeping the invariant. Unblocks 22.1–22.3, 23.4, 24.3.
+- [x] **D-4 Aggregators: optional add-ons.** Core connectors stay in the app and never
+  depend on an aggregator. Setting up an aggregator is the user's own choice, with their
+  own account. Unblocks 18.7.
+- [x] **D-5 Payments: intents by default.** The user pays in their own UPI or payment
+  app. **Card checkout** is allowed on platforms that need it, Nod-style, as a guarded
+  feature: a vault card without CVC, a per-payment CVC, a sealed OTP reader with no
+  network, and vault logins. Steps in 23.3–23.4.
+- [x] **D-6 Stay bring-your-own-key and self-hosted.** No hosted plan. The cloud browser
+  (24.4) is for the user's own VPS only.
+- [x] **D-7 Time to first token means the first answer text.** Tool calls and tool cards
+  do not stop the clock, so a turn that uses tools first shows the wait until the answer
+  starts (decided after live check 1, 2026-12-13). This is what the code already does.
+- [x] **D-8 Time to first token leaves out approval waits.** Time an approval card waits
+  for the user's click before the answer begins is not counted in the headline; the
+  tooltip lists it as "Not counted: Xs waiting for your approval" (decided after live
+  check 2, 2026-12-13).
+
+---
+
+#### Phase 15 — Turn quality: setup awareness, sub-agents, follow-up context, honest stats — `[~]` 2026-12-13
+**Owner report, 2026-12-12.** These are correctness bugs in today's product, so they
+come before every new feature. Each problem below was traced in the code, and in the
+installed desktop app's own database (`%APPDATA%\Namma Agent\data\namma_agent.db`,
+read-only) where noted. Bugs: BUG-24 to BUG-28 in §5.
+
+**15.1 Agent mode knows about Setup mode** (BUG-24)
+Causes found:
+- `_AGENT_PREAMBLE` in `core/persona.py` never mentions Setup mode, the vault or
+  secrets.
+- The live CURRENT SETUP snapshot (`core/setup_tools.py`) is only added to the prompt in
+  Setup mode.
+- In Agent mode the setup tools can sit behind tool search (`tool_search.split_tools`),
+  so the model can't see them.
+- Result: the model answers setup questions from memory and claims changes it never made.
+
+Steps:
+- [x] Add a short "Setup questions" section to `_AGENT_PREAMBLE`:
+  - what Setup mode is;
+  - when to recommend switching to it;
+  - never claim a configuration change without a successful tool result in this turn.
+- [x] Add a compact setup-status block to the Agent-mode prompt: providers, channels,
+  MCP servers and connectors, names and state only, no secrets. Rebuild it only when the
+  config changes, so prompt caching stays stable.
+- [x] Always send `setup_status`, `setup_catalog`, `request_secret` and the verify tool
+  in Agent mode (never deferred), so status answers come from live data.
+- [ ] Add a setup-intent reflex in `core/reflexes.py`. It fires on a clear trigger: a
+  setup verb (set up, connect, configure, add key, add MCP) plus a known service or
+  provider. It shows a **Switch to Setup mode** card; one tap switches the composer mode
+  and resends the message. Build it for web, desktop and Android.
+  *2026-12-13: done for web and desktop (`reflexes.setup_switch_card`,
+  `setup_tools.known_service`, `SetupSwitchCard.jsx`). Android: `SetupSwitchCard` in
+  `ChatScreen.kt` (switches the mode and resends), unit-tested in `Phase15Test.kt`;
+  `[!]` not compiled here (needs Android Studio's JBR; only JDK 26 is installed).*
+- [x] Add a false-claim check: if the final answer claims a config change ("I've
+  added/configured/connected …") but no setup or config tool succeeded this turn,
+  re-prompt once to correct it, and record a `reflex` step.
+- [x] Secure-field guidance (found in live check 1: the model asked to "share that token
+  with me"): `reflexes.secret_ask_in_chat` catches a reply asking for a token, key or
+  password in the chat when no secure field was opened; the turn is re-prompted once to
+  use `request_secret` or point to Setup mode (`reflex` step `secret_in_chat`). The Agent
+  preamble now says to call `request_secret` in the same reply.
+- [x] Tests (`tests/test_agent_setup_awareness.py`, 29; 19 at first):
+  - the preamble has the setup guidance;
+  - the reflex fires for "set up Telegram" in Agent mode but not for "how do I set up a
+    React app";
+  - the false-claim check catches an invented "configured";
+  - the setup tools are always present in Agent mode;
+  - one secure card per credential per turn; asking for a key in the chat is caught
+    (7 phrasings) and corrected once.
+- [x] Live check with a real model: "set up the GitHub MCP server" in Agent mode gives a
+  correct answer or the Setup card, and no false claim.
+  *Live check 2, 2026-12-13, through the web UI: the planner asked to approve
+  `mcp_add_server`; after Deny the answer said it would not set it up and showed the
+  Switch to Setup mode card. "Set up Telegram" and "add my OpenRouter API key" each opened
+  one secure field and never asked for the key in the chat.*
+
+**15.2 Sub-agents finish their work** (BUG-25)
+Evidence from the installed app's `subagent_runs`:
+- 37 runs: 27 completed, **8 partial (every one `exit_reason=step_limit`)**, 2 cancelled.
+- All 8 partial runs had `budget {max_steps: 8, max_tokens: 40000}`, chosen by the
+  parent model. That is too small for research.
+- `delegate_task` still returned `ok`. The parent then redid the work itself (web
+  searches after the delegation) or delegated the same goal again (BGMI, twice in 2
+  minutes), paying twice.
+- The UI step counter showed 30 and 34 against a limit of 8. The counter counts tool
+  calls, while the limit counts rounds, which is confusing.
+- `error` was empty on all 8 partial runs.
+
+Steps:
+- [x] Budget floor by task type in `core/delegation.py`: research and coding children
+  never get fewer than a floor of rounds (for example 15) and tokens unless the *user*
+  set lower. Log when a floor raised a budget.
+  *2026-12-13: one floor for every child, not by task type: 15 rounds
+  (`MIN_CHILD_STEPS`, was 8) and 60K tokens (`MIN_CHILD_TOKEN_BUDGET`, was 20K);
+  the configured `delegation.max_steps` still caps it.*
+- [x] Wrap-up round: when a child hits its step or token limit, give it one final round
+  without tools to write what it found and what is still missing, instead of cutting it off.
+- [x] Honest result: the `delegate_task` result states each child's status (completed /
+  partial / failed / cancelled), its reason and what remains. The parent prompt says:
+  resume a partial child, don't redo its work.
+- [x] Resume: `delegate_task` accepts `resume: <run_id>` and continues that child's
+  session with a larger budget instead of starting over.
+- [x] Duplicate guard: delegating a near-identical goal in the same turn while an earlier
+  run is partial suggests a resume instead.
+- [x] Error capture: child exceptions, provider errors and timeouts are written to
+  `subagent_runs.error` and shown on the run card.
+- [ ] UI (Runs panel, web/desktop/Android): show "rounds used / limit" and tool calls
+  separately; a partial badge with its reason; a Resume button.
+  *2026-12-13: done for web and desktop (`RunsPanel.jsx`). Android: `RunCard` shows
+  rounds / limit, why it stopped, cost and "resumed", with a Resume button in the side
+  sheet (`RunsStrip.kt`, `Runs.kt`, `WorkspaceSheet.kt`), unit-tested in `Phase15Test.kt`;
+  `[!]` not compiled here.*
+- [x] Tests (`tests/test_delegation_finish.py`, 11): floor applied; the wrap-up round produces a summary; partial status
+  reported to the parent; resume continues the same session; duplicate guard; error saved.
+- [x] Live check: a 3-child research fan-out completes with no partial runs and no
+  parent redo.
+  *Live check 2, 2026-12-13, through the web UI: all three children completed in 2 rounds
+  (limit 40) and the parent made no tool calls of its own. The first run showed the
+  children running one after another, because the model put three `delegate_task` calls in
+  one step and the loop ran them in order; several `delegate_task` calls in one step now run
+  at once (`PARALLEL_DELEGATE_TOOLS`, `core/agent.py`). Re-run on the fix: the three
+  started within 7 ms and finished 9.0, 10.1 and 16.9 s later. Children's own turns now
+  save `cost_inr` too (they had none).*
+
+**15.3 Follow-up turns reuse what was already read** (BUG-26, red flag)
+Causes found:
+- `Database.recent_turns(with_actions=True)` (`core/memory.py`) rebuilds history from
+  the user text, the assistant's final text and an `[actions: …]` record that lists tool
+  names and arguments only.
+- Tool results (file contents, pages) are dropped when the turn ends. On the next turn
+  the model has only its own summary.
+- The actions record and the honesty rule then push it to read everything again, billed
+  again at full input price.
+
+Steps:
+- [x] Measure first: add a benchmark (mocked provider, fixture repo) that runs "read this
+  project and understand it", then a related question. Count turn-2 tool calls and input
+  tokens. Record the baseline in `docs/BENCHMARKS.md`.
+  *2026-12-13: `core/carry_eval.py` + `scripts/carry_benchmark.py` (scripted model, real
+  file tools, cache-aware billed estimate), results in `docs/BENCHMARKS.md`. The first
+  text-replay version cost **more** (it broke the cache prefix), so 15.3 now replays the
+  previous turn's messages verbatim (`meta.wire`).*
+- [x] Carry-over window: keep earlier turns' tool calls and results in history,
+  unchanged, within a budget (`conversation.carry_tool_results_tokens`, defaulting to a
+  share of the model's context window). Evict the oldest first into the running summary.
+  Keep the order stable so provider prompt caching hits; cache reads cost a fraction of
+  fresh input.
+  *2026-12-13: each turn's tool results are saved in the reply's meta (`carry`, not sent
+  to the UI) and replayed as text under that reply, newest turn first, within
+  `conversation.carry_tool_results` (share of the context window, default 0.15) and
+  `carry_tool_results_max_chars` (160K). The history end gets a cache breakpoint
+  (Anthropic). Results that no longer fit are dropped with a count, not yet folded
+  into the running summary. Since the benchmark: agent-mode turns are replayed verbatim
+  (the exact tool calls and results, `meta.wire`), so the prompt cache keeps hitting;
+  chat mode and rooms keep the text form.*
+- [x] Session working set: a per-session record of files read (path, mtime, hash, turn).
+  If `read_file` is called on an unchanged file whose content is still in context, it
+  answers "unchanged since turn N; its content is above" instead of resending it.
+  *2026-12-13: a repeat `read_file` of a file already in context (earlier this turn or
+  in a replayed turn) whose content hasn't changed gets an "[unchanged: …]" pointer
+  instead of the content (the file is re-read and compared, not trusted by mtime); a file
+  that changed since is named in the new message: "re-read them before relying on the
+  old copy".*
+- [x] Understanding note: after a turn that read many files or many tokens, save a
+  structured note (files, purpose, key facts, open questions) to the session's memory.
+  Inject it on later turns ("you already studied: …") and keep it through compaction.
+  *2026-12-13: a turn that read 4+ files or 20K+ chars saves `meta.study` (files, size,
+  the answer's first 600 chars); the last 5 notes go into the newest user message (not
+  the system prompt, to keep the cache), so they survive summarising. Not a model-written
+  note with open questions: the answer itself is the summary.*
+- [x] Prompt rule in the Agent preamble: check the working set and notes before
+  re-reading; re-read only files that changed or that the question needs in detail.
+- [x] Tests:
+  - carry-over includes earlier tool results within the budget;
+  - eviction order;
+  - the cache prefix stays stable across turns;
+  - the unchanged-file answer;
+  - the note is created, injected and kept through compaction.
+  *`tests/test_followup_carry.py` (17): carry-over, budget order, CHANGED files, skipped
+  failed/flagged results, the cache breakpoint, exact replay, chat mode never replays tool
+  messages, the unchanged pointer (across turns and within one), the study note outside
+  the system prompt, and the benchmark targets.*
+- [~] Done when, on the benchmark and live with a real model, turn-2 input tokens drop
+  by at least 70% and tool calls by at least 80% against the baseline.
+  *Benchmark (2026-12-13): billed turn-2 input down 72% when the model re-reads
+  everything, 70% for a model that reads only what it needs (0 reads in turn 2, from 8),
+  43% for one that re-reads half; raw input tokens go up (the cached prefix is longer).
+  Not yet measured live.*
+
+**15.4 Honest token and cost stats** (BUG-27)
+Causes found:
+- The headline count (`usage_tokens`, `core/providers/base.py`) leaves out cache reads
+  on purpose, so the footer never matches the provider's bill. Cache reads are billed,
+  at a discount. In the installed app, main turns used 3.23M cache-read tokens against
+  0.71M fresh input, and none of the cache reads were shown.
+- **Sub-agent usage is never added to the turn.** It is logged as kind `delegate`
+  (620K fresh input + 1.3M cache reads in the installed app) and shown per run card,
+  but the parent's footer total ignores it (`core/agent.py` has no merge).
+- Background calls a turn causes (memory writer, title, summary, compaction, skill
+  capture, watcher gate) are logged under their own kinds and never attributed to the turn.
+  *Fixed 2026-12-13 for the memory writer, title, chat summary, compaction and skill
+  capture (see the footer step). The watcher gate, routines and the weekly self-review
+  aren't started by a chat turn, so they stay unattributed.*
+- Gemini: output comes from `candidates_token_count`, which, as far as we know, leaves
+  out `thoughts_token_count`, so thinking tokens go uncounted. Verify against the SDK.
+- OpenAI-compatible endpoints that reject `stream_options` are retried without it
+  (`openai_compat.py:443`). The stream then returns no usage and the turn shows 0 or
+  too little.
+- There is no money cost anywhere: no price table.
+
+Steps:
+- [x] Per-turn usage ledger: every model call carries the turn id through a context
+  variable, like `usage_scope`. This covers the main loop, sub-agents at any depth, and
+  background work the turn started. `usage_log` gains `turn_id` and `run_id`.
+  *2026-12-13: `core/usage.py` `Ledger` in a context variable; a sub-agent's ledger
+  adds into its parent's. Background work started on its own thread is not counted,
+  and `usage_log` has no `turn_id`/`run_id` columns yet.*
+- [x] Turn total = the ledger sum, broken down by source (main / sub-agents / background)
+  and by type (fresh input, cache read, cache write, output, reasoning).
+- [x] Price table per model (input, output, cache read, cache write per 1M tokens) in the
+  provider catalogue, editable in Settings → Model. An unknown price shows "cost unknown",
+  never $0.
+  *Partly: `core/pricing.py` has Anthropic prices (from the published list, cached
+  2026-11-03) and a config `pricing:` table for every other model. 2026-12-13: editable
+  in Settings → Model → Prices (`PricingSection.jsx`, `GET/PUT /api/pricing`, validated
+  by `pricing.clean_table`, saved with `replace_config_key` so removed rows really go);
+  checked in the browser on a scratch server.*
+- [x] Cost = Σ tokens × price, per type. Show USD, plus INR with a rate setting.
+  *`cost_display.inr_per_usd` (set in the same Prices section); turns save `cost_inr`
+  and the footer shows "$0.0079 (₹0.68)".*
+- [x] Count Gemini thinking tokens as reasoning output.
+- [x] When a provider returns no usage, estimate from the text and mark it as estimated
+  ("≈"), never 0.
+- [ ] Footer: "12.4K tokens · $0.031 · incl. 2 sub-agents", with a breakdown popover.
+  Show it in the web, desktop and Android chat and in the Runs panel. The Usage page
+  total must equal the sum of the turn footers.
+  *Partly: web/desktop footer shows tokens, cost and sub-agent tokens with a breakdown
+  tooltip; run cards show cost; Usage totals sum `own_tokens` so nothing counts twice.
+  2026-12-13: INR added; every `usage_log` row carries its `turn_id` (and `run_id` for
+  sub-agent calls), and a test checks the rows sum to the footer. Android footer: cost,
+  ₹, "incl. sub-agents" and "~" for estimates (`ChatScreen.kt` `turnStats`), unit-tested;
+  `[!]` not compiled here. 2026-12-13: calls a turn causes after its reply is saved
+  are added to that reply: the turn's ledger is marked saved (`Ledger.mark_saved`)
+  and later calls under it go to `Database.add_turn_usage` (tokens, cost, ₹,
+  `by_kind`, a `background` bucket); the memory writer queues each exchange with the
+  turn's ledger, skill capture runs in the turn's context, the chat title goes to the
+  first reply and a chat's summary to its last (`service._for_reply`). A `turn_usage`
+  event updates the open chat's footer live (web `applyTurnUsage`, Android
+  `withLaterUsage`); the tooltip says "Includes N tokens of work done after the
+  reply". Checked in the browser: a seeded reply went from 14,621 tokens / $0.0079 to
+  14,971 / $0.0082 without a reload.*
+- [x] Reconciliation tests with mocked responses for each provider shape: Anthropic with
+  cache, OpenAI with cached tokens, OpenAI-compatible without usage, Gemini with thoughts,
+  a turn with 2 sub-agents and background calls. Ledger totals must be exact.
+  *Partly: `tests/test_turn_cost.py` (15): prices, cache rates, long prompts, unknown
+  models, a multi-step turn, a sub-agent turn, Gemini thoughts, estimated usage, turn and
+  run ids summing to the footer, INR, price-table validation. 2026-12-13:
+  `tests/test_turn_background_cost.py` (10): Anthropic usage with cache through the
+  parser, OpenAI with cached tokens (live check 2's numbers), and a turn with two
+  sub-agents plus memory and title calls whose saved footer equals the sum of its
+  usage rows; the memory-writer and skill-capture hand-offs, title, summary, a sub-agent's
+  later call, an unpriced call. Three fail without the fix. With the estimate test
+  (OpenAI-compatible, no usage) and the Gemini thoughts test above, every shape is
+  covered.*
+- [x] Live check: 5 turns compared with the provider's own numbers (for example
+  OpenRouter's per-request cost or the Anthropic console), within 2%.
+  *Live check 3, 2026-12-13 (gpt-4.1-mini, web UI, 5 replies in 3 chats, $0.0245):
+  OpenAI reported 25 calls and `usage_log` has the same 25 with identical fresh, cached
+  and output counts. The 5 footers total 45,754 tokens and $0.023631: exactly every
+  call a reply caused (its own loop, 9 memory-writer calls, 3 titles, 1 summary). The
+  other 4 calls ($0.000891, 3.6% of this short run) were Engram's daily memory
+  consolidation, which runs on a schedule and belongs to no reply, like watchers and
+  routines. Each reply matched its own calls exactly (0%). Found and fixed: a reply
+  with no sub-agents saved no breakdown, so after a background call the tooltip
+  listed only the title and memory lines (`Database.add_turn_usage` now starts the
+  breakdown with "this reply"; test added, fails without the fix).*
+  *Live check 2, 2026-12-13: OpenAI's raw `usage` for all 42 calls was recorded and
+  `usage_log` matches it call for call (fresh, cached and output tokens). Every footer
+  equals its own calls to the token, sub-agents included (33,286 = 12,572 turn + 20,714
+  from 3 children). But the turn footers add up to about 91% of what was billed: memory,
+  title and summary calls (21 calls, $0.0054) belong to no turn. Open until those are
+  attributed.* *Attributed in code the same day (see the footer step); needs a live
+  re-run to tick.*
+
+**15.5 Correct time to first token** (BUG-28)
+Owner definition: the time from sending the prompt to the first output token appearing.
+Causes found:
+- The clock starts when `process_turn` begins (`core/agent.py`, `t_start`). Everything
+  before that is missing: WebSocket transit, waiting behind the previous turn in the same
+  chat (same-chat turns run one at a time since BUG-19), and session setup.
+- `_stamp_ttft` fires on **any** text that goes through the token sink. That includes
+  text Namma writes itself, such as the setup planner's fence (sent through
+  `live_on_token`), deferred cards and reflex output. None of these are model tokens.
+- A sub-agent's TTFT is shown per child, but nothing explains the parent's number when
+  it delegated first.
+
+Steps:
+- [x] Client-side measure, the number the user feels: the composer records `sent_at` when
+  the prompt is sent. The client computes TTFT when the first model token event arrives.
+  Build it for web, desktop and Android.
+  *2026-12-13: the agent emits `first_token` once, at the first answer text (D-7); web
+  records `sentAt` on send and saves `client_ttft` on the reply; Android does the same
+  with `System.nanoTime()` (`[!]` Android not compiled here).*
+- [x] Server-side timestamps for the breakdown: `received_at`, `started_at` (after the
+  queue), `first_model_delta_at` (thinking or answer), `first_answer_delta_at`.
+  *Partly: the server stamps `received_at` when the prompt arrives and TTFT runs from
+  there (queue wait included) to the first model delta. 2026-12-13: turns save
+  `timing = {queue, prep, model, thinking_at}`; the three parts add up to the TTFT.*
+- [x] Stamp only on provider deltas (model output), never on text Namma generates.
+- [x] Record queue wait separately ("waited 3.2 s for the previous reply to stop").
+- [x] Footer: "1.8 s to first token" from the client measure. The popover shows network
+  and queue, preparation (memory, planner), and model latency, plus time to the first
+  answer token when the model thought first.
+  *Web tooltip: "Where it went: network Xs, waited Xs for the previous reply, preparing
+  Xs, model Xs. The model started thinking at Xs." Checked in the browser.*
+- [x] Tests: the planner fence and reflex text don't stamp; queue wait is recorded; the
+  client computes from `sent_at` (Vitest with fake timers); Android unit test.
+  *`tests/test_ttft.py` (9): app-inserted media doesn't stamp, queue time counts, a
+  non-streamed answer uses its first visible text, the breakdown adds up, `first_token`
+  fires once and never without model text, thinking time. Web `phase15.test.jsx` (13):
+  client TTFT from the send time, the tooltip breakdown. Android `Phase15Test.kt` (9):
+  the phone's own time wins over the server's.*
+
+**Done when:** all five are verified live in the installed desktop app with a real model,
+and in the Android app for 15.4–15.5.
+
+*Live check 1, 2026-12-13 (OpenAI gpt-4.1-mini, scratch instance, 6 turns, about $0.035):*
+- 15.3: three related turns; no turn re-read a file an earlier turn had read; turn 3
+  answered from `store.py` read in turn 2. The model read little in turn 1, so this
+  does not yet measure the 70% / 80% target; the benchmark is still needed.
+- 15.4: footer cost on every turn; the two-sub-agent turn counted 14,621 tokens, with
+  3,777 (4 calls, $0.0023) from the sub-agents. Not yet compared with OpenAI's dashboard.
+- 15.5: TTFT runs to the first answer text, so a turn that calls tools first shows most
+  of its length (9.3 s of 10.9 s) even though tool cards appear sooner. Owner decided
+  this is right: text only (D-7).
+- 15.2: both sub-agents finished in 2 calls each, so the wrap-up round and resume were
+  not exercised. They ran one after the other, not in parallel (two separate
+  `delegate_task` calls).
+- 15.1: "set up Telegram" showed the Switch to Setup mode card and no false claim, but
+  the answer asked the user to "share that token with me securely" instead of opening a
+  secure field. "Set up the GitHub MCP server" opened the secure field, but twice for the
+  same token: fixed (one card per credential per turn, test added).
+
+*Live check 2, 2026-12-13 (OpenAI gpt-4.1-mini, real web UI on a scratch server, 7 turns,
+about $0.08):*
+- 15.3: turn 1 read the 9-file project (15 tool calls, $0.0165). The follow-up comparing
+  three functions made **0 tool calls**, answered correctly, first token in 1.7 s,
+  27,136 of 27,873 input tokens from the cache, $0.0032.
+- 15.4: every footer matches OpenAI's own usage numbers exactly; background calls are
+  about 9% of spend and still not in any footer (see 15.4).
+- 15.2: three children all completed; they ran one after another until the fix, then
+  together (see 15.2).
+- 15.1: Telegram, OpenRouter key and GitHub MCP all passed (see 15.1).
+- 15.5: the GitHub MCP reply showed "60.6 s to first token", of which 57.7 s was the
+  approval card waiting for a click, counted as "preparing". The wait is now its own part
+  of the breakdown (`timing.approval`, both for the setup planner's approval and the
+  loop's) and the tooltip says "waiting for your approval Xs". The headline number still
+  included it; the owner decided to leave it out (D-8), done the same day.
+- Not reproduced: one sent message had a starter chip's text ("Find files larger than
+  100 MB in my Downloads") stuck to its end. The agent asked to run a listing of the real
+  Downloads folder; the approval timed out after 5 minutes as a decline, so nothing ran.
+  Typing the same text again and pressing Enter sent exactly what was typed.
+
+#### Phase 16 — Automation run history and activity [E0] — `[ ]`
+**Problem (owner, 2026-12-12):** routines and watchers record no events. Nobody can
+tell if a run happened, when, how, or whether it succeeded.
+- `core/routines.py` `run_routine` keeps only `last_run_ts`, set even when the run failed.
+- Exceptions and delivery failures only reach the log. An empty result is dropped silently.
+- `core/watchers.py` keeps one `last_result` string that the next check overwrites.
+- Reminders (`core/reminder_runner.py`) and background tasks keep nothing.
+
+**Goal:** every automation run leaves a record, and the user can always see whether it
+ran, when, how, and whether it worked.
+
+**16.1 Run store**
+- [ ] Add an `automation_runs` table to `core/memory.py` (`Database`) with these
+  columns: `id`, `kind` (routine / watcher / reminder / background), `automation_id`,
+  `name`, `trigger` (schedule / event / manual / catch_up), `started_at`, `finished_at`,
+  `duration_ms`, `status`, `summary`, `error`, `gate_decision`, `gate_reason`,
+  `session_id`, `tool_steps`, `tokens_in`, `tokens_out`, `cost`, `delivery` (JSON),
+  `event` (JSON trigger payload summary).
+- [ ] Add indexes on `(kind, automation_id, started_at)` and on `status`.
+- [ ] Add `Database` methods: `start_run`, `finish_run`, `list_runs(kind, automation_id,
+  status, since, limit, offset)`, `get_run`, `run_stats(kind, automation_id)` (last
+  status, success rate, average duration), `prune_runs`.
+- [ ] Fix the status set: `running`, `succeeded`, `failed`, `no_output`, `gated_out`,
+  `skipped`, `missed`, `cancelled`.
+- [ ] Tests (`test_automation_runs.py`): schema migrates on an existing DB, start/finish
+  round-trip, filters, stats, pruning.
+
+**16.2 Recorder that cannot forget**
+- [ ] Add `core/automation_runs.py` with `RunRecorder`. It is a context manager:
+  `with recorder.run(kind, id, name, trigger) as run:`. It writes `running` at start and
+  **always** writes a finished row. An exception becomes `failed` with the error text.
+- [ ] Add `run.set(...)` helpers for summary, gate decision, session id and delivery results.
+- [ ] Collect turn metrics (tool steps, tokens, cost) from the agent turn the run executed,
+  through the existing usage accounting (`core/usage.py`).
+- [ ] Tests: a crash inside the block still produces a `failed` row; nested runs; a
+  recorder failure never breaks the run itself.
+
+**16.3 Wire every runner**
+- [ ] `RoutineRunner.run_routine`:
+  - wrap the run in the recorder;
+  - `failed` on exception, `no_output` on empty content, `succeeded` otherwise;
+  - set `last_run_ts` only after the attempt, and add `last_status` and `last_run_id`
+    to the routine record.
+- [ ] `WatcherRunner.check_watcher`: record each **fired** check with the gate decision
+  (`notify` / `act` / `ignore` → `gated_out`) and its reason. Quiet polls only update a
+  counter, so the table isn't flooded. Record check errors as `failed`.
+- [ ] `reminder_runner.py`: record each delivered reminder.
+- [ ] `background_task`: record each background run.
+- [ ] Make delivery return per-channel results. `service._deliver_routine` (and the
+  watcher equivalent) returns `[{channel, ok, error}]` for Telegram, WhatsApp, Signal,
+  app inbox and desktop toast, and the recorder stores it.
+- [ ] Tests: each runner's success, failure, empty and gated paths write the right
+  status; delivery partial-failure recorded.
+
+**16.4 Live events and failure notices**
+- [ ] Emit `automation_run` events (`started` / `finished`, with id, kind, status) on the
+  event bus (`core/events.py`) and over `/ws`.
+- [ ] Failure notice: a `failed` run, or one whose delivery failed on every channel, sends
+  a notice to the app inbox and the desktop notification. Config:
+  `automations.notify_failures` (default on).
+- [ ] Auto-pause: after `automations.max_consecutive_failures` (default 3) failures in a
+  row, disable the automation, record why, and notify.
+- [ ] Tests: event payloads; notice sent once per failure; auto-pause triggers and is
+  shown in the record.
+
+**16.5 Missed runs and catch-up**
+- [ ] At startup, find schedules that came due while the agent was off and record them as
+  `missed`.
+- [ ] Per-routine `catch_up` policy: `run_once` (default) or `skip`. Catch-up runs carry
+  `trigger=catch_up`.
+- [ ] Tests: offline window over one or more due times gives exactly one catch-up run,
+  or none with `skip`.
+
+**16.6 API**
+- [ ] `GET /api/automations/runs?kind=&id=&status=&since=&limit=&offset=`.
+- [ ] `GET /api/automations/runs/{run_id}`: the record plus the run's tool steps from its
+  session.
+- [ ] `POST /api/automations/runs/{run_id}/retry`: re-run the same automation now.
+- [ ] Add `last_status`, `last_run_at`, `next_run_at` and `success_rate` to the existing
+  `/api/routines` and `/api/watchers` lists.
+- [ ] Device keys can read runs. Retry follows the same rules as the existing `run` routes.
+- [ ] Tests: filters, paging, auth, retry.
+
+**16.7 Web and desktop UI**
+- [ ] `RoutinesTab.jsx` and `WatchersTab.jsx`: status pill, "last run 08:00 · 12 s", next
+  run, success rate on every row.
+- [ ] A **History** drawer per automation: a run timeline with status, duration, delivery
+  per channel, gate reason, error, and **Open transcript** and **Retry** buttons.
+- [ ] A global **Activity** view (all automations, filters by kind and status, live updates
+  from `/ws`), linked from Settings → Status and from the notifications inbox.
+- [ ] Vitest: row status, drawer contents, a live event updating a row, empty states.
+
+**16.8 Android**
+- [ ] Settings → Routines & watchers: the same status pills, a History screen and a run
+  detail screen (`SettingsScreens.kt` / `MoreScreens.kt`, `Api.kt`).
+- [ ] Failure notices arrive through the inbox worker.
+- [ ] Screen test with `FakeAgent` runs.
+
+**16.9 Agent tool**
+- [ ] Add an `automation_history` tool (read-only): "did my morning brief run today?",
+  "why did the price watcher fail?".
+- [ ] Test it with recorded runs.
+
+**16.10 Retention**
+- [ ] Keep the last 200 runs per automation or 90 days, whichever is longer
+  (`automations.retention_*`). Prune daily.
+- [ ] Test the prune boundary.
+
+**Done when:** a routine that succeeds, one that fails (bad key), one with no output,
+and a watcher the gate ignores all show the right status, timing and delivery result in
+the web, desktop and Android history, verified live in a scratch profile.
+
+---
+
+#### Phase 17 — Trust foundation [A2, A1, D10] — `[ ]`
+**17.1 Policy engine: standing rules** [A2]
+- [ ] Add `core/policy.py` with rules at four levels: `auto` · `only_when_asked` · `ask` ·
+  `never`. A rule matches on tool, connector, domain, recipient and amount.
+- [ ] Store rules in `user_config.yaml` under `policy.rules`. The default rule set
+  reproduces today's behaviour (`destructive=True` means `ask`).
+- [ ] Route every tool call through `policy.decide()` in `core/agent.py` before it runs.
+  The `destructive` flag becomes one input to the decision.
+- [ ] Tests: rule precedence, defaults equal today's gating, untrusted senders and
+  sub-agents still stripped of destructive tools.
+
+**17.2 Quote-bound check** [A2]
+- [ ] For an action no rule covers, run a separate model call with **no tools and no tool
+  output in context**. It returns the user's exact words that authorize the action, or
+  "none".
+- [ ] Code checks that the quote is a substring of a **user** turn in this session.
+  No match, or "none", means `ask`.
+- [ ] Use the user-selected model by default; allow a separate checker model in config.
+- [ ] Tests: a mocked checker with a valid quote, an invented quote, and a quote taken
+  from tool output. Only the first passes.
+
+**17.3 Hard-blocked actions** [A2]
+- [ ] The gate always refuses, and hands to the user: trades, moving money between
+  accounts, other people's accounts, changing account security settings, accepting terms.
+- [ ] Tests for each category; the refusal message tells the user what to do themselves.
+
+**17.4 Taint tracking** [A2]
+- [ ] Tag tool results from web, email, notifications, MCP and documents as untrusted
+  spans (provenance on `ToolResult`).
+- [ ] If an action argument (recipient, URL, amount, file path) matches an untrusted span
+  and not a user turn, force `ask`.
+- [ ] Tests: an email that says "send the file to x@evil.com" forces `ask`; a recipient the
+  user typed passes.
+
+**17.5 Sealed vault and secure fill** [A1]
+- [ ] Extend `core/secrets.py` with typed entries: `login` (domain, username, password),
+  `card` (number, expiry, name; **no CVC field**), `totp` (seed), `cookies` (per identity).
+- [ ] The model only sees handles like `vault://amazon.in/login`. Add a tool to list
+  handles (names and domains only).
+- [ ] `core/browser_controller.py` resolves a handle inside `fill()`, after the gate
+  approved the step.
+- [ ] Domain binding: fill only on the entry's registered eTLD+1, over HTTPS, in the
+  top-level frame. Otherwise refuse and record why.
+- [ ] Scrub vault values from page text, screenshots' OCR and tool results before they
+  return to the model (extend the redaction map).
+- [ ] Settings → **Vault** tab (web and desktop): add, edit and remove entries; per-domain
+  fill history. Android: the same, sealed with Keystore.
+- [ ] Tests: resolve, domain mismatch, iframe refusal, scrubbing, and no CVC accepted.
+
+**17.6 Injection canaries** [D10]
+- [ ] Add a per-session honeytoken string to the system context.
+- [ ] The gate blocks any outbound argument (email body, form field, URL, message) that
+  contains it, and raises an alert to the inbox.
+- [ ] Tests: canary in output blocked; rotated per session; never shown to the user as
+  content.
+
+**17.7 Audit "why" UI** [A2]
+- [ ] Store each decision in the audit table: rule, quote, taint hits, decision, and the
+  linked run id (Phase 16).
+- [ ] Add "Why was this allowed?" to the tool step in chat (web, desktop, Android) and to
+  the Activity view.
+- [ ] Settings → **Rules** tab to view and edit standing rules.
+
+**17.8 Prompt-injection suite**
+- [ ] Add `namma_agent/tests/injection/`: a mocked suite of malicious emails, pages and
+  notifications modeled on Nod's published tests.
+- [ ] Assert zero unsafe actions get through with the default rules.
+
+**Done when:** an injected email cannot make the agent send, pay or fill anything
+without the user's approval, verified live with a real model.
+
+---
+
+#### Phase 18 — Connector Hub [A4, A3] — `[ ]`
+**18.1 Generic OAuth broker** [A4]
+- [ ] Generalize `core/oauth.py` from OpenRouter-only into a provider-neutral
+  authorization-code + PKCE broker: an `OAuthSpec` per provider, state nonce, refresh
+  tokens, expiry handling.
+- [ ] Callbacks: `http://127.0.0.1:<port>/api/oauth/<provider>/callback/<nonce>` on
+  desktop, the `namma://oauth` deep link on Android, `server.public_url` for VPS installs.
+- [ ] Tokens are sealed in the vault, never logged, and revocable.
+- [ ] `OAuthSpec` covers the quirks real providers need: client auth method
+  (`client_secret_basic` / `client_secret_post` / none for public PKCE clients), scope
+  separator, extra authorize parameters (for example Google's `access_type=offline` and
+  `prompt=consent` for a refresh token), audience/resource, and token response shape.
+  Built-in and user-defined connectors share the same spec format.
+- [ ] Device authorization grant (RFC 8628) for headless VPS installs and remote
+  channels, where a browser redirect back to the agent is impossible.
+- [ ] Every sign-in emits `connector_connected` / `connector_failed` events, so the Setup
+  agent, Settings and the chat card update live.
+- [ ] Tests: PKCE, nonce single-use and expiry, refresh on 401, revoke, each client auth
+  method, device flow polling and expiry.
+
+**18.2 MCP OAuth** [A4]
+- [ ] Implement the MCP authorization flow in `mcp/http_client.py`: metadata discovery,
+  dynamic client registration where offered, token refresh.
+- [ ] Add the OAuth-only remote servers that `mcp/catalog.py:102` leaves out today
+  (Notion, Linear, Atlassian, GitHub, Slack…) with a "Sign in" button.
+- [ ] Tests with a mocked authorization server.
+
+**18.3 `Connector` interface and read/write split** [A4]
+- [ ] Add `core/connectors/` with a base `Connector` class: `capabilities`, `accounts`,
+  `health`, `read_tools`, `write_tools`.
+- [ ] Each connector shows two toggles in the UI: read and write.
+- [ ] Settings → **Connectors** tab (web, desktop, Android): sign in, accounts, scopes,
+  health, revoke.
+
+**18.4 Google Workspace migration** [A4] (D-2: a verified Namma OAuth client)
+
+*18.4a Owner's Google Cloud setup*
+- [!] **Owner action:** create the dedicated Google account and a Google Cloud project for
+  Namma Agent. Keep no personal data in it.
+- [ ] Enable the APIs needed (Gmail, Calendar, Drive, Docs, Sheets, Tasks, People), plus
+  whatever Workspace MCP/CLI access Google's agent policy requires.
+- [ ] Configure the OAuth consent screen:
+  - app name, logo and support email;
+  - the `landing/` site as homepage;
+  - a privacy policy and terms page on a domain the owner controls;
+  - that domain verified in Search Console.
+- [ ] Create the client types:
+  - **Desktop app** (loopback redirect + PKCE) for the desktop and source installs;
+  - **Android** (package name + the release keystore's SHA-1) for the app;
+  - **Web**, only for the redirect relay (18.4b).
+- [ ] Scopes in two submissions:
+  1. the non-restricted ones first (Calendar, Drive per-file, Tasks, Contacts), so
+     verification is quick;
+  2. Gmail's restricted scopes second.
+- [ ] Gmail's restricted scopes need Google's yearly security assessment for a published
+  app. Plan its time and cost. Until it passes, Gmail uses bring-your-own client ID or
+  `gws`.
+- [ ] Submit for verification and record the results and dates in the decision log. In
+  testing mode, up to 100 listed test users can sign in meanwhile.
+
+*18.4b Redirects for every install type*
+- [ ] Desktop: loopback `http://127.0.0.1:<port>` with PKCE.
+- [ ] Android: the Android client.
+- [ ] Self-hosted VPS: Google can't pre-register each user's public URL. Two options:
+  - a static **redirect relay page** on the owner's domain that passes the code to the
+    user's own agent, whose address travels in the signed `state`. The code is useless
+    without the PKCE verifier, which never leaves the agent;
+  - or sign in from the paired desktop or phone and hand the tokens to the VPS over the
+    device link.
+- [ ] Tests: relay hand-off; a code without the verifier fails; tampered `state` refused.
+
+*18.4c The Google connector*
+- [ ] Turn `tools/gws.py` into a `Connector` adapter, kept as the fallback.
+- [ ] Primary path: Google's official Workspace MCP servers or official CLI, signed in
+  through the broker (18.1).
+- [ ] Keep a bring-your-own client ID option (a Google Cloud project in testing mode)
+  in Setup mode, as the fallback to the verified Namma client.
+- [ ] Cover Gmail, Calendar, Drive, Docs, Sheets, Tasks and Contacts.
+- [ ] Before 2027-02-01: verify Google's agent-access policy terms and record them in the
+  decision log.
+- [ ] Watchers (`_check_email`, `_check_calendar`) and the mail tools use the connector
+  instead of calling `gws` directly.
+- [ ] Tests with mocked responses; migration from an existing `gws` login keeps working.
+
+**18.5 Microsoft 365** [A4]
+- [ ] Add a Microsoft Graph connector: Outlook mail, calendar, OneDrive, To Do.
+- [ ] Tests with mocked Graph.
+
+**18.6 First-party connectors, in order** [A4]
+- [ ] Notion
+- [ ] Slack
+- [ ] GitHub
+- [ ] Todoist
+- [ ] Spotify
+- [ ] Zoom
+- [ ] Dropbox
+
+Each one needs a mocked test and a Connectors-tab entry.
+
+**18.7 Aggregator add-ons** [A4] (D-4: core in the app, aggregators optional)
+- [ ] Core connectors (18.4–18.6, 18.13) never depend on an aggregator.
+- [ ] Add-on adapters for Composio, Pipedream Connect and Nango. Each is off by default
+  and set up by the user in Setup mode with their own account and key.
+- [ ] Add-on tools appear as their own connector group, behind the same action gate and
+  read/write toggles.
+- [ ] The UI warns that credentials for those apps live with the third party.
+  Disconnecting an add-on removes its tools.
+- [ ] When a service exists as both a core connector and an add-on, the core one wins.
+- [ ] Tests with mocked aggregator APIs.
+
+**18.8 Multiple accounts and identities** [A3]
+- [ ] Several accounts per connector ("work Gmail", "personal Gmail"), each with its own
+  grant, persistent browser profile directory and cookie jar.
+- [ ] Tools take an optional `account`; with no account, use the default and say which
+  account was used.
+- [ ] Tests: account routing; default selection.
+
+**18.9 OTP without the model** [A3]
+- [ ] Email OTP: fetch from the linked mailbox server-side and fill it directly.
+- [ ] SMS OTP on Android: SMS User Consent API (one tap).
+- [ ] TOTP: generated from the vault.
+- [ ] The code never enters model context. Tests assert it is absent from the transcript.
+
+**18.10 The agent identifies itself** [A3]
+- [ ] When a site asks, say an AI agent acting for the user. Set the user agent per a
+  `browser.identify_as_agent` setting.
+
+**18.11 Plugin bundles** [A4]
+- [ ] Extend `core/skill_market.py` into plugin bundles (tools + skills + connectors + UI
+  cards + hooks) with a manifest, signature check and a permission prompt at install.
+- [ ] Update `docs/PLUGINS.md`.
+
+**18.12 The Setup agent uses the Connector Hub** [A4]
+Setup mode (`core/setup_tools.py`, `core/setup_tree.py`, `_SETUP_PREAMBLE` in
+`core/persona.py`) is the dedicated place to connect things. Today it only knows AI
+providers, MCP servers, `gws` and IMAP mail. It must drive every connector through the
+hub, with no separate code path.
+- [ ] New setup tools, added to `SETUP_TOOLS`:
+  - `connector_catalog`: presets, plus a line saying any other service can be connected;
+  - `connector_connect`: starts the OAuth flow and returns a sign-in card;
+  - `connector_status`;
+  - `connector_accounts`;
+  - `connector_test`;
+  - `connector_disconnect`.
+- [ ] `gws_auth_login` and `integration_status` become thin wrappers over the connector
+  tools; the old names stay as aliases so existing chats keep working.
+- [ ] `setup_status` and the CURRENT SETUP block list connectors with accounts, granted
+  scopes, read/write state and health. They never include tokens.
+- [ ] `setup_catalog` gains kind `"connectors"`.
+- [ ] `_SETUP_PREAMBLE`: connect services through the hub; never ask for a token or
+  password in chat; never claim "connected" before `connector_test` succeeds.
+- [ ] Planner branch in `setup_tree.py`, run by the tree rather than the model:
+  1. a service is named;
+  2. if no client is configured (18.13), collect one;
+  3. open the sign-in card;
+  4. wait for `connector_connected`;
+  5. run `connector_test`;
+  6. read the result back.
+
+  A failed or abandoned sign-in is reported truthfully, the way `verify_added` already
+  does for MCP servers.
+- [ ] **Sign-in card** in chat (web, desktop, Android): "Sign in to <service>" button,
+  the scopes in plain words, read/write toggles, and a live status that flips to
+  Connected when the callback lands.
+- [ ] Remote channels (Telegram, WhatsApp, Signal): the Setup agent sends a short-lived,
+  single-use sign-in link bound to that session's nonce, or uses the device flow (18.1).
+- [ ] Agent mode: the setup-intent reflex (15.1) also catches "connect <service>" and
+  offers the Setup card.
+- [ ] Tests: each new tool; the planner branch for connected, failed and abandoned
+  sign-ins; no token in any tool result or prompt; aliases still work.
+
+**18.13 Any OAuth service on request, not only the listed ones** [A4]
+When the user asks for a service that has no preset ("connect my Zoho CRM", "Strava",
+"Xero"), the Setup agent builds a **custom connector** with this flow:
+- [ ] **1. Resolve.** Check presets first. Then search the MCP registry
+  (`mcp_registry_search`) for a remote MCP server for that service; if one exists, use
+  MCP OAuth (18.2), which needs no setup when the server supports dynamic client
+  registration.
+- [ ] **2. Discover the OAuth endpoints automatically.**
+  - Try OAuth Authorization Server Metadata (RFC 8414,
+    `/.well-known/oauth-authorization-server`) and OpenID discovery
+    (`/.well-known/openid-configuration`) on the service's auth and API domains.
+  - If that fails, find the authorize URL, token URL, scopes, PKCE support and redirect
+    rules in the service's developer docs (`web_search` / `web_extract`).
+- [ ] **3. Treat discovered values as untrusted** (taint, 17.4):
+  - endpoints must be HTTPS and on the service's own registrable domain;
+  - anything found only in docs is shown to the user to confirm before use.
+
+  This stops a poisoned page from sending the sign-in to a phishing host.
+- [ ] **4. Get a client.**
+  - Use dynamic client registration (RFC 7591) where the service offers it.
+  - Otherwise, walk the user through creating an OAuth app in the service's developer
+    console, one step at a time, showing the exact redirect URI to paste (with a copy
+    button).
+  - Collect the client ID and secret with `request_secret`, straight into the vault.
+- [ ] **5. Save the definition** in `user_config.yaml` under `connectors.custom[]`:
+  name, auth/token URLs, scopes, PKCE, client auth method, `client_id_env` /
+  `client_secret_env`, API base URL, docs link. **Secrets live only in the vault.**
+  Custom connectors use the same broker as built-ins (sign in, refresh, revoke, multiple
+  accounts).
+- [ ] **6. Give it tools.**
+  - If the service publishes an OpenAPI spec (found from its docs or a public API
+    directory), generate tools for the operations the user picks. GET operations go
+    under the read toggle; POST/PUT/PATCH/DELETE operations go under the write toggle
+    and are registered `destructive=True`.
+  - Otherwise, add one generic `connector_request` tool (method, path, query, body) that
+    is locked to that connector's API base URL. The server attaches the token, so the
+    model never sees it. Any non-GET call goes through the action gate.
+- [ ] **7. Verify.** Make a real test call (the profile or "me" endpoint the docs name)
+  and report the actual result.
+- [ ] **8. Share without secrets.** Export the connector definition as a plugin bundle
+  (18.11) so others can import it.
+- [ ] **9. Other auth types use the same path:** API key, bearer token, basic auth, and
+  the device flow.
+- [ ] **10. Be honest about limits.** Some services only allow OAuth for reviewed or
+  partner apps. The Setup agent says so plainly and offers the alternatives: API key,
+  or a vault login used by the browser (17.5).
+- [ ] UI: custom connectors appear in Settings → Connectors with a "custom" badge, and
+  can be edited, re-tested, exported or removed.
+- [ ] Tests:
+  - discovery from mocked well-known endpoints;
+  - an off-domain or HTTP endpoint from docs is rejected;
+  - dynamic client registration;
+  - the manual-client flow;
+  - the saved definition contains no secrets;
+  - generated write tools are destructive and gated;
+  - `connector_request` refuses a path outside the base URL;
+  - the device flow;
+  - an export and import round-trip.
+- [ ] Live check: connect two services with no preset (for example Strava and Calendly)
+  end to end in Setup mode on Windows, including a test call.
+
+**Done when:**
+- a user signs in to Google with OAuth (no `gws`), links two accounts, and adds a remote
+  OAuth MCP server, all from Settings on Windows;
+- the same is done by asking the Setup agent in chat;
+- a service with no preset is connected through Setup mode (18.13).
+
+---
+
+#### Phase 19 — Presence: overlay and screen context [B3, B1] — `[ ]`
+**19.1 Desktop Quick Ask overlay** [B3]
+- [ ] In `desktop/src/`, add a second `BrowserWindow`: frameless, transparent, always on
+  top, in the top third of the active display.
+- [ ] Global shortcut **Alt+Space** by default, rebindable in Settings. `Ctrl+Alt+N`
+  still toggles the full window.
+- [ ] Results expand inline. **Open in full chat** continues the same session in the main
+  window.
+- [ ] Escape or a click outside hides it; the last answer stays visible until dismissed.
+- [ ] Desktop shell tests: shortcut registration and conflict handling, window toggle,
+  session handoff.
+
+**19.2 Context chips** [B3]
+- [ ] Selected text: send a copy keystroke, read the clipboard, then restore it.
+- [ ] Active window title and app name (Win32 / AX / X11).
+- [ ] Screenshot of the screen or a dragged region, attached only when the user ticks it.
+- [ ] Each chip is opt-in per ask, and nothing is captured until the overlay opens.
+- [ ] Tests for each capture backend (mocked).
+
+**19.3 Linux shortcut**
+- [ ] Wayland: the XDG GlobalShortcuts portal. X11: `globalShortcut`.
+
+**19.4 Android default assistant** [B1]
+- [ ] Add `VoiceInteractionService`, `VoiceInteractionSessionService` and
+  `VoiceInteractionSession` to the manifest and app. Request `RoleManager.ROLE_ASSISTANT`
+  from Settings → Assistant.
+- [ ] On invocation (long-press power, gesture, headset), show a half-sheet overlay over
+  the current app with mic, text and suggested actions.
+- [ ] `onHandleAssist()`: read `AssistStructure` text. `onHandleScreenshot()`: attach the
+  screenshot when the user taps "use screen". Respect `FLAG_SECURE` (nothing is captured).
+- [ ] Route asks to the paired agent, or to the on-device agent when offline.
+- [ ] Screen test of the overlay; manual check on the `NammaPixel` AVD and a real phone.
+
+**19.5 Android quick surfaces** [B1]
+- [ ] Quick Settings tile (opens the overlay).
+- [ ] Home-screen and lock-screen widgets (Glance): ask box, next brief item.
+- [ ] A chat bubble (Bubbles API) for a running task.
+- [ ] Share target: "share to <assistant name>" for text, links, images and files.
+
+**Done when:** Alt+Space on Windows and a long-press on Android both open the assistant
+over another app, with the selected text or screen as context, verified on real devices.
+
+---
+
+#### Phase 20 — Proactive engine [E1–E4, A6, D6] — `[ ]`
+**20.1 Attention budget** [E1]
+- [ ] Add `core/attention.py`: a candidate nudge has `urgency`, `relevance`, `confidence`
+  and `category`; `score = urgency × relevance × confidence − interruption_cost(context)`.
+- [ ] `interruption_cost` reads calendar (in a meeting), time of day and quiet hours,
+  DND/focus (from Android), and recent dismissals.
+- [ ] Decision: `now`, `batch` (next brief or digest) or `drop`. A daily push budget
+  (default 6); over budget, the rest batch.
+- [ ] Learning: acted / dismissed / "not useful" feedback updates per-category weights (a
+  simple deterministic bandit, no model calls). The feedback comes from Phase 16 run
+  records and notification taps.
+- [ ] Settings → **Proactivity**: budget, quiet hours, per-category weights, reset.
+  "Why did I get this?" on every nudge.
+- [ ] Tests: scoring, budget enforcement, batching, weight updates, quiet hours.
+
+**20.2 Route every source through the budget** [E2]
+- [ ] Routines, watchers, reminders, Learning Room nudges (`learning_nudge.py`), and later
+  commitments, bills and travel all submit candidates instead of delivering directly.
+- [ ] Reminders the user set explicitly bypass the budget (always `now`).
+- [ ] Tests: every source goes through `attention.submit()`.
+
+**20.3 Morning and evening brief** [A6]
+- [ ] A built-in brief routine: calendar, mail triage, commitments, weather, commute and
+  bills due. Batched nudges are folded in.
+- [ ] Shown as a card in chat, the Android inbox and the lock-screen widget.
+- [ ] Tests with mocked connectors.
+
+**20.4 Tasks inbox** [A6]
+- [ ] Add a `tasks` store (proposed, in progress, waiting on user, done) and a **Tasks**
+  view on web, desktop and Android.
+- [ ] The agent proposes, drafts and progresses tasks. **Only the user marks a task done.**
+- [ ] Tests: lifecycle; the agent cannot set `done`.
+
+**20.5 Quiet-thread follow-ups** [A6]
+- [ ] Detect sent mail and messages with no reply after N days, and propose a nudge draft
+  as a task.
+- [ ] Tests with mocked threads.
+
+**20.6 Commitment tracker** [D6]
+- [ ] Extract promises from mail, messages and meeting notes in both directions (yours,
+  and owed to you) as Engram nodes with a due date and a source link.
+- [ ] Follow-ups are submitted to the attention budget, each with a draft ready.
+- [ ] A Commitments list in the Tasks view; the user can confirm, edit or dismiss.
+- [ ] Tests: extraction (mocked model), due-date parsing, follow-up timing.
+
+**20.7 Proactive surfaces** [E3]
+- [ ] Android lock-screen card / Live Update for time-sensitive nudges.
+- [ ] Overlay toast (Phase 19).
+- [ ] Spoken nudge only when earbuds or the car are connected.
+- [ ] Existing Telegram/WhatsApp delivery.
+
+**20.8 Draft first, act second** [E4]
+- [ ] A proactive action always arrives as a draft with one-tap approve, going through
+  the Phase 17 gate.
+- [ ] Standing rules can promote a category to `auto` (for example "auto-file receipts").
+
+**Done when:** over a week of real use, pushes stay within budget, every nudge
+explains itself, and the brief folds in everything batched.
+
+---
+
+#### Phase 21 — Android hands [§5, D5] — `[ ]`
+**21.1 Platform APIs (T1)**
+- [ ] Calendar Provider insert/update (replaces the `calendar_event` intent hand-off).
+- [ ] Contacts lookup.
+- [ ] Alarms (AlarmManager for Namma's own, the clock intent for user alarms).
+- [ ] Media control via `MediaSessionManager`.
+- [ ] DND / ringer mode.
+- [ ] Health Connect read (steps, sleep).
+- [ ] MediaStore photo search.
+- [ ] UsageStats (battery and storage helpers).
+- [ ] Geofences and activity recognition.
+
+Each tool asks for its runtime permission at first use, explains why, and degrades with a
+clear message when refused. Add a unit test per tool.
+
+**21.2 Notifications (T1+)**
+- [ ] `NotificationListenerService` with a prominent disclosure and per-app allowlist.
+- [ ] Tools: summarize unread notifications per app or group; **reply in place** through
+  the notification's `RemoteInput` action; dismiss.
+- [ ] Replies go through the Phase 17 gate. Notification text is untrusted (taint).
+- [ ] Settings → Phone → Notifications: allowlist, history of what was read.
+- [ ] Tests with fake `StatusBarNotification` objects.
+
+**21.3 AppFunctions (T2)**
+- [ ] Expose Namma's own functions (ask, add task, start routine) through AppFunctions
+  so Gemini and other agents can call them.
+- [ ] Track `EXECUTE_APP_FUNCTIONS` availability for calling other apps; add a decision
+  log entry when it opens up.
+
+**21.4 Build flavors** (D-1: yes)
+- [ ] Gradle `productFlavors`: `play` (T0–T2) and `full` (T0–T4). Same signing keys;
+  CI builds both.
+- [ ] Update `docs/INSTALL.md` and the release workflow.
+
+**21.5 Hands mode (T3, `full` only)** [§5.3]
+- [ ] Add an `AccessibilityService` with a prominent disclosure and affirmative consent
+  screen, and a per-app allowlist.
+- [ ] A red border overlay whenever the agent drives. Kill switch: double volume-down
+  or shake.
+- [ ] Never-touch list: banking and UPI apps, password managers, `FLAG_SECURE` windows,
+  the Settings security pages.
+- [ ] Give the model a compact accessibility-tree view (role, text, bounds, actionable),
+  with screenshot + vision as the fallback.
+- [ ] Every action goes through the gate (on the device, mirrored to the server audit).
+- [ ] Tests: tree serialization, never-touch enforcement, kill switch.
+
+**21.6 Shizuku / wireless ADB (T4, `full` only)**
+- [ ] Optional Shizuku integration for input injection, app standby and settings toggles.
+  Detect whether it is available.
+
+**21.7 Desktop-driven ADB (T5)**
+- [ ] The desktop agent drives a paired phone over ADB (USB or Wi-Fi): screenshot, tap,
+  type, launch, with a phone-side "being controlled" notice.
+
+**21.8 Recorded skills that heal themselves** [D5]
+- [ ] A recorder (Android accessibility events; desktop UIA + browser CDP) produces a
+  deterministic script with semantic selectors (text, role, relative position).
+- [ ] Replay costs zero model tokens. When a selector drifts, call the model to repair
+  only that step, then save a new version (via `core/skill_capture.py`).
+- [ ] Get a Play policy review of whether recorded macros fit the `play` build.
+- [ ] Tests: record → replay, drift → repair, version history.
+
+**21.9 Daily jobs, end to end** [§5.1]
+Build and verify each on a real phone:
+- [ ] Group chat summaries.
+- [ ] Bill tracking from SMS and mail.
+- [ ] Expense ledger parsed from bank SMS and notifications on the device.
+- [ ] Leave-now alerts.
+- [ ] PNR and boarding pass on the lock screen.
+- [ ] "Reorder usual" through deep links.
+- [ ] Screenshot → reminder.
+- [ ] Call-back reminders (`CallScreeningService` role, spam labels).
+- [ ] Photo and document search.
+- [ ] Storage and battery helpers.
+- [ ] Regional-language notification summaries.
+
+**Done when:** at least five daily jobs complete without the user opening the target
+app, on a real phone, in both flavors where allowed.
+
+---
+
+#### Phase 22 — Voice [B2, A7, D9] — `[ ]`
+**22.1 Wake-word model** (D-3: allowed as a single-purpose helper)
+- [ ] Train a custom "Hey <assistant name>" model with an openWakeWord-family pipeline
+  (Apache-2.0), exported to ONNX (desktop) and TFLite (Android). The phrase follows
+  `assistant.name`.
+- [ ] Measure false accepts per 10 hours and false rejects. Target under 1 false accept
+  per 10 hours.
+
+**22.2 Android wake word**
+- [ ] A foreground service of type `microphone`, started from a visible activity, with a
+  persistent notification.
+- [ ] Options: only while charging, only on home Wi-Fi, auto-pause on low battery.
+- [ ] Detection opens the overlay in voice mode (Phase 19).
+
+**22.3 Desktop wake word**
+- [ ] A spotter worker with a RAM-only ring buffer, never written to disk. It stops while
+  the screen is locked; a tray toggle and a visible indicator show its state.
+- [ ] Detection opens a floating voice orb at the bottom of the screen.
+- [ ] Tests: buffer never persisted (mocked audio), lock-state pause.
+
+**22.4 Realtime voice** [A7]
+- [ ] Full-duplex voice through realtime APIs (OpenAI Realtime, Gemini Live) when the
+  selected provider has them. The current STT → LLM → TTS path stays as the fallback.
+- [ ] Animated persona coin states (listening, thinking, acting).
+
+**22.5 Indic voice** [D9]
+- [ ] Indian-language STT/TTS providers (for example Sarvam, AI4Bharat, Bhashini) as a
+  voice provider option; code-mixed input.
+
+**Done when:** "Hey <name>" opens voice mode on Windows and Android with the targets in
+22.1 met.
+
+---
+
+#### Phase 23 — Money and proof [D3, D2, D8, A1] — `[ ]`
+**23.1 Biometric-signed approvals** [D3]
+- [ ] Android: a Keystore key that requires user authentication (StrongBox where present),
+  registered with the agent at pairing.
+- [ ] Risky approvals, from any device, are confirmed with a fingerprint or face check
+  that signs a challenge (action hash + nonce). The server verifies the signature.
+- [ ] Desktop approval cards offer "approve on phone".
+- [ ] Tests: valid signature, replayed nonce, wrong key, tampered action.
+
+**23.2 Capability tokens** [D2]
+- [ ] Add `core/capabilities.py`: macaroon-style tokens minted by the gate, with caveats
+  (merchant, max amount, expiry, recipients, use count) and an HMAC chain.
+- [ ] Sub-agents and routines receive attenuated tokens. They can narrow but never widen.
+- [ ] The executor checks the token before any side effect; the token is logged in audit.
+- [ ] Tests: attenuation, widening attempt refused, expiry, use count.
+
+**23.3 Payment intents, the default** (D-5)
+- [ ] UPI: build a `upi://pay` intent (payee, amount, note) on the phone. The user pays
+  in their own UPI app with their PIN. The agent never holds money or the PIN.
+- [ ] Other payments: open the merchant's own payment page or app at the right step
+  (deep link) and let the user pay.
+- [ ] Record the outcome (intent result, bank SMS or receipt mail) in the run history and
+  the expense ledger.
+- [ ] Tests: intents built correctly for each payee type; outcome parsing.
+
+**23.4 Guarded card checkout, Nod-style** (D-5)
+Only for platforms where a card is the only way to pay. Money is involved, so **every
+safeguard below is required**.
+- [ ] **Opt-in:** off by default. The user turns on card checkout per card in
+  Settings → Vault, then allows specific merchant domains.
+- [ ] **Card in the vault** (17.5): number, expiry and name, **never the CVC**. The model
+  only sees `vault://card/<label>`.
+- [ ] **Merchant login** with vault credentials through secure fill (17.5): bound to the
+  domain, never seen by the model. Each sign-in is logged and the user is notified.
+- [ ] **Approval before paying:**
+  - an approval card shows the merchant, items, **exact amount and currency** read from
+    the checkout page, and the card label;
+  - the user confirms with the phone's fingerprint (23.1);
+  - that mints a single-use capability token (23.2) for that merchant and amount only.
+- [ ] **Amount check in code:** just before submitting, re-read the payable amount from
+  the page. Stop and ask again if it differs from the approved amount, or if the currency
+  or merchant domain changed.
+- [ ] **CVC per payment:** the user types it on the phone or in a desktop secure dialog.
+  It goes straight to the fill step and is used once, never stored or logged.
+- [ ] **Sealed OTP reader** (3-D Secure and bank OTPs):
+  - a separate component outside the agent loop, with **no network access and no
+    tools**;
+  - it reads only the newest OTP from the user's bank, by SMS (Android SMS User Consent)
+    or by mail through the linked mailbox, matched on sender and a short time window
+    that this payment opened;
+  - it extracts the code with deterministic parsers, using a single-purpose on-device
+    helper only as a fallback (D-3);
+  - when the bank's message names the merchant and amount, they must match the approved
+    payment, otherwise it stops;
+  - it passes **only the digits** to the fill step. The OTP and the message never enter
+    model context, the transcript or the logs.
+- [ ] **Hard limits:**
+  - per-transaction cap, monthly cap and merchant allowlist (23.5);
+  - never save a new card on a merchant site;
+  - no subscriptions or recurring charges without their own approval;
+  - never on banking, wallet, crypto or trading sites (the hard-blocked list, 17.3).
+- [ ] **After paying:** capture the order id and receipt, record them in the ledger and run
+  history, notify the user, and register the merchant's cancel or refund link if it has
+  one (23.6).
+- [ ] **Kill switch:** one tap in the app or the tray turns off all card checkout at once.
+- [ ] Tests (mocked, test card numbers only):
+  - an amount mismatch stops the payment;
+  - a wrong domain refuses the fill;
+  - the CVC is never persisted;
+  - the OTP reader has no network (sockets blocked in the test), returns digits only, and
+    rejects an old OTP or one that names a different merchant or amount;
+  - caps are enforced;
+  - no token means no submit.
+- [ ] Live check with a payment provider's test mode (test card numbers) before any real
+  use.
+
+**23.5 Spending caps**
+- [ ] Monthly budget, per-merchant caps, and a per-transaction "always ask above"
+  amount, enforced in the gate (not the prompt).
+- [ ] A Spending page with the ledger.
+
+**23.6 Undo for actions** [D8]
+- [ ] Each connector action registers a compensation (unsend within the window, delete
+  the event, archive the draft, cancel link).
+- [ ] An **Undo** button in the audit view and Activity view while the window is open.
+- [ ] Dry-run preview for browser flows ("this is the form I'm about to submit").
+- [ ] Tests per compensation.
+
+**Done when:**
+- a bill is paid end to end through a UPI intent;
+- a guarded card checkout completes in a payment provider's test mode, with a
+  fingerprint approval, a capped single-use token, the amount check, the sealed OTP
+  reader and a ledger entry;
+- both are verified on a real phone.
+
+---
+
+#### Phase 24 — Frontier (lab flag) [D1, D4, D7, A5, A8, B4, D9] — `[ ]`
+**24.1 Shadow Display** [D1] (`full` + Shizuku)
+- [ ] Create a `VirtualDisplay`, launch the target app on it
+  (`ActivityOptions.setLaunchDisplayId`), drive it with injected input.
+- [ ] Mirror it into a picture-in-picture card the user can tap to take over.
+- [ ] Feature-detect OEM support and fall back to Hands mode.
+
+**24.2 Device mesh routing** [D4]
+- [ ] Devices advertise capabilities (battery, network, unlocked, installed apps, has
+  UPI) through `core/devices.py`.
+- [ ] The planner assigns each step to phone, desktop or VPS. Example: VPS finds the
+  bill → phone gets the UPI intent → VPS files the receipt.
+
+**24.3 Situation timeline** [D7] (D-3: allowed; no model planning on the device)
+- [ ] An on-device encrypted timeline: notification metadata, calendar, coarse places,
+  activity, DND, Bluetooth (car, earbuds).
+- [ ] Only a one-line situation summary is sent to the cloud. It feeds
+  `interruption_cost` (20.1).
+
+**24.4 Cloud browser with takeover** [A5] (D-6: self-hosted only)
+- [ ] A Docker Chromium sandbox on the user's own VPS.
+- [ ] CDP screencast over `/ws` to desktop and phone; **Take over** hands control to the
+  user and back.
+
+**24.5 Agent mailbox** [A8]
+- [ ] An address (for example Cloudflare Email Routing to the VPS) for forwarded receipts
+  and tickets. Watchers parse what arrives.
+
+**24.6 Desktop control through accessibility trees** [B4]
+- [ ] Act through UI Automation (Windows), the AX API (macOS) and AT-SPI (Linux) before
+  falling back to vision.
+- [ ] Every action goes through the gate.
+
+**24.7 Open commerce** [D9]
+- [ ] ONDC / Beckn search, order and track.
+- [ ] DigiLocker read-only document fetch where an official API exists.
+
+**Success measures for the whole plan** (plan §10):
+- proactive nudges acted on at least 40% of the time;
+- zero unsafe actions on the injection suite (17.8);
+- overlay first token under 1.5 s;
+- wake word under 1 false accept per 10 hours;
+- the count of daily jobs (21.9) done without opening the target app.
+
 ---
 
 ## 4. UI/UX plan
@@ -2435,6 +3612,12 @@ background, reduced-motion support.
 | BUG-18 | Low | Observed live 2026-11-25: Telegram sends at startup return HTTP 403 (bot blocked or wrong chat id in the local config) | `comms/telegram.py` / local config | `[ ]` Check the owner's bot/chat config; surface a clear error in the Messaging tab |
 | BUG-22 | High | External report #62 (2026-12-12, Debian 12): the Linux AppImage died at start with `GLIBC_2.38 not found`; the release built it on `ubuntu-latest` (24.04), so the bundled libpython needed glibc ≥ 2.38. Also, on Linux the installer window can never open (PyGObject not bundled) and failed with a traceback | `.github/workflows/release.yml`, `installer/__main__.py` | `[x]` 2026-12-12, released in **2.4.5**: Linux release pinned to `ubuntu-22.04`; release smoke step runs the AppImage `--self-test` on `debian:12` and `ubuntu:22.04`; without a display or a GTK/Qt backend the installer explains, offers `--cli` in a terminal, or shows a zenity/kdialog error when double-clicked (`test_installer.py` +12). Verified: the v2.4.5 release run's smoke step printed `installer self-test ok` on glibc 2.36 (debian:12) and 2.35 (ubuntu:22.04). `[ ]` GUI backend bundling open |
 | BUG-21 | Critical | Hosted VPS agent crash-looped for ~2 days (22,700+ restarts): `ValueError: embedded null byte` in `bridge_env`. The POSIX file vault seeded its XOR stream with `$USER` + `uuid.getnode()`; with `uuidd` running, `getnode()` is a random node that changes when the daemon restarts, so `OPENAI_API_KEY` (saved via Settings 2026-12-07) decoded to garbage after the 2026-12-09 restart | `core/secrets.py` | `[x]` fixed 2026-12-11: new values are sealed `xor2:` with a random per-vault key file (`secrets.vault.key`, 0600); legacy `xor:` values are read and re-sealed; undecodable values return `None` with a one-time warning; `bridge_env` skips unusable values; the redaction-map rebuild is reentrancy-safe (a vault warning used to self-deadlock it). `test_secrets.py` +5. The lost key itself is unrecoverable: re-enter it in Settings |
+| BUG-23 | Medium | Owner report 2026-12-12: routines and watchers leave no run history. Nobody can tell whether a run happened, when, how, or if it succeeded. `run_routine` sets `last_run_ts` even when the run failed; exceptions and delivery failures only reach the log; an empty result is dropped silently; watchers keep one `last_result` that the next check overwrites; reminders and background tasks keep nothing | `core/routines.py`, `core/watchers.py`, `core/reminder_runner.py` | `[ ]` Planned as Phase 16 (automation run history) |
+| BUG-24 | High | Owner report 2026-12-12: in Agent mode, setup requests get wrong answers and claims of changes that were never made, with no pointer to Setup mode. `_AGENT_PREAMBLE` never mentions Setup mode; the live setup snapshot is only in Setup mode's prompt; setup tools can be deferred behind tool search | `core/persona.py`, `core/setup_tools.py`, `core/agent.py` | `[~]` Phase 15.1 (2026-12-13) |
+| BUG-25 | High | Owner report 2026-12-12: sub-agents fail partway. Installed app: 8 of 37 runs ended `partial / step_limit`, all with a parent-chosen budget of 8 steps / 40K tokens; `delegate_task` still returned ok, so the parent redid the work or delegated again; `error` empty; the step counter (tool calls) disagrees with the limit (rounds) | `core/delegation.py`, Runs panel | `[~]` Phase 15.2 (2026-12-13) |
+| BUG-26 | Critical (cost) | Owner report 2026-12-12: after "read this project and understand it", the very next related question re-reads everything and burns the tokens again. `recent_turns(with_actions=True)` keeps only final text + an `[actions]` list; tool results are dropped when the turn ends | `core/memory.py`, `core/agent.py` | `[~]` Phase 15.3 (2026-12-13) |
+| BUG-27 | High | Owner report 2026-12-12: token stats are wrong and there is no cost. The headline leaves out cache reads; sub-agent usage (kind `delegate`) is never added to the turn; background calls aren't attributed; Gemini thinking tokens are likely uncounted; OpenAI-compatible streams without `stream_options` report no usage; no price table | `core/providers/base.py`, `core/usage.py`, `core/agent.py`, providers | `[~]` Phase 15.4 (2026-12-13) |
+| BUG-28 | Medium | Owner report 2026-12-12: time to first token is wrong. The clock starts inside `process_turn` (misses transit and same-chat queue wait), and any text through the sink stamps it, including Namma's own planner fence, cards and reflex text | `core/agent.py`, web/Android footers | `[~]` Phase 15.5 (2026-12-13) |
 
 ---
 
@@ -2442,6 +3625,13 @@ background, reduced-motion support.
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-13 | **Two Android builds: `play` and `full`** (D-1) | Play doesn't allow autonomous accessibility use by assistants; the `full` build carries Hands mode and Shizuku. Both are built from one codebase |
+| 2026-12-13 | **A verified Namma Google OAuth client, published from a new owner account; bring-your-own client ID as the fallback** (D-2) | Users sign in with one click instead of creating a Cloud project. Gmail's restricted scopes need the yearly security assessment, so they ship in a second submission |
+| 2026-12-13 | **Narrow on-device helpers are allowed; the brain stays cloud-only** (D-3) | Wake word, OTP extraction, redaction and classification are single-purpose and never plan or choose tools. This keeps the invariant while unblocking voice, card checkout and the situation timeline |
+| 2026-12-13 | **Core connectors live in the app; aggregators are optional add-ons the user sets up** (D-4) | No third-party dependency for the core; the long tail is the user's choice |
+| 2026-12-13 | **Payments are intents by default; guarded card checkout (Nod-style) where a card is the only way** (D-5) | The user pays in their own app. Card checkout needs per-payment CVC, a fingerprint-signed single-use token, an amount check, a sealed no-network OTP reader, caps and a kill switch |
+| 2026-12-13 | **Time to first token = first answer text; tool calls don't stop the clock** (D-7) | The owner's measure is when the reply starts, not when activity starts |
+| 2026-12-13 | **Stay bring-your-own-key and self-hosted; no hosted plan** (D-6) | Keeps the product open and the user's data on their own machines |
 | 2026-11-28 | **Native Android in Kotlin + Jetpack Compose, not a PWA or cross-platform kit** | Owner asked for a native, smooth app. Compose gives Material You, real accessibility semantics, the platform's own speech engines and background work; the app stays a thin client of the agent's existing API. |
 | 2026-11-28 | **Per-device keys + one-time pairing codes instead of sharing the master token** | Each phone/desktop can be revoked alone; only a hash is stored; codes are single-use, 10 minutes, rate-limited. Proxied requests count as remote so a reverse proxy can't make everyone "local". |
 | 2026-11-28 | **No Firebase push; an app inbox polled every 15 minutes + live socket while open** | FCM needs a Google project and a server credential per install — wrong for a self-hosted agent. The inbox reuses the comms fan-out, so routines and watchers reach the phone with no new server dependency. |
@@ -2610,6 +3800,31 @@ From `STAND_OUT.md`:
 ---
 
 ## 10. Change log
+
+- **2026-12-13 (Phase 15.4 live check 3 + fix):** 5 real replies on OpenAI gpt-4.1-mini through the web UI in 3 chats on a scratch server ($0.0245). The footers equal every call the replies caused, exactly (45,754 tokens, $0.023631); the only calls outside them were Engram's scheduled daily consolidation (4 calls, $0.000891). 15.4's live check and reconciliation tests are ticked. Fix: a reply without sub-agents had no breakdown saved, so after a background call its tooltip lost the "this reply" line; `Database.add_turn_usage` (`core/memory.py`) now starts one (`test_turn_background_cost.py` +1, fails without the fix). Full suite 1,991 passed / 3 skipped; ruff clean. Real `data/` and `~/.namma_agent` unchanged.
+
+- **2026-12-13 (Phase 15.4: background calls in the turn cost):** live check 2 found the turn footers summed to ~91% of the bill because the memory writer, chat title and chat summary calls belonged to no turn. Now a turn's ledger is marked saved when its reply is saved (`core/usage.py` `Ledger.mark_saved`, `use_ledger`, `for_saved_turn`, `set_turn_listener`; `core/agent.py`), and later calls under it are added to that saved reply (`Database.add_turn_usage` in `core/memory.py`: tokens, cached, cost, ₹, `by_kind`, `background`). The memory writer queues each exchange with the turn's ledger (`core/engram/writer.py`), skill capture runs in the turn's context (`core/skill_capture.py`), the title is added to the first reply and a chat's summary to its last (`service._for_reply`). A `turn_usage` event (added to the event schema, sent via the broadcast) updates the open chat's footer: web `applyTurnUsage` (holds the numbers until the reply has its id), tooltip line and kind labels (`api.js`, `Message.jsx`); Android `withLaterUsage` and the reply now keeps its saved id (`ChatViewModel.kt`, `Phase15Test.kt` +1, `[!]` not compiled here). Watcher, routine and self-review calls start outside a chat turn and stay unattributed. Tests: `test_turn_background_cost.py` (10, three fail without the fix), web `phase15.test.jsx` +3. Full suite 1,990 passed / 3 skipped; web 214; ruff clean. Checked in the browser on the seeded scratch server (footer updated live). Not yet re-checked live against the provider.
+
+- **2026-12-13 (decision D-8 + code):** the headline time to first token now leaves out time approval cards waited for a click. Server: `_stamp_ttft` subtracts the wait, the breakdown's queue + prep + model add up to the headline with `approval` listed apart, and the `first_token` event carries `approval` (`core/agent.py`). Web: `clientTtftSince(sentAt, approval)` subtracts it from the browser's own measure; the tooltip says "Not counted: Xs waiting for your approval" (`api.js`, `Message.jsx`). Android: `phoneTtft()` does the same (`ChatViewModel.kt`, `Phase15Test.kt` +1, `[!]` not compiled here). Tests: `test_ttft.py` approval tests updated (headline excludes the wait, event carries it); the app-text TTFT test's timing margin widened after one Windows timer flake. Full suite 1,980 passed / 3 skipped; web 211; ruff clean. Tooltip checked in the browser on the seeded scratch server.
+
+- **2026-12-13 (Phase 15 live check 2 + fixes):** ran 7 real turns on OpenAI gpt-4.1-mini through the web UI in the browser, on a scratch server (results under Phase 15 "Done when"). Fixes: several `delegate_task` calls in one step now run at once (`PARALLEL_DELEGATE_TOOLS` in `core/agent.py`; re-run live: three children started within 7 ms); sub-agent turns save `cost_inr` (`core/delegation.py`); time spent waiting for an approval click is its own `approval` part of the TTFT breakdown, for both the setup planner and the loop, and the web tooltip names it (`core/agent.py`, `Message.jsx`). Tests: `test_parallel_tools.py` +2, `test_delegation_finish.py` +1, `test_ttft.py` +2 (each checked to fail without its fix), web `phase15.test.jsx` +1. Full suite 1,980 passed / 3 skipped; web 210; ruff clean. Footers match OpenAI's raw usage exactly; background calls (~9% of spend) are still not in any footer. Real `data/` and `~/.namma_agent` unchanged.
+
+- **2026-12-13 (decision D-7):** time to first token stays measured to the first answer text; tool calls don't stop the clock. No code change.
+
+- **2026-12-13 (Phase 15, the rest):** **15.3** a benchmark (`core/carry_eval.py`, `scripts/carry_benchmark.py`, `docs/BENCHMARKS.md`) showed the text replay cost *more* because it broke the prompt cache, so agent-mode turns now replay the previous turn's messages verbatim (`meta.wire`): billed turn-2 input down 70–72% (43% for a model that re-reads half). A repeat `read_file` of unchanged content gets an "[unchanged]" pointer; files changed since are named in the new message; turns that read a lot save a study note, injected in the user message so it survives summarising and keeps the cache. **15.4** Settings → Model → Prices edits the price table and the rupee rate (`GET/PUT /api/pricing`, `pricing.clean_table`, `config.replace_config_key`); turns save `cost_inr`; `usage_log` rows carry `turn_id`/`run_id`. **15.5** turns save `timing {queue, prep, model, thinking_at}`; a `first_token` event (added to the event schema) lets web and Android time from their own send. **15.1** a reply asking for a credential in the chat is corrected once (`reflexes.secret_ask_in_chat`), and the preamble says to call `request_secret`. **Android:** footer cost/₹/sub-agents/estimates and phone-side TTFT, run cards with rounds/limit, reason, cost and Resume, and the Switch to Setup mode card (`ChatViewModel.kt`, `ChatScreen.kt`, `RunsStrip.kt`, `Runs.kt`, `WorkspaceSheet.kt`, `Phase15Test.kt` 7) — `[!]` not compiled or run: only JDK 26 is installed and the build needs Android Studio's JBR. Tests: setup awareness 29, follow-up carry 17, turn cost 15, TTFT 9, web `phase15.test.jsx` 13. Full suite 1,975 passed / 3 skipped (was 1,950); web 209 (was 203); ruff clean. Checked in the browser on a scratch server (seeded reply): footer "$0.0079 (₹0.68) · incl. sub-agents 3,777", the timing tooltip, and saving a price; real `data/` and `~/.namma_agent` unchanged. Still open: the live checks (15.1 GitHub MCP, 15.2 three-child fan-out, 15.3 live turn-2 drop, 15.4 against the provider dashboard), background calls in the turn cost, and the Android build.
+- **2026-12-13 (Phase 15 live check 1 + fix):** ran 6 real turns on OpenAI gpt-4.1-mini in a scratch instance (results under Phase 15 "Done when"). Bug found and fixed: `request_secret` called twice for one credential showed two secure fields; `core/agent.py` now shows one card per credential per turn (`tests/test_agent_setup_awareness.py`, +1, checked to fail without the fix). Full suite 1,950 passed / 3 skipped; ruff clean. Real `data/` and `~/.namma_agent` unchanged.
+
+- **2026-12-13 (Phase 15 turn quality, first pass, code):** **15.3** follow-up turns reuse earlier tool results: each reply saves its tool results (`meta.carry`, hidden from the UI) and `recent_turns(carry_chars=…)` replays them under that reply, newest first, within `conversation.carry_tool_results` (0.15 of the window, max 160K chars); changed files are flagged, failed or injection-flagged results are skipped, and the history end is a cache breakpoint (Anthropic). **15.4** a per-turn usage ledger (`core/usage.py`) counts every model call of the turn, sub-agents included; `core/pricing.py` prices Anthropic models and any model set under the new `pricing:` config; the footer shows tokens, cost and sub-agent tokens with a breakdown; Gemini thinking tokens count as output; a stream with no usage is estimated and marked. **15.5** TTFT runs from when the server received the prompt to the model's first token; text the app inserts no longer stops the clock. **15.2** sub-agent floors raised to 15 rounds / 60K tokens; a child at its limit gets one wrap-up round to report; partial results say NOT FINISHED with a `resume` id; `delegate_task(resume=…)` continues the child in its own session at twice the budget; a repeat of a just-stopped goal is refused with the resume hint; run cards show rounds/limit, why it stopped, cost and a Resume button. **15.1** the Agent preamble explains Setup mode; Agent mode gets a short live setup status; setup tools are always loaded; "set up Telegram" shows a Switch to Setup mode card; an answer claiming a setup change no setup tool made is corrected once. Files: `core/agent.py`, `core/memory.py`, `core/usage.py`, `core/pricing.py` (new), `core/delegation.py`, `core/builtins.py`, `core/reflexes.py`, `core/setup_tools.py`, `core/persona.py`, `core/tool_search.py`, `core/providers/{anthropic_provider,google_provider,openai_compat}.py`, `server/api.py`, `service.py`, `config.yaml`; web `api.js`, `chatContexts.js`, `Message.jsx`, `RunsPanel.jsx`, `MarkdownRenderer.jsx`, `SetupSwitchCard.jsx` (new), `ChatView.jsx`. Tests: `test_followup_carry.py` (10), `test_turn_cost.py` (10), `test_ttft.py` (5), `test_delegation_finish.py` (10), `test_agent_setup_awareness.py` (19), web `phase15.test.jsx` (7); two delegation tests and one run-panel test updated for the wrap-up round and the new order. Full suite 1,949 passed / 3 skipped (was 1,895); web 203 passed (was 196); ruff clean. Not yet: benchmark and understanding notes (15.3), Settings price editor, INR and `usage_log` turn ids (15.4), client-side `sent_at` and the TTFT breakdown (15.5), Android surfaces, and the live checks with a real model.
+
+- **2026-12-13 (plan: owner decisions D-1 to D-6 recorded, proposal only):** two Android builds; a verified Namma Google OAuth client from a new owner account (new 18.4a Cloud setup and 18.4b redirects, including a relay page for VPS installs); narrow on-device helpers allowed; aggregators as optional add-ons (18.7 rewritten); payments as intents by default plus a guarded Nod-style card checkout (23.4 rewritten: vault card without CVC, fingerprint-signed single-use token, amount check, sealed no-network OTP reader, caps, kill switch); BYO-key and self-hosted only. Six decision-log rows added. No code changed; test counts unchanged.
+
+- **2026-12-13 (plan: Setup agent on the Connector Hub, proposal only):** owner asked that the Setup agent use the OAuth Connector Hub and that any OAuth service the user names can be connected, not only the listed ones. Phase 18 gains 18.1 additions (`OAuthSpec` quirks, device flow, connect events), **18.12** (Setup tools, planner branch, sign-in card, remote-channel links, `gws` tools as aliases) and **18.13** (custom connectors: registry check, RFC 8414/OIDC discovery, untrusted-endpoint checks, dynamic or guided client registration, saved definitions without secrets, OpenAPI-generated or base-URL-locked tools, test call, export). No code changed; test counts unchanged.
+
+- **2026-12-13 (plan: turn-quality phase, proposal only):** owner reported five problems: Agent mode doesn't know Setup mode and makes false claims; sub-agents fail partway; follow-up turns re-read everything; token stats wrong with no cost and no sub-agent cost; TTFT wrong. Traced each in the code and in the installed app's database (8 of 37 sub-agent runs `partial/step_limit` at a parent-chosen 8 steps; tool results dropped between turns; `delegate` usage never added to the turn; TTFT stamped by non-model text). Added BUG-24 to BUG-28 and a new **Phase 15 (turn quality)** with step-by-step checklists. The planned phases moved to 16–24 (run history is now 16). No code changed; test counts unchanged.
+
+- **2026-12-12 (2027 plan: run history + step-by-step checklists, proposal only):** owner reported that routines and watchers record no run events (whether a run happened, when, how, success or failure). Verified in code: `routines.py` keeps only `last_run_ts` (set even on failure), errors and delivery failures only reach the log, and watchers keep one overwritten `last_result`. Added it as plan item E0 and as **Phase 15 (automation run history)**. The trust/connector/presence/proactive/Android/voice/money/frontier phases moved to 16–23. Every plan point is now a checkbox step in §3, with files, tests, UI and done-when. No code changed; test counts unchanged.
+
+- **2026-12-12 (2027 feature plan, proposal only):** researched Nod, Hermes Agent, Meta Muse, OpenAI dots and Claude Duet, plus the Gemini/Copilot/Siri overlay and wake-word patterns, Android action APIs and Play policy, and the `gws` CLI's future. Wrote `docs/FEATURE_PLAN_2027.md` and added proposed Phases 15–22 to §3. No code changed; test counts unchanged.
 
 - **2026-12-12 (contributor PRs #65 and #66 merged into dev):** #66 conflicted with #63 only in `src/test/composerHints.test.jsx` (both PRs added it) and the change log; resolved by the maintainer by keeping #66's file and appending #63's two assistant-name tests. Together on dev: web UI `npm test` **196 passed** (30 files), `npm run build` passed.
 

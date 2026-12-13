@@ -60,6 +60,11 @@ export const whatsappLink = (action, phone = "") => _wa("link", { action, phone 
 export const whatsappVerify = () => _wa("verify");
 export const whatsappTest = (text = "") => _wa("test", { text });
 export const fetchConfiguredModels = () => j("/api/configured_models");
+// Phase 15.4: model prices for the per-turn cost, and the rupee rate.
+export const fetchPricing = () => j("/api/pricing");
+export const savePricing = (custom, inrPerUsd) =>
+  j("/api/pricing", { method: "PUT", headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ custom, inr_per_usd: inrPerUsd }) });
 export const saveConfiguredModels = (models) =>
   j("/api/configured_models", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ models }) });
 export const fetchModels = (type, baseUrl = "", apiKey = "") =>
@@ -411,7 +416,7 @@ const TURN_SCOPED = new Set([
   "token", "preamble", "thinking", "tool_started", "tool_output", "tool_finished",
   "turn_result", "plan_updated", "todo_updated", "reflex", "planner", "tools_trimmed",
   "context_compacted", "turn_budget_exceeded", "prompt_saved", "error", "turn_queued",
-  "quiz", "route_suggestion", "lesson_state", "question_graded",
+  "quiz", "route_suggestion", "lesson_state", "question_graded", "first_token",
 ]);
 
 /** True when ``msg`` comes from a turn the chat has already moved past: it carries
@@ -428,13 +433,52 @@ export function isStaleTurnEvent(msg, all) {
  * it). Its bubble is updated in place when it is still there; when it never
  * streamed, the reply is inserted just before the newest prompt. A bubble that
  * a rewind removed stays removed. */
+/** The footer stats of a finished turn (Phase 15.4/15.5): time to first token,
+ * tokens and cache reads for the WHOLE turn (sub-agents included), the cost
+ * (null when no price is known), and what it was spent on. */
+/** Milliseconds from a monotonic clock (performance.now when available). */
+export const nowMs = () => (typeof performance !== "undefined" && performance.now
+  ? performance.now() : Date.now());
+
+/** Seconds since ``sentAt`` (a nowMs() stamp), less any time an approval card
+ * waited for the user before the answer began (owner decision D-8). */
+export const clientTtftSince = (sentAt, approval = 0) =>
+  Math.max(0, (nowMs() - sentAt) / 1000 - (Number(approval) || 0));
+
+/** Add the browser-measured time to first token to a turn's footer meta. */
+export function withClientTtft(meta, clientTtft) {
+  if (typeof clientTtft !== "number") return meta;
+  return { ...(meta || {}), client_ttft: clientTtft };
+}
+
+export function turnMeta(msg) {
+  const meta = { ttft: msg.ttft, tokens: msg.tokens, cached: msg.cached };
+  for (const k of ["cost", "cost_partial", "unpriced", "estimated", "by_kind", "own_tokens", "calls", "cost_inr", "timing", "background"]) {
+    if (msg[k] !== undefined) meta[k] = msg[k];
+  }
+  return meta;
+}
+
+/** Phase 15.4: a call the turn caused after its reply was saved (memory writer,
+ * chat title, summary) updated that reply's footer. Patch the reply with that
+ * saved turn id; if the reply isn't stamped with its id yet (turn_result still on
+ * its way), keep the numbers until it is. */
+export function applyTurnUsage(cur, assistantTurnId, stats) {
+  const messages = cur.messages || [];
+  const i = messages.findIndex((m) => m.role === "assistant" && m.dbId === assistantTurnId);
+  if (i < 0) return { pendingUsage: { ...(cur.pendingUsage || {}), [assistantTurnId]: stats } };
+  const next = [...messages];
+  next[i] = { ...next[i], meta: { ...(next[i].meta || {}), ...stats } };
+  return { messages: next };
+}
+
 export function finalizeOrphan(cur, msg) {
   const orphans = { ...(cur.orphans || {}) };
   const bubbleId = orphans[msg.turn_ref];
   delete orphans[msg.turn_ref];
   const messages = [...(cur.messages || [])];
   const filled = { content: msg.content || "", tools: msg.tools_used || [],
-                   meta: { ttft: msg.ttft, tokens: msg.tokens, cached: msg.cached },
+                   meta: turnMeta(msg),
                    steps: msg.steps || [], dbId: msg.assistant_turn_id };
   if (bubbleId) {
     const i = messages.findIndex((m) => m.id === bubbleId);
@@ -754,6 +798,13 @@ export function useNammaAgent() {
       case "token":
         patch(key, (cur) => ({ ...appendToken(cur, msg.text, null), status: "thinking" }));
         break;
+      case "first_token":
+        // Phase 15.5: time to first token as the user feels it, from this
+        // browser's own send time (network and queue included; approval waits,
+        // which the server reports, left out).
+        patch(key, (cur) => (cur.sentAt && cur.clientTtft == null
+          ? { ...cur, clientTtft: clientTtftSince(cur.sentAt, msg.approval) } : cur));
+        break;
       case "preamble":
         patch(key, (cur) => {
           // The progress line belongs to the Activity timeline, not the chat
@@ -812,6 +863,11 @@ export function useNammaAgent() {
         // Only voice the chat you're actually looking at.
         if (voiceRef.current && key === currentRef.current) browserSpeak(msg.text);
         break;
+      case "turn_usage":
+        if (msg.session_id && msg.assistant_turn_id && msg.stats) {
+          patch(msg.session_id, (cur) => applyTurnUsage(cur, msg.assistant_turn_id, msg.stats));
+        }
+        break;
       case "session_titled":
         // Model-generated chat title landed — patch the sidebar list in place, and
         // re-fetch to cover the case where the session isn't in the list yet.
@@ -845,12 +901,17 @@ export function useNammaAgent() {
           // the server's structured steps; fall back to what we accumulated live.
           const steps = (msg.steps && msg.steps.length) ? msg.steps : cur.timeline;
           const done = appendToken(cur, msg.content, msg.tools_used || [],
-                                   { ttft: msg.ttft, tokens: msg.tokens, cached: msg.cached },
+                                   withClientTtft(turnMeta(msg), cur.clientTtft),
                                    steps);
           // Stamp the persisted turn ids so message actions can address them.
           let messages = done.messages;
           const ai = messages.findIndex((m) => m.id === done.streamId);
-          if (ai >= 0 && msg.assistant_turn_id) messages[ai] = { ...messages[ai], dbId: msg.assistant_turn_id };
+          if (ai >= 0 && msg.assistant_turn_id) {
+            // A later call's numbers may have arrived before this reply had its id.
+            const early = cur.pendingUsage?.[msg.assistant_turn_id];
+            messages[ai] = { ...messages[ai], dbId: msg.assistant_turn_id,
+                             ...(early ? { meta: { ...(messages[ai].meta || {}), ...early } } : {}) };
+          }
           if (msg.user_turn_id) {
             for (let i = (ai >= 0 ? ai : messages.length) - 1; i >= 0; i--) {
               if (messages[i].role === "user") {
@@ -859,7 +920,8 @@ export function useNammaAgent() {
               }
             }
           }
-          return { ...done, messages, timeline: [], streamId: null, status: "idle" };
+          return { ...done, messages, timeline: [], streamId: null, status: "idle",
+                   sentAt: null, clientTtft: null };
         });
         hfRef.current?.setBusy(false);
         if (handsfreeRef.current && msg.content && key === currentRef.current) {
@@ -1049,6 +1111,7 @@ export function useNammaAgent() {
     patch(key, (cur) => ({
       messages: [...(typeof opts.keepUpTo === "number" ? cur.messages.slice(0, opts.keepUpTo) : cur.messages), userMsg],
       timeline: [], streamId: null, status: "thinking", suggestion: null, turnRef,
+      sentAt: nowMs(), clientTtft: null,
       // The bubble a still-running turn was streaming into, so its late
       // turn_result can finalize it (see finalizeOrphan).
       orphans: cur.turnRef && cur.streamId
@@ -1059,7 +1122,7 @@ export function useNammaAgent() {
       type: "user_input", text: payloadText, session_id: sessionId, client_ref: clientRef,
       // A project chat carries its own Build / Plan pick (Faber / Mensor); other
       // locked rooms are resolved server-side from the session.
-      mode: dataRef.current[key]?.context?.project ? (dataRef.current[key]?.projectMode || "build") : modeRef.current,
+      mode: opts.mode || (dataRef.current[key]?.context?.project ? (dataRef.current[key]?.projectMode || "build") : modeRef.current),
       model, turn_ref: turnRef,
     }));
   }, [patch]);

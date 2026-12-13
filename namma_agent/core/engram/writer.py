@@ -130,8 +130,8 @@ class EngramWriter:
         self.min_chars = int(min_chars)
         self.budget_per_hour = int(budget_per_hour)
         self._calls: deque = deque()
-        # (text, reply, source, explicit) — see _enqueue.
-        self._q: "queue.Queue[tuple[str, str, str, bool]]" = queue.Queue(maxsize=200)
+        # (text, reply, source, explicit, the turn's usage ledger) — see _enqueue.
+        self._q: "queue.Queue[tuple]" = queue.Queue(maxsize=200)
         self._worker: Optional[threading.Thread] = None
         self._lock = threading.Lock()
 
@@ -218,8 +218,11 @@ class EngramWriter:
                 self._worker = threading.Thread(target=self._run, name="engram-writer",
                                                 daemon=True)
                 self._worker.start()
+        # The turn that queued this (if any): its memory-writer calls are added
+        # to that turn's footer when the worker gets to them (Phase 15.4).
+        from namma_agent.core.usage import current_ledger
         try:
-            self._q.put_nowait((text, reply, source, explicit))
+            self._q.put_nowait((text, reply, source, explicit, current_ledger()))
         except queue.Full:
             logger.debug("[engram] write queue full — dropping an item")
 
@@ -245,12 +248,14 @@ class EngramWriter:
 
     def _run(self) -> None:
         while True:
-            text, reply, source, explicit = self._q.get()
+            text, reply, source, explicit, ledger = self._q.get()
+            from namma_agent.core.usage import use_ledger
             try:
-                if source.startswith(_ENRICH):
-                    self.enrich_item(source[len(_ENRICH):], text)
-                    continue
-                self.process(text, reply, source, explicit=explicit)
+                with use_ledger(ledger):
+                    if source.startswith(_ENRICH):
+                        self.enrich_item(source[len(_ENRICH):], text)
+                        continue
+                    self.process(text, reply, source, explicit=explicit)
             except Exception as exc:  # noqa: BLE001 — memory failures never surface
                 logger.warning("[engram] write pipeline failed: %s", exc)
             finally:

@@ -41,6 +41,7 @@ from __future__ import annotations
 
 import contextvars
 import json
+import re
 import threading
 import time
 import uuid
@@ -59,14 +60,19 @@ DEFAULT_BACKGROUND_WORKERS = 2
 #: Step cap for a child when neither the parent nor the budget sets one.
 DEFAULT_STEPS = 25
 #: Fewest tool rounds a model's budget.max_steps can give a child (never above the
-#: configured limit). Research children search, read, then write; 4 rounds wasn't enough.
-MIN_CHILD_STEPS = 8
+#: configured limit). Research children search, read, then write; 4 rounds wasn't
+#: enough, and 8 wasn't either: every partial run in the owner's app (8 of 37) had a
+#: parent-chosen 8 (Phase 15.2, 2026-12-13).
+MIN_CHILD_STEPS = 15
 #: Smallest token budget a child runs under (budget.max_tokens; 0 = off). The budget
 #: counts every round's billable tokens, and one round already re-sends the child's
 #: system prompt and tool definitions (~3-4k). A model asked for 1,200 per child
 #: (2026-11-30 launch recording), so all three stopped "partial" after their first
-#: search and the parent redid the work. Smaller asks are raised to this.
-MIN_CHILD_TOKEN_BUDGET = 20000
+#: search and the parent redid the work. Smaller asks are raised to this (20000 until
+#: Phase 15.2: a research round with page reads is often 8-10k on its own).
+MIN_CHILD_TOKEN_BUDGET = 60000
+#: A resumed child gets this many times its earlier limits (still under the cap).
+RESUME_FACTOR = 2
 DEFAULT_SUMMARY_CHARS = 20000   # 6000 clipped two-item research reports mid-table (2026-11-27 run review)
 #: Most children one delegate_task call may ask for.
 MAX_TASKS = 8
@@ -111,16 +117,44 @@ def _now() -> str:
 
 def render_results(results: list[dict]) -> str:
     """Model-facing text for a delegation: a lone completed child is just its
-    summary; otherwise each child's contract fields, then its summary."""
+    summary; otherwise each child's contract fields, then its summary. A child
+    that did not finish says so plainly, with how to resume it (Phase 15.2): the
+    parent used to read "ok", redo the work itself, or delegate it again."""
     if len(results) == 1 and results[0]["status"] == "completed":
         return results[0]["summary"] or "(no findings)"
     blocks = []
     for r in results:
-        head = (f"[{r['name']}] status={r['status']} exit_reason={r['exit_reason']} "
-                f"truncated={str(r['truncated']).lower()}")
+        head = (f"[{r['name']}] run_id={r['id']} status={r['status']} "
+                f"exit_reason={r['exit_reason']} truncated={str(r['truncated']).lower()}")
         body = r["summary"] or (f"error: {r['error']}" if r.get("error") else "(no findings)")
-        blocks.append(f"{head}\n{body}")
+        note = r.get("note")
+        blocks.append(f"{head}\n{body}" + (f"\n→ {note}" if note else ""))
     return "\n\n".join(blocks)
+
+
+def _same_goal(a: str, b: str) -> bool:
+    """Near-identical goals: the same words, ignoring case, order and punctuation,
+    with at least 80% overlap."""
+    wa = set(re.findall(r"[a-z0-9]+", a.lower()))
+    wb = set(re.findall(r"[a-z0-9]+", b.lower()))
+    if not wa or not wb:
+        return False
+    return len(wa & wb) / len(wa | wb) >= 0.8
+
+
+def _unfinished_note(run: dict) -> str:
+    if run["status"] == "partial":
+        why = {"step_limit": "ran out of tool rounds",
+               "token_budget": "ran out of its token budget"}.get(run.get("exit_reason") or "",
+                                                                 "stopped early")
+        return (f"NOT FINISHED — it {why}. Its report above says what is still missing. "
+                f"Do not redo its work or delegate the same goal again: call delegate_task "
+                f"with resume=\"{run['id']}\" to let it continue with a larger budget.")
+    if run["status"] == "failed":
+        return "FAILED — see the error. Fix the cause or do this part yourself."
+    if run["status"] == "cancelled":
+        return "CANCELLED — nothing more will come from this child."
+    return ""
 
 
 def persona_manner(persona_id: str) -> dict:
@@ -562,12 +596,26 @@ class DelegationManager:
                           tool_loop_limit=self._step_limit(spec), max_history_turns=4,
                           compact_history=False, verify_after_writes=False)
             child.usage_kind = "delegate"
+            # Its own saved turn shows ₹ like the parent's (live check: inr was None).
+            child.inr_per_usd = getattr(self.parent_agent, "inr_per_usd", 0.0) or 0.0
+            # Phase 15.2: out of rounds/tokens → one last round for a report.
+            child.wrap_up_on_limit = True
             child.turn_token_budget = child_token_budget(spec["budget"].get("max_tokens"))
-            run["child_session_id"] = self.db.create_session_in(
+            resumed = spec.get("_resume_session")
+            run["child_session_id"] = resumed or self.db.create_session_in(
                 kind="subagent", persona=persona.id)
             self._persist(run)
             self._emit(run)
-            message = f"GOAL: {spec['goal']}"
+            if resumed:
+                # The child's session already holds its earlier turn — its report
+                # and the tool results it gathered (Phase 15.3) — so it continues
+                # instead of starting over.
+                message = ("CONTINUE: you stopped before finishing this goal. Pick up "
+                           "where your report above left off; don't repeat work already "
+                           f"done.\n\nGOAL: {spec['goal']}")
+                run["meta"]["resumed_from"] = spec.get("_resume_of")
+            else:
+                message = f"GOAL: {spec['goal']}"
             if spec.get("context"):
                 message += f"\n\nCONTEXT FROM THE MAIN AGENT:\n{spec['context']}"
             # The exact brief the sub-agent received, for the UI.
@@ -578,13 +626,16 @@ class DelegationManager:
             run["meta"]["system_prompt"] = persona.system_prompt()[:12000]
             run["meta"]["step_limit"] = self._step_limit(spec)
             t0 = time.monotonic()
-            result = child.process_turn(
-                message, session_id=run["child_session_id"],
-                # A no-op token sink: the child streams, so its time to first
-                # token is measured like a chat reply's.
-                on_token=lambda _t: None,
-                should_cancel=lambda: cancel.is_set() or bool(parent_cancel and parent_cancel()),
-                emit=lambda e, p: self._child_event(run, e, p))
+            from namma_agent.core.usage import run_scope
+            with run_scope(run["id"]):
+                result = child.process_turn(
+                    message, session_id=run["child_session_id"],
+                    # A no-op token sink: the child streams, so its time to first
+                    # token is measured like a chat reply's.
+                    on_token=lambda _t: None,
+                    should_cancel=lambda: (cancel.is_set()
+                                           or bool(parent_cancel and parent_cancel())),
+                    emit=lambda e, p: self._child_event(run, e, p))
             run["tools_used"] = list(result.tools_used)
             # The run's footer in the Runs pane: tokens, time to first token,
             # wall time, and the budget it ran under.
@@ -597,6 +648,10 @@ class DelegationManager:
                 "ttft": round(result.ttft, 2) if result.ttft is not None else None,
                 "seconds": round(time.monotonic() - t0, 1),
                 "max_tokens": int(child.turn_token_budget or 0),
+                # Phase 15.4: cost from the child's ledger (None = no price known).
+                "cost": (getattr(result, "stats", None) or {}).get("cost"),
+                # Model rounds the child used (its limit is meta.step_limit).
+                "rounds": (getattr(result, "stats", None) or {}).get("calls"),
             }
             reason = result.exit_reason or "completed"
             status = {"completed": "completed", "cancelled": "cancelled"}.get(reason, "partial")
@@ -624,7 +679,63 @@ class DelegationManager:
                "truncated": bool(run["truncated"])}
         if run.get("error"):
             out["error"] = run["error"]
+        note = _unfinished_note(run)
+        if note:
+            out["note"] = note
         return out
+
+    #: How recent an unfinished run must be for a repeat of its goal to be refused.
+    DUPLICATE_WINDOW_S = 30 * 60
+
+    def _guard_duplicates(self, specs: list[dict], session: str) -> None:
+        """Refuse to start a goal this chat just delegated and that stopped
+        partway: the parent should resume that child, not pay for the work twice
+        (owner's app: the same goal delegated twice within 2 minutes)."""
+        if not session:
+            return
+        cutoff = datetime.now(timezone.utc).timestamp() - self.DUPLICATE_WINDOW_S
+        with self._lock:
+            recent = [r for r in self._runs.values()
+                      if r.get("session_id") == session and r.get("status") == "partial"]
+        for spec in specs:
+            for r in recent:
+                try:
+                    ts = datetime.fromisoformat(r.get("finished_at") or r["created_at"]).timestamp()
+                except (KeyError, TypeError, ValueError):
+                    ts = cutoff
+                if ts >= cutoff and _same_goal(spec["goal"], r.get("goal") or ""):
+                    raise ValueError(
+                        f"this goal was just delegated (run {r['id']}) and stopped before "
+                        f"finishing — call delegate_task with resume=\"{r['id']}\" to "
+                        "continue it instead of starting over")
+
+    def _resume_args(self, run_id: str, args: dict) -> dict:
+        """``delegate_task(resume=<run_id>)`` → the arguments that continue that
+        child in its own session with :data:`RESUME_FACTOR` times its limits."""
+        with self._lock:
+            old = self._runs.get(run_id)
+        old = dict(old) if old else self.db.get_run(run_id)
+        if not old:
+            raise ValueError(f"no sub-agent run {run_id!r} to resume")
+        if old.get("status") not in ("partial", "cancelled", "interrupted"):
+            raise ValueError(f"run {run_id} is {old.get('status')} — only a partial, "
+                             "cancelled or interrupted run can be resumed")
+        if not old.get("child_session_id"):
+            raise ValueError(f"run {run_id} has no session to continue")
+        meta = old.get("meta") or {}
+        budget = dict(meta.get("budget") or {})
+        prev_steps = int(meta.get("step_limit") or budget.get("max_steps") or MIN_CHILD_STEPS)
+        budget["max_steps"] = prev_steps * RESUME_FACTOR
+        if budget.get("max_tokens"):
+            budget["max_tokens"] = int(budget["max_tokens"]) * RESUME_FACTOR
+        return {
+            "goal": old.get("goal") or "", "context": args.get("context") or "",
+            "toolsets": meta.get("toolsets") or [], "skills": meta.get("skills") or [],
+            "role": old.get("role") or LEAF, "budget": budget,
+            "name": old.get("name") or "",
+            "persona": ((meta.get("persona") or {}).get("id") or ""),
+            "_resume_session": old["child_session_id"], "_resume_of": run_id,
+        }
 
     def _prepare(self, args: dict, *, kind: str) -> tuple[list[dict], int, Optional[dict], str]:
         """Validate and stage: specs, depth, parent run, parent chat."""
@@ -651,7 +762,15 @@ class DelegationManager:
         their results in task order. At most :attr:`concurrency` run at once."""
         from namma_agent.core.interactive import get_current_cancel
 
+        if args and args.get("resume"):
+            args = self._resume_args(str(args["resume"]).strip(), args)
         specs, depth, parent, session = self._prepare(args, kind="delegate")
+        if (args or {}).get("_resume_session"):
+            for spec in specs:          # normalize() keeps only the public keys
+                spec["_resume_session"] = args["_resume_session"]
+                spec["_resume_of"] = args.get("_resume_of")
+        else:
+            self._guard_duplicates(specs, session)
         provider = self.resolve_provider()          # on the TURN's thread (contextvar)
         parent_cancel = get_current_cancel()
         runs = [self._new_run(s, kind="delegate", depth=depth, parent=parent,

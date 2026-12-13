@@ -2012,6 +2012,38 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
         logger.info("[settings] saved %d provider(s)", len(applied))
         return {"ok": True, "providers": applied}
 
+    @app.get("/api/pricing")
+    def get_pricing():
+        """Phase 15.4: built-in prices, the user's own table, and the INR rate."""
+        from namma_agent.core import pricing
+        rate = (service.config.get("cost_display") or {}).get("inr_per_usd") or 0
+        return {"builtin": pricing.BUILTIN_PRICES, "custom": pricing.overrides(),
+                "inr_per_usd": rate}
+
+    @app.put("/api/pricing")
+    def put_pricing(body: dict):
+        """Replace the user's price table (and optionally the INR rate); applies
+        live to the next turn."""
+        from namma_agent.config import replace_config_key, update_config
+        from namma_agent.core import pricing
+        try:
+            table = pricing.clean_table(body.get("custom") or {})
+            rate = float(body.get("inr_per_usd") or 0)
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+        if rate < 0 or rate > 10_000:
+            raise HTTPException(status_code=400, detail="inr_per_usd must be 0–10000")
+        replace_config_key("pricing", table)
+        update_config({"cost_display": {"inr_per_usd": rate}})
+        # In place: runners and tools hold this same dict.
+        service.config["pricing"] = table
+        service.config["cost_display"] = {**(service.config.get("cost_display") or {}),
+                                          "inr_per_usd": rate}
+        pricing.set_overrides(table)
+        service.agent.inr_per_usd = rate
+        logger.info("[settings] saved %d custom price(s), INR rate %s", len(table), rate)
+        return {"ok": True, "custom": pricing.overrides(), "inr_per_usd": rate}
+
     @app.get("/api/configured_models")
     def configured_models():
         """The user's curated, switchable model profiles (for the chat switcher
@@ -2183,6 +2215,9 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
     async def run_turn(text: str, session_id: Optional[str], mode: str,
                        client_ref: Optional[str], model: Optional[str] = None,
                        turn_ref: Optional[str] = None):
+        # Phase 15.5: time-to-first-token starts HERE, when the prompt arrives —
+        # waiting behind another turn in this chat counts, as the user waits too.
+        received_at = time.monotonic()
         # Resolve the session id up front so every event of this turn — tokens
         # included — is tagged with it. New chats (no session_id) get a fresh
         # session row here, bound to the chosen model; the client maps its
@@ -2206,11 +2241,13 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
             publish({"type": "turn_queued", "session_id": sid, "client_ref": client_ref,
                      **({"turn_ref": turn_ref} if turn_ref else {})})
         async with lock:
-            await _run_locked_turn(text, sid, mode, client_ref, effective_model, turn_ref)
+            await _run_locked_turn(text, sid, mode, client_ref, effective_model, turn_ref,
+                                   received_at)
 
     async def _run_locked_turn(text: str, sid: str, mode: str,
                                client_ref: Optional[str], effective_model: str,
-                               turn_ref: Optional[str] = None):
+                               turn_ref: Optional[str] = None,
+                               received_at: Optional[float] = None):
         flag = {"stop": False}
         cancel_flags[sid] = flag
         # Every event of THIS turn carries the client's turn_ref, so a tab can tell
@@ -2236,7 +2273,7 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
             result = await asyncio.to_thread(
                 service.run_turn, text, sid, turn_sink, on_token_sid,
                 make_approval(sid), mode, lambda: flag["stop"], askpass,
-                effective_model,
+                effective_model, received_at,
             )
             _u = result.usage or {}
             publish({
@@ -2252,6 +2289,10 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
                 "ttft": result.ttft,
                 "tokens": usage_tokens(_u),
                 "cached": _u.get("cache_read_tokens", 0) or 0,
+                # Phase 15.4: the whole turn's spend from its ledger — overrides
+                # the two fields above with totals that include sub-agents, plus
+                # cost (None = no price known), usage buckets and by_kind.
+                **(getattr(result, "stats", None) or {}),
                 "exit_reason": result.exit_reason,
                 "user_turn_id": result.user_turn_id,
                 "assistant_turn_id": result.assistant_turn_id,

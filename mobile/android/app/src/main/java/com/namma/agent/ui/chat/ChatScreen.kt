@@ -44,6 +44,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -242,6 +243,7 @@ fun ChatScreen(
             QuestionCard(src, vm.questions[qid], enabled = !busy) { text -> vm.send(text) }
         },
         "secret" to { src -> SecretCard(src) { saved -> vm.send("[setup] saved $saved to the vault.") } },
+        "setup-switch" to { src -> SetupSwitchCard(src) { text -> vm.setMode("setup"); vm.send(text) } },
         "replies" to { _ -> },
     )
 
@@ -373,6 +375,7 @@ fun ChatScreen(
                 }
             },
             onCancelRun = { vm.cancelRun(it) },
+            onResumeRun = { r -> workspace = null; vm.send(resumePrompt(r)) },
             onDismiss = { workspace = null },
         )
     }
@@ -660,12 +663,27 @@ private fun StepsBlock(steps: List<Step>, live: Boolean) {
  * budget from Settings → Behavior when one is set (and the cache reads, when any).
  */
 internal fun turnStats(m: Msg, budget: Long): String? {
-    if (m.tokens <= 0 && m.seconds == null) return null
+    val ttft = m.clientSeconds ?: m.seconds          // the phone's own measure first (Phase 15.5)
+    if (m.tokens <= 0 && ttft == null) return null
     val bits = mutableListOf<String>()
-    m.seconds?.let { bits += "%.1fs to first token".format(it) }
-    if (m.tokens > 0) bits += (if (budget > 0) "%,d of %,d tokens".format(m.tokens, budget) else "%,d tokens".format(m.tokens)) +
+    ttft?.let { bits += "%.1fs to first token".format(it) }
+    val approx = if (m.estimated) "~" else ""
+    if (m.tokens > 0) bits += approx + (if (budget > 0) "%,d of %,d tokens".format(m.tokens, budget) else "%,d tokens".format(m.tokens)) +
         if (m.cached > 0) " (+%,d cached)".format(m.cached) else ""
+    m.cost?.let { usd ->
+        val inr = m.costInr?.let { " (₹%.${if (it < 1) 2 else 1}f)".format(it) } ?: ""
+        bits += (if (m.costPartial) "≥" else "") + fmtUsd(usd) + inr
+    }
+    if (m.subTokens > 0) bits += "incl. sub-agents %,d".format(m.subTokens)
     return bits.joinToString(" · ")
+}
+
+/** "$0.0005", "$0.046", "$2.50" — Message.jsx fmtCost. */
+internal fun fmtUsd(usd: Double): String = when {
+    usd == 0.0 -> "$0"
+    usd < 0.01 -> "$%.4f".format(usd)
+    usd < 1 -> "$%.3f".format(usd)
+    else -> "$%.2f".format(usd)
 }
 
 private fun pretty(tool: String) = tool.replace('_', ' ').replaceFirstChar { it.uppercase() }
@@ -878,6 +896,36 @@ fun EmblemTile(role: String, size: androidx.compose.ui.unit.Dp = 24.dp) {
 }
 
 // ── setup mode's secure key field (SetupUI.jsx SecretCard) ──────────────────
+
+/** What tapping Resume on a stopped sub-agent sends (RunsPanel.jsx resumeRun). */
+internal fun resumePrompt(r: com.namma.agent.data.SubRun): String =
+    "Resume the sub-agent “${r.name.ifBlank { r.goal }}” where it stopped (delegate_task with resume=\"${r.id}\")."
+
+/** The `setup-switch` card's fields, or null when the card is broken. */
+internal fun setupSwitchSpec(source: String): Pair<String, String>? = runCatching {
+    val o = JsonCodec.parseToJsonElement(source).obj()
+    val text = o.s("text")
+    if (text.isBlank()) null else o.s("service").ifBlank { "this" } to text
+}.getOrNull()
+
+/** Phase 15.1: "set up X" asked in Agent mode → one tap switches to Setup mode and resends it. */
+@Composable
+private fun SetupSwitchCard(source: String, onSwitch: (String) -> Unit) {
+    val t = NammaTheme.tokens
+    val spec = remember(source) { setupSwitchSpec(source) } ?: return
+    var done by rememberSaveable(source) { mutableStateOf(false) }
+    Surface(shape = RoundedCornerShape(16.dp), color = t.surfaceRaised, border = BorderStroke(1.dp, t.border), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("SETUP MODE", style = MaterialTheme.typography.labelSmall, color = t.accent, fontWeight = FontWeight.SemiBold)
+            Text(spec.first, style = MaterialTheme.typography.titleSmall)
+            Text("Setup mode shows what's connected, has the setup tools and secure key fields, so a key never goes through the chat.",
+                style = MaterialTheme.typography.bodySmall, color = t.fgMuted)
+            Button(onClick = { done = true; onSwitch(spec.second) }, enabled = !done) {
+                Text(if (done) "Switched to Setup mode" else "Switch to Setup mode")
+            }
+        }
+    }
+}
 
 @Composable
 private fun SecretCard(source: String, onSaved: (String) -> Unit) {

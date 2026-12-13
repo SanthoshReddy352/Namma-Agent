@@ -271,6 +271,12 @@ conversation:
   # the next tool round and says so. Every model call — incl. background work —
   # is logged per request (Settings → Status → "Every model call").
   turn_token_budget: 0
+  # Follow-up turns reuse earlier tool results (files read, pages fetched) instead
+  # of running the same tools again. Up to this share of the model's context
+  # window (in tokens) is filled with the newest turns' saved results, capped at
+  # carry_tool_results_max_chars. Files changed since are flagged. 0 = off.
+  carry_tool_results: 0.15
+  carry_tool_results_max_chars: 160000
   # In-turn context budget: before each model call, once the prompt passes this
   # fraction of the model's context window, old tool outputs are cleared first
   # and, if still over, earlier history is folded into a summary (0 = off).
@@ -288,6 +294,19 @@ conversation:
   verify_after_writes: true
   default_mode: agent             # 'agent' (all tools/skills) or 'chat' (pure conversation)
   auto_approve: false             # Auto mode: run destructive tools (shell etc.) without asking permission
+
+# ── Model prices (per-turn cost in the message footer) ─────────────
+# US dollars per million tokens. Anthropic models have built-in prices; for any
+# other model add it here (keys match the model id by substring, longest first).
+# cache_read defaults to 10% of input, cache_write to 125%. A model with no price
+# shows "cost unknown" instead of a made-up number. Local models: {input: 0, output: 0}.
+pricing: {}
+#   gpt-5:            {input: 1.25, output: 10}
+#   "gemini-2.5-pro": {input: 1.25, output: 10, cache_read: 0.31}
+# Also show each turn's cost in rupees: rupees per US dollar (0 = USD only).
+# Editable in Settings → Model → Prices.
+cost_display:
+  inr_per_usd: 0
 
 # ── Delegation (sub-agents) ───────────────────────────────────────
 # delegate_task hands work to focused sub-agents: one goal, or tasks[] fanned

@@ -218,7 +218,7 @@ def test_delegate_inherits_main_tool_loop_limit(wired):
     agent.tool_loop_limit = 3  # the sub-agent must use THIS, not the old hardcoded 8
     register_agent_tools(reg, agent, prov, db)
     reg.execute("delegate_task", {"task": "x"})
-    assert prov.calls == 3
+    assert prov.calls == 3 + 1   # 3 tool rounds + the wrap-up report round (Phase 15.2)
 
 
 def test_delegate_caps_steps_when_parent_is_unlimited(wired):
@@ -243,7 +243,7 @@ def test_delegate_caps_steps_when_parent_is_unlimited(wired):
     agent.tool_loop_limit = 0
     register_agent_tools(reg, agent, prov, db)
     reg.execute("delegate_task", {"task": "x"})
-    assert prov.calls == 25
+    assert prov.calls == 25 + 1  # + the wrap-up report round (Phase 15.2)
 
 
 def test_delegate_restores_parent_session_and_cancel(wired):

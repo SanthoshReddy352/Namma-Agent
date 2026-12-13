@@ -438,7 +438,7 @@ def test_sub_agent_step_limit_setting():
     assert mgr._step_limit({}) == 12                       # unset → follows the main agent
     cfg["delegation"] = {"max_steps": 40}                  # a Settings edit applies without a rebuild
     assert mgr._step_limit({}) == 40                       # its own limit wins over the main agent's
-    assert mgr._step_limit({"budget": {"max_steps": 10}}) == 10  # a model may only lower it
+    assert mgr._step_limit({"budget": {"max_steps": 20}}) == 20  # a model may only lower it
     assert mgr._step_limit({"budget": {"max_steps": 99}}) == 40
     # ...but not below a working floor (4 rounds left every child "partial", 2026-11-30)
     from namma_agent.core.delegation import MIN_CHILD_STEPS
@@ -600,4 +600,5 @@ def test_a_tiny_requested_token_budget_still_lets_the_child_finish(tmp_path):
     res = r.data["results"][0]
     assert res["status"] == "completed", res
     final = [p["run"] for e, p in events if e == "subagent"][-1]
-    assert final["meta"]["stats"]["max_tokens"] == 20000
+    from namma_agent.core.delegation import MIN_CHILD_TOKEN_BUDGET
+    assert final["meta"]["stats"]["max_tokens"] == MIN_CHILD_TOKEN_BUDGET

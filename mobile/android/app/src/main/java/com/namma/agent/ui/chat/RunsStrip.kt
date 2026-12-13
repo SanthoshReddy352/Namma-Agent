@@ -105,7 +105,8 @@ fun RunsStrip(runs: List<SubRun>, onCancel: (String) -> Unit) {
 }
 
 @Composable
-internal fun RunCard(r: SubRun, expanded: Boolean, onToggle: () -> Unit, onCancel: () -> Unit) {
+internal fun RunCard(r: SubRun, expanded: Boolean, onToggle: () -> Unit, onCancel: () -> Unit,
+                     onResume: (() -> Unit)? = null) {
     val t = NammaTheme.tokens
     val tone = statusColor(r.status)
     Surface(
@@ -122,6 +123,7 @@ internal fun RunCard(r: SubRun, expanded: Boolean, onToggle: () -> Unit, onCance
                     Text(statusLine(r), style = MaterialTheme.typography.labelSmall, color = t.fgSubtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (r.active) TextButton(onClick = onCancel) { Text("Stop", color = t.danger) }
+                if (r.status == "partial" && onResume != null) TextButton(onClick = onResume) { Text("Resume") }
                 Icon(if (expanded) T.ChevronUp else T.ChevronDown, null, tint = t.fgSubtle, modifier = Modifier.size(18.dp))
             }
             if (r.goal.isNotBlank()) Text(r.goal, style = MaterialTheme.typography.bodySmall, color = t.fgMuted,
@@ -163,7 +165,11 @@ private fun statusLine(r: SubRun): String = when (r.status) {
     "running" -> if (r.currentTool.isNotBlank()) "Using ${prettyTool(r.currentTool)}…" else "Working… · ${r.steps} step${if (r.steps == 1) "" else "s"}"
     "completed" -> "Done · ${r.steps} step${if (r.steps == 1) "" else "s"}" + (r.seconds?.let { " · %.0fs".format(it) } ?: "") +
         (if (r.tokens > 0) " · ${com.namma.agent.data.fmtTok(r.tokens)} tokens" else "")
-    "partial" -> "Stopped early (partial result)"
+    "partial" -> when (r.exitReason) {
+        "step_limit" -> "Stopped: out of rounds"
+        "token_budget" -> "Stopped: out of tokens"
+        else -> "Stopped early (partial result)"
+    } + (if (r.rounds > 0 && r.stepLimit > 0) " · ${r.rounds} / ${r.stepLimit} rounds" else "")
     "failed" -> "Failed"
     "cancelled" -> "Cancelled"
     else -> r.status.replaceFirstChar { it.uppercase() }

@@ -13,7 +13,7 @@ import { currentPromptRuns, currentPromptTodos } from "../promptGroups.js";
 import { draftKeyFor } from "../drafts.js";
 import { RenderSessionContext } from "../components/Visuals.jsx";
 import { UiActionContext } from "../components/A2uiBlock.jsx";
-import { ChatSendContext, QuestionStateContext } from "../chatContexts.js";
+import { ChatModeContext, ChatSendContext, QuestionStateContext } from "../chatContexts.js";
 import { ChangesPanel, LessonStrip, RouteBanner } from "../components/rooms/RoomPanels.jsx";
 import { IconArrowRight, IconChevronLeft, IconCircleCheck, IconDownload, IconSchool } from "@tabler/icons-react";
 
@@ -162,6 +162,11 @@ export default function ChatView() {
   }
 
   // Intercept slash/bang commands client-side; otherwise send as a normal turn.
+  // Phase 15.2: a sub-agent that stopped early continues in its own session.
+  function resumeRun(r) {
+    send(`Resume the sub-agent “${r.name || r.goal}” where it stopped (delegate_task with resume="${r.id}").`);
+  }
+
   function handleSend(text, attachments = []) {
     const t = (text || "").trim();
     const low = t.toLowerCase();
@@ -291,6 +296,7 @@ export default function ChatView() {
               <RenderSessionContext.Provider value={currentSessionId?.() || null}>
               <UiActionContext.Provider value={onUiAction}>
               <MessageActionsContext.Provider value={messageActions}>
+              <ChatModeContext.Provider value={setMode}>
               <ChatSendContext.Provider value={send}>
               <QuestionStateContext.Provider value={questionState}>
               <div className="max-w-3xl mx-auto py-6 space-y-5">
@@ -337,6 +343,7 @@ export default function ChatView() {
               </div>
               </QuestionStateContext.Provider>
               </ChatSendContext.Provider>
+              </ChatModeContext.Provider>
               </MessageActionsContext.Provider>
               </UiActionContext.Provider>
               </RenderSessionContext.Provider>
@@ -363,7 +370,7 @@ export default function ChatView() {
                 {room?.room === "projects" && (
                   <ChangesPanel sessionId={currentSessionId?.()} signal={codeSignal} lastCheck={lastCheck} />
                 )}
-                {!rightPane && <RunsPanel runs={currentPromptRuns(runs, messages)} />}
+                {!rightPane && <RunsPanel runs={currentPromptRuns(runs, messages)} onResume={resumeRun} />}
                 {!rightPane && <TodoPanel todos={currentPromptTodos(todos, todosFor, messages)} working={busy || status === "stopping"} />}
                 <Composer draftKey={draftKeyFor(currentSessionId?.())} skills={skills} onSend={handleSend} onStop={stop} busy={busy} mode={mode} setMode={setMode} name={assistantName}
                           handsfree={handsfree} setHandsfree={setHandsfree} handsfreeStatus={handsfreeStatus}

@@ -25,6 +25,7 @@ The sink is a :class:`~namma_agent.core.memory.Database` installed with
 from __future__ import annotations
 
 import contextvars
+import threading
 from contextlib import contextmanager
 from typing import Any, Iterator, Optional
 
@@ -44,6 +45,200 @@ KINDS = ("turn", "delegate", "compaction", "memory", "title", "summary", "watche
          "skill_capture", "self_review", "routine", "background")
 
 _sink: Any = None
+
+
+class Ledger:
+    """Everything one turn spent (Phase 15.4): every model call made while the
+    turn runs — its own steps, in-turn compaction, and the sub-agents it waits on
+    (they run in copied contexts, so they find this ledger too). A sub-agent's
+    turn opens a child ledger that also adds into its parent's, so the parent's
+    footer includes what its sub-agents cost."""
+
+    def __init__(self, parent: Optional["Ledger"] = None):
+        self.parent = parent
+        self.turn_id = ""
+        # Set once the turn's reply is saved (mark_saved): calls made after that —
+        # the memory writer, the chat title, compaction, skill capture — are
+        # background work the turn caused, added to the SAVED turn instead.
+        self.saved_turn: Optional[int] = None
+        self.session_id = ""
+        self.inr_per_usd = 0.0
+        self.db: Any = None  # where the reply was saved (defaults to the sink)
+        self._lock = threading.Lock()
+        self.calls = 0
+        self.usage = {"input_tokens": 0, "output_tokens": 0,
+                      "cache_read_tokens": 0, "cache_write_tokens": 0}
+        self.by_kind: dict[str, dict] = {}
+        self.cost: float = 0.0
+        self.priced_calls = 0
+        self.unpriced: set[str] = set()
+        self.estimated = False
+
+    def add(self, kind: str, model: str, usage: dict) -> None:
+        from namma_agent.core.pricing import cost_usd
+
+        cost = cost_usd(model, usage)
+        node: Optional[Ledger] = self
+        while node is not None:
+            if node.saved_turn is not None:
+                _add_to_saved_turn(node, kind, model, usage, cost)
+            else:
+                node._add(kind, model, usage, cost)
+            node = node.parent
+
+    def mark_saved(self, assistant_turn_id: Optional[int], session_id: str = "",
+                   inr_per_usd: float = 0.0, db: Any = None) -> None:
+        """The turn's reply is saved with this ledger's summary: later calls go to
+        that saved turn (Phase 15.4, background calls a turn causes)."""
+        if assistant_turn_id is None:
+            return
+        self.session_id = session_id or self.session_id
+        self.inr_per_usd = float(inr_per_usd or 0.0)
+        self.db = db
+        self.saved_turn = int(assistant_turn_id)
+
+    def _add(self, kind: str, model: str, usage: dict, cost: Optional[float]) -> None:
+        with self._lock:
+            self.calls += 1
+            bucket = self.by_kind.setdefault(kind, {"calls": 0, "tokens": 0, "cost": 0.0})
+            bucket["calls"] += 1
+            for k in self.usage:
+                v = int(usage.get(k) or 0)
+                self.usage[k] += v
+            bucket["tokens"] += sum(int(usage.get(k) or 0) for k in
+                                    ("input_tokens", "output_tokens", "cache_write_tokens"))
+            if cost is None:
+                self.unpriced.add(model or "?")
+            else:
+                self.priced_calls += 1
+                self.cost += cost
+                bucket["cost"] += cost
+            if usage.get("estimated"):
+                self.estimated = True
+
+    def summary(self) -> dict:
+        """The footer's numbers. ``tokens`` is billable work (fresh input + cache
+        writes + output); ``cached`` is cache reads, shown apart because they cost
+        a tenth or less. ``cost`` is None when no call had a known price, and
+        ``cost_partial`` says some calls were left out."""
+        with self._lock:
+            u = dict(self.usage)
+            billable = u["input_tokens"] + u["cache_write_tokens"] + u["output_tokens"]
+            priced_any = self.priced_calls > 0
+            return {
+                "tokens": billable,
+                "cached": u["cache_read_tokens"],
+                "usage": u,
+                "calls": self.calls,
+                "cost": round(self.cost, 6) if priced_any else None,
+                "cost_partial": bool(self.unpriced) and priced_any,
+                "unpriced": sorted(self.unpriced),
+                "estimated": self.estimated,
+                "by_kind": {k: {**v, "cost": round(v["cost"], 6)}
+                            for k, v in self.by_kind.items()},
+                "turn_id": self.turn_id,
+            }
+
+
+_LEDGER: contextvars.ContextVar[Optional[Ledger]] = contextvars.ContextVar(
+    "namma_usage_ledger", default=None)
+
+
+#: The sub-agent run the current call belongs to ('' for the main agent).
+_RUN: contextvars.ContextVar[str] = contextvars.ContextVar("namma_usage_run", default="")
+
+
+def open_ledger() -> tuple[Ledger, contextvars.Token]:
+    """Start a turn's ledger (nested under the current one, if any). A nested
+    ledger (a sub-agent's turn) keeps its parent's ``turn_id``, so every usage
+    row of one user prompt shares it."""
+    import uuid
+    parent = _LEDGER.get()
+    ledger = Ledger(parent=parent)
+    ledger.turn_id = parent.turn_id if parent is not None else uuid.uuid4().hex[:16]
+    return ledger, _LEDGER.set(ledger)
+
+
+@contextmanager
+def run_scope(run_id: str) -> Iterator[None]:
+    """Tag every model call inside the block with a sub-agent run id."""
+    tok = _RUN.set(str(run_id or ""))
+    try:
+        yield
+    finally:
+        _RUN.reset(tok)
+
+
+def close_ledger(token: contextvars.Token) -> None:
+    _LEDGER.reset(token)
+
+
+#: Called with {"session_id", "assistant_turn_id", "stats"} after background
+#: usage was added to a saved turn, so open chats can refresh that footer. One
+#: slot, set by the service alongside the sink.
+_turn_listener: Any = None
+
+
+def set_turn_listener(callback: Any) -> None:
+    """Install the saved-turn footer listener (``None`` disables)."""
+    global _turn_listener
+    _turn_listener = callback
+
+
+def _add_to_saved_turn(ledger: "Ledger", kind: str, model: str, usage: dict,
+                       cost: Optional[float]) -> None:
+    db = ledger.db if ledger.db is not None else _sink
+    if db is None or not hasattr(db, "add_turn_usage"):
+        return
+    try:
+        stats = db.add_turn_usage(ledger.saved_turn, kind=kind, model=model, usage=usage,
+                                  cost=cost, inr_per_usd=ledger.inr_per_usd)
+    except Exception as exc:  # noqa: BLE001 — accounting never breaks the work
+        logger.debug("[usage] saved-turn add failed: %s", exc)
+        return
+    if not stats:
+        return
+    cb = _turn_listener
+    if cb is None:
+        return
+    try:
+        cb({"session_id": ledger.session_id, "assistant_turn_id": ledger.saved_turn,
+            "stats": stats})
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("[usage] turn listener failed: %s", exc)
+
+
+@contextmanager
+def use_ledger(ledger: Optional["Ledger"]) -> Iterator[None]:
+    """Run the block under a captured turn ledger (work queued by a turn and done
+    later on another thread, such as the memory writer)."""
+    if ledger is None:
+        yield
+        return
+    tok = _LEDGER.set(ledger)
+    try:
+        yield
+    finally:
+        _LEDGER.reset(tok)
+
+
+@contextmanager
+def for_saved_turn(session_id: str, assistant_turn_id: Optional[int], turn_id: str = "",
+                   inr_per_usd: float = 0.0, db: Any = None) -> Iterator[None]:
+    """Attribute every model call in the block to an already-saved reply: the
+    chat title after the first reply, or a chat's summary for later recall."""
+    if assistant_turn_id is None:
+        yield
+        return
+    ledger = Ledger()
+    ledger.turn_id = turn_id or ""
+    ledger.mark_saved(assistant_turn_id, session_id, inr_per_usd, db=db)
+    with use_ledger(ledger):
+        yield
+
+
+def current_ledger() -> Optional[Ledger]:
+    return _LEDGER.get()
 
 
 def set_sink(db: Any) -> None:
@@ -87,7 +282,16 @@ def record(provider: Any, resp: Any) -> None:
     """Persist one call's usage. Never raises — accounting must not break a turn."""
     db = _sink
     usage = getattr(resp, "usage", None) or {}
-    if db is None or not usage or not hasattr(db, "log_usage"):
+    if not usage:
+        return
+    model = str(getattr(resp, "model", "") or getattr(provider, "model", "") or "")
+    ledger = _LEDGER.get()
+    if ledger is not None:
+        try:
+            ledger.add(_KIND.get(), model, usage)
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("[usage] ledger add failed: %s", exc)
+    if db is None or not hasattr(db, "log_usage"):
         return
     try:
         from namma_agent.core.interactive import get_current_session
@@ -95,12 +299,15 @@ def record(provider: Any, resp: Any) -> None:
         session_id = get_current_session() or ""
     except Exception:  # noqa: BLE001
         session_id = ""
+    if not session_id and ledger is not None:
+        session_id = ledger.session_id
     try:
         db.log_usage(
             kind=_KIND.get(), session_id=session_id, step=_STEP.get(),
             provider=str(getattr(resp, "provider", "") or getattr(provider, "name", "")),
-            model=str(getattr(resp, "model", "") or getattr(provider, "model", "") or ""),
-            usage=usage)
+            model=model, usage=usage,
+            turn_id=getattr(ledger, "turn_id", "") if ledger is not None else "",
+            run_id=_RUN.get())
     except Exception as exc:  # noqa: BLE001
         logger.debug("[usage] record failed: %s", exc)
 

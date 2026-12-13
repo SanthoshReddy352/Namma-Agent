@@ -153,7 +153,10 @@ class GoogleProvider(Provider):
                 # prompt_token_count includes the cached prefix — split it out so it
                 # isn't billed twice as fresh input.
                 "input_tokens": max(prompt - cached, 0),
-                "output_tokens": (getattr(usage, "candidates_token_count", 0) or 0) if usage else 0,
+                # Thinking tokens are billed as output but reported apart.
+                "output_tokens": ((getattr(usage, "candidates_token_count", 0) or 0)
+                                  + (getattr(usage, "thoughts_token_count", 0) or 0)
+                                  ) if usage else 0,
                 "cache_read_tokens": cached,
             },
             provider=self.name,

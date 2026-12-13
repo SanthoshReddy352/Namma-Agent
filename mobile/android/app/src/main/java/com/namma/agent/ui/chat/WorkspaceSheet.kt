@@ -54,6 +54,7 @@ import coil.compose.AsyncImage
 import com.namma.agent.LocalApp
 import com.namma.agent.data.ChatFile
 import com.namma.agent.data.PromptGroup
+import com.namma.agent.data.SubRun
 import com.namma.agent.data.fileKind
 import com.namma.agent.data.objs
 import com.namma.agent.data.promptLabel
@@ -75,7 +76,8 @@ import java.io.File
 @Composable
 fun WorkspaceSheet(
     groups: List<PromptGroup>, working: Boolean, onDevice: Boolean, initialTab: String,
-    onJump: (messageId: String) -> Unit, onCancelRun: (String) -> Unit, onDismiss: () -> Unit,
+    onJump: (messageId: String) -> Unit, onCancelRun: (String) -> Unit,
+    onResumeRun: ((SubRun) -> Unit)? = null, onDismiss: () -> Unit,
 ) {
     val t = NammaTheme.tokens
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -109,7 +111,8 @@ fun WorkspaceSheet(
                         runGroups.forEach { g ->
                             item(key = "rh-${g.key}") { GroupHeader(g, onJump) }
                             items(g.runs, key = { "r-${it.id}" }) { r ->
-                                RunCard(r, expanded = openRun == r.id, onToggle = { openRun = if (openRun == r.id) null else r.id }, onCancel = { onCancelRun(r.id) })
+                                RunCard(r, expanded = openRun == r.id, onToggle = { openRun = if (openRun == r.id) null else r.id }, onCancel = { onCancelRun(r.id) },
+                                    onResume = onResumeRun?.let { f -> { f(r) } })
                             }
                         }
                     }

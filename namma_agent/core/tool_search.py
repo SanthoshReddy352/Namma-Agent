@@ -46,6 +46,9 @@ DEFAULT_CORE: tuple[str, ...] = (
     # memory and claimed success, asked for the weather it scraped the web. The
     # everyday ACTION tools therefore stay loaded; only niche ones are deferred.
     "delegate_task", "background_task", "check_background_task",
+    # Phase 15.1: setup questions in Agent mode are answered from live state,
+    # and keys go through a secure field — never deferred.
+    "setup_status", "setup_catalog", "request_secret", "verify_provider",
     "render_visual", "show_ui", "ui_guide", "fetch_image",
     "get_weather", "get_news", "read_document", "convert_document",
     "make_dir", "move_path", "copy_path", "delete_path", "organize_dir",

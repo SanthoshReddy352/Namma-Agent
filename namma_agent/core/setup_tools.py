@@ -14,6 +14,7 @@ import os
 import re
 import shutil
 import subprocess
+from typing import Optional
 
 from namma_agent.core.tools import ToolRegistry, ToolResult
 
@@ -188,7 +189,75 @@ def setup_context(service) -> str:
     return "\n".join(lines)
 
 
+#: Services Setup mode handles that aren't MCP presets or AI providers.
+_CHANNEL_SERVICES = {
+    "telegram": "Telegram", "discord": "Discord", "whatsapp": "WhatsApp",
+    "slack": "Slack", "gmail": "Gmail", "google workspace": "Google Workspace",
+    "google calendar": "Google Calendar", "google drive": "Google Drive",
+    "outlook": "Outlook", "imap": "Email (IMAP)", "home assistant": "Home Assistant",
+}
+#: Checked last: a named service ("the GitHub MCP server") wins over these.
+_GENERIC_SERVICES = {"mcp server": "an MCP server", "mcp": "an MCP server"}
+
+
+def known_service(service, text: str) -> Optional[str]:
+    """The label of a service Setup mode can set up that ``text`` names (an MCP
+    preset, an AI provider, a messaging channel), or None (Phase 15.1)."""
+    low = f" {(text or '').lower()} "
+    names: list[tuple[str, str]] = []
+    try:
+        for p in (service.mcp_catalog() or {}).get("presets") or []:
+            for key in (p.get("id"), p.get("title")):
+                if key:
+                    names.append((str(key).lower(), p.get("title") or p.get("id")))
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from namma_agent.core.providers.catalog import provider_catalog
+        for p in provider_catalog():
+            for key in (p.get("type"), p.get("label")):
+                if key and len(str(key)) > 2:
+                    names.append((str(key).lower(), p.get("label") or p.get("type")))
+    except Exception:  # noqa: BLE001
+        pass
+    names.extend(_CHANNEL_SERVICES.items())
+    # Longest name first, so "google drive" wins over "google"; generic last.
+    ordered = (sorted(names, key=lambda kv: len(kv[0]), reverse=True)
+               + list(_GENERIC_SERVICES.items()))
+    for key, label in ordered:
+        if re.search(r"(?<![a-z0-9])" + re.escape(key) + r"(?![a-z0-9])", low):
+            return label
+    return None
+
+
+def setup_brief(service) -> str:
+    """A short CURRENT SETUP for Agent mode's prompt: names and states only, no
+    secrets and no catalog, so status questions are answered from live data. It
+    changes only when the setup does, so it doesn't break prompt caching."""
+    try:
+        st = service.setup_status(check_gws=False) or {}
+    except Exception:  # noqa: BLE001
+        return ""
+    providers = ", ".join(
+        f"{p.get('label') or p.get('id')} ({'ready' if p.get('key_set') or not p.get('needs_key') else 'no key'})"
+        for p in st.get("providers") or []) or "none"
+    servers = ", ".join(
+        f"{x.get('name') or x.get('id')} ({x.get('status') or x.get('state') or 'configured'})"
+        for x in st.get("mcp_servers") or []) or "none"
+    other = "; ".join(f"{it.get('label') or it.get('id')}: {it.get('state') or '?'}"
+                      for it in st.get("integrations") or [])
+    lines = ["CURRENT SETUP (live; Setup mode changes it):",
+             f"- AI: default model {st.get('default_model') or 'none'}; providers: {providers}",
+             f"- MCP servers: {servers}"]
+    if other:
+        lines.append(f"- {other}")
+    return "\n".join(lines)
+
+
 def register_setup_tools(registry: ToolRegistry, service) -> None:
+    # Phase 15.1: Agent mode's short setup status and its setup-intent reflex.
+    registry.setup_brief = lambda: setup_brief(service)
+    registry.setup_service_finder = lambda text: known_service(service, text)
     # The live snapshot the agent adds to setup-mode prompts (not a model tool).
     registry.setup_context = lambda: setup_context(service)
     # Setup mode's safety net for a skipped request_secret (see the agent).

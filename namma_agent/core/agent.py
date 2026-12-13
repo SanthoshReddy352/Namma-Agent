@@ -19,6 +19,8 @@ the backend WebSocket (Phase 4), and TTS can all subscribe to the same stream.
 from __future__ import annotations
 
 import contextvars
+import json
+import os
 import re
 import threading
 import time
@@ -196,6 +198,11 @@ PARALLEL_SAFE_TOOLS = frozenset({
 })
 #: Most read-only tools run at once in one step.
 _PARALLEL_WORKERS = 4
+#: A step made only of these also runs at once (Phase 15.2 live check: a model asked
+#: for "three sub-agents in parallel" with three separate delegate_task calls in one
+#: step, and they ran one after another). Each call already runs its children on the
+#: delegation manager's own threads, behind its lock, like ``tasks[]``.
+PARALLEL_DELEGATE_TOOLS = frozenset({"delegate_task"})
 
 _EMPTY_NUDGE = (
     "[system] Your previous response was empty — no text and no tool calls, as "
@@ -610,6 +617,197 @@ def _accumulate_usage(usage: dict, delta: Optional[dict]) -> None:
             usage[k] = usage.get(k, 0) + delta[k]
 
 
+#: Canned notes a limit leaves in the answer, replaced by a wrap-up report.
+_LIMIT_NOTES = ("I hit the tool-step limit before finishing.",)
+
+#: Tools whose results are bookkeeping or UI, never worth replaying next turn.
+_CARRY_SKIP = {"update_todos", "use_skill", "tool_search", "tool_describe", "ui_guide",
+               "request_secret", "ask_question", "delegate_task", "background_task"}
+#: Most characters of saved tool results kept per turn (Phase 15.3).
+CARRY_TURN_MAX_CHARS = 200_000
+#: Default carry budget: this share of the model's context window (tokens), capped.
+DEFAULT_CARRY_FRACTION = 0.15
+CARRY_MAX_CHARS = 160_000
+_CHARS_PER_TOKEN = 3.5
+
+
+def _turn_ledger_summary() -> dict:
+    from namma_agent.core.usage import current_ledger
+    ledger = current_ledger()
+    return ledger.summary() if ledger is not None and ledger.calls else {}
+
+
+def _timing_breakdown(timing: dict, ttft: float) -> dict:
+    """Where the time to first token went (Phase 15.5): waiting behind an earlier
+    turn of the same chat, preparing the prompt (memory, planner), and the model
+    (including any tool rounds before the answer began).
+
+    ``ttft`` is the headline, which leaves out approval waits (owner decision
+    D-8): queue + prep + model add up to it, and ``approval`` is listed apart."""
+    ttft = ttft + _approval_wait(timing)
+    began = max(0.0, float(timing.get("began") or 0.0))
+    first_call = timing.get("first_call")
+    first_call = began if first_call is None else max(began, float(first_call))
+    # Time an approval card waited for the user before the answer began is the
+    # user's, not the model's (live check: 60.6 s "to first token", ~50 s of it
+    # an approval card waiting for a click).
+    in_prep = max(0.0, float(timing.get("approval_prep") or 0.0))
+    in_model = max(0.0, float(timing.get("approval_model") or 0.0))
+    out = {"queue": round(began, 3), "prep": round(max(0.0, first_call - began - in_prep), 3),
+           "model": round(max(0.0, ttft - first_call - in_model), 3)}
+    if in_prep or in_model:
+        out["approval"] = round(in_prep + in_model, 3)
+    if timing.get("thinking") is not None and timing["thinking"] < ttft:
+        out["thinking_at"] = round(float(timing["thinking"]), 3)
+    return out
+
+
+def _approval_wait(timing: dict) -> float:
+    """Seconds approval cards waited for the user before the answer began."""
+    return (max(0.0, float(timing.get("approval_prep") or 0.0))
+            + max(0.0, float(timing.get("approval_model") or 0.0)))
+
+
+def _ledger_fields(ledger: dict) -> dict:
+    """The footer fields a turn saves from its ledger (empty without one)."""
+    if not ledger:
+        return {}
+    out = {"usage": ledger["usage"], "cost": ledger["cost"], "calls": ledger["calls"]}
+    if ledger.get("cost_partial"):
+        out["cost_partial"] = True
+    if ledger.get("unpriced"):
+        out["unpriced"] = ledger["unpriced"]
+    if ledger.get("estimated"):
+        out["estimated"] = True
+    sub = {k: v for k, v in ledger["by_kind"].items() if k != "turn"}
+    if sub:
+        out["by_kind"] = ledger["by_kind"]
+    return out
+
+
+def _carry_capture(carry: list, name: str, args: dict, result, clipped: str) -> None:
+    """Save one successful tool result for replay on later turns. Files keep their
+    mtime so a replay can say when the file changed since it was read."""
+    if not getattr(result, "ok", False) or name in _CARRY_SKIP or not clipped:
+        return
+    data = getattr(result, "data", None) or {}
+    if isinstance(data, dict) and (data.get("flagged") or data.get("working_set")):
+        return  # an injection-flagged page, or a pointer to a copy already kept
+    entry: dict = {"tool": name, "args": args if isinstance(args, dict) else {},
+                   "output": clipped}
+    path = next((entry["args"].get(k) for k in ("path", "file_path", "file")
+                 if entry["args"].get(k)), None)
+    if path:
+        try:
+            entry["mtime"] = os.path.getmtime(os.path.expanduser(str(path)))
+        except (OSError, TypeError, ValueError):
+            pass
+    carry.append(entry)
+
+
+#: A turn that read at least this many files, or this many characters of them,
+#: leaves a study note for later turns (Phase 15.3).
+STUDY_MIN_FILES = 4
+STUDY_MIN_CHARS = 20_000
+_READ_TOOLS = {"read_file"}
+
+
+def _study_note(carry: list, answer: str) -> Optional[dict]:
+    """A short "you studied these files and concluded this" note, saved with the
+    reply when the turn read a lot. No model call: the paths come from the tool
+    results and the conclusion is the start of the reply."""
+    files: list[str] = []
+    chars = 0
+    for e in carry:
+        if e.get("tool") not in _READ_TOOLS:
+            continue
+        args = e.get("args") or {}
+        path = next((args.get(k) for k in ("path", "file_path", "file") if args.get(k)), None)
+        if path and str(path) not in files:
+            files.append(str(path))
+        chars += len(e.get("output") or "")
+    if len(files) < STUDY_MIN_FILES and chars < STUDY_MIN_CHARS:
+        return None
+    summary = " ".join((answer or "").split())[:600]
+    return {"files": files, "chars": chars, "summary": summary}
+
+
+def _working_set_hit(name: str, args: dict, working_set: list, carry: list) -> Optional[dict]:
+    """When ``read_file`` asks for exactly what is already in context, unchanged,
+    return where it is ({'where': ...}); else None. The file is compared by
+    content, so an edit since the earlier read is never answered from memory."""
+    if name not in _READ_TOOLS or not isinstance(args, dict):
+        return None
+    key = json.dumps(args, sort_keys=True, default=str)
+    path = args.get("path")
+    if not path:
+        return None
+    earlier = [(e, "earlier in this turn") for e in reversed(carry)] + [
+        (e, f"in the tool results under your reply from {e.get('replies_ago', 1)} "
+            f"repl{'y' if e.get('replies_ago', 1) == 1 else 'ies'} ago") for e in working_set]
+    for entry, where in earlier:
+        if entry.get("tool") != name:
+            continue
+        if json.dumps(entry.get("args") or {}, sort_keys=True, default=str) != key:
+            continue
+        try:
+            text = open(os.path.expanduser(str(path)), encoding="utf-8",
+                        errors="replace").read()
+        except OSError:
+            return None
+        offset = int(args.get("offset") or 0) if str(args.get("offset") or "0").isdigit() else 0
+        wanted = text[offset:offset + 4000] if text else ""
+        if wanted and wanted in (entry.get("output") or "") and (
+                "[read_file: characters" in (entry.get("output") or "")
+                or text[offset:] in (entry.get("output") or "")):
+            return {"where": where}
+        return None
+    return None
+
+
+def _wire_record(msgs: list) -> Optional[list]:
+    """This turn's messages as sent (the user message, then every assistant
+    tool-call and tool-result message), in a JSON-safe form; None when they can't
+    be replayed exactly (pictures in a message) or are too big to keep."""
+    out: list = []
+    total = 0
+    for m in msgs:
+        content = m.get("content")
+        if content is not None and not isinstance(content, str):
+            return None          # images / multimodal parts: replay as text instead
+        rec: dict = {"role": m.get("role"), "content": content or ""}
+        for k in ("tool_call_id", "name", "reasoning_content"):
+            if m.get(k):
+                rec[k] = m[k]
+        if m.get("tool_calls"):
+            rec["tool_calls"] = [{"id": tc.id, "name": tc.name, "args": tc.args}
+                                 for tc in m["tool_calls"]]
+        total += len(rec["content"])
+        out.append(rec)
+    if len(out) < 2 or out[0]["role"] != "user" or total > CARRY_TURN_MAX_CHARS:
+        return None
+    return out
+
+
+def _carry_trim(carry: list) -> list:
+    """Keep the turn's saved results under :data:`CARRY_TURN_MAX_CHARS`, newest last.
+    The same path read twice keeps only its latest result."""
+    latest: dict = {}
+    for i, e in enumerate(carry):
+        key = (e.get("tool"), json.dumps(e.get("args") or {}, sort_keys=True, default=str))
+        latest[key] = i
+    kept = [e for i, e in enumerate(carry) if i in set(latest.values())]
+    total = 0
+    out: list = []
+    for e in reversed(kept):
+        size = len(e.get("output") or "")
+        if total + size > CARRY_TURN_MAX_CHARS:
+            break
+        out.append(e)
+        total += size
+    return list(reversed(out))
+
+
 def _short_args(args: dict, limit: int = 160) -> str:
     try:
         import json
@@ -639,6 +837,10 @@ class AgentResult:
     # regenerate, edit, branch, delete — address messages by them).
     user_turn_id: Optional[int] = None
     assistant_turn_id: Optional[int] = None
+    # Phase 15.4: the whole turn's spend (sub-agents included): tokens, cached,
+    # usage buckets, cost (None = no price known), by_kind. Empty when no model
+    # call reported usage.
+    stats: dict = field(default_factory=dict)
 
 
 class Agent:
@@ -685,6 +887,17 @@ class Agent:
         self.turn_token_budget = 0
         # Usage-log attribution for this agent's model calls (core/usage.py).
         self.usage_kind = "turn"
+        # Phase 15.3: share of the model's context window (in tokens) that earlier
+        # turns' saved tool results may fill on a follow-up turn (0 = off), and an
+        # absolute cap in characters. The service sets both from
+        # conversation.carry_tool_results / carry_tool_results_max_chars.
+        self.carry_fraction = DEFAULT_CARRY_FRACTION
+        # Phase 15.2: on hitting the step limit or token budget, spend one last
+        # round on a report (sub-agents set this; the main chat says "continue").
+        self.wrap_up_on_limit = False
+        # Phase 15.4: rupees per US dollar for the footer's second currency (0 = off).
+        self.inr_per_usd = 0.0
+        self.carry_max_chars = CARRY_MAX_CHARS
         # Tool search (core/tool_search.py): which tools are always sent and when
         # the rest are deferred behind tool_search/tool_call. The service sets it
         # from config ``tools.search``; bare agents get the defaults (auto, 40).
@@ -748,21 +961,29 @@ class Agent:
         should_cancel: Optional[Callable[[], bool]] = None,
         emit: Optional[EmitFn] = None,
         provider: Optional[Provider] = None,
+        started_at: Optional[float] = None,
     ) -> AgentResult:
-        """Run one turn. The turn binds its Stop check as a thread-local contextvar
+        """Run one turn. ``started_at`` is the ``time.monotonic()`` moment the
+        prompt arrived (the server stamps it on receipt), so time-to-first-token
+        covers queueing and setup too; it defaults to now. The turn binds its Stop check as a thread-local contextvar
         (for tools such as run_shell and delegate_task); it is restored on exit so a
         finished — possibly cancelled — turn never leaks a stale "stopped" signal
         into later work on the same thread."""
         from namma_agent.core.interactive import get_current_cancel, set_current_cancel
-        from namma_agent.core.usage import usage_scope
+        from namma_agent.core.usage import close_ledger, open_ledger, usage_scope
         previous_cancel = get_current_cancel()
+        # Phase 15.4: one ledger per turn collects EVERY model call it makes —
+        # sub-agents included — so the footer shows the whole turn's tokens and cost.
+        _ledger, ledger_token = open_ledger()
         try:
             # Every model call of this turn is logged as ``self.usage_kind``
             # ("turn"; sub-agents run as "delegate") — see core/usage.py.
             with usage_scope(self.usage_kind):
                 return self._process_turn(user_input, session_id, on_token, approval,
-                                          mode, should_cancel, emit, provider)
+                                          mode, should_cancel, emit, provider,
+                                          started_at)
         finally:
+            close_ledger(ledger_token)
             set_current_cancel(previous_cancel)
 
     def _process_turn(
@@ -775,6 +996,7 @@ class Agent:
         should_cancel: Optional[Callable[[], bool]],
         emit: Optional[EmitFn],
         provider: Optional[Provider],
+        started_at: Optional[float] = None,
     ) -> AgentResult:
         # Per-turn event sink. Concurrent turns each pass their own ``emit`` so
         # structured events never cross-talk between sessions; fall back to the
@@ -796,15 +1018,47 @@ class Agent:
         if not session_id:
             session_id = self.new_session()
 
-        # Turn timing: stamp the start and capture the moment the FIRST token reaches
-        # the user (time-to-first-token), by funnelling every token sink through a thin
-        # wrapper. Works for live streaming AND the deferred teaching replay.
-        t_start = time.monotonic()
-        ttft: dict = {"t": None}
+        # Turn timing (Phase 15.5): time-to-first-token is from the moment the
+        # prompt arrived (``started_at``, stamped by the server on receipt) to the
+        # FIRST token the MODEL produced. Text the app writes itself — a setup
+        # card, a reflex reply, a pasted media link — never stops the clock; that
+        # used to report near-zero TTFT for turns whose real answer came much later.
+        now = time.monotonic()
+        t_start = started_at if (started_at is not None and started_at <= now) else now
+        ttft: dict = {"t": None, "visible": None}
+        # Phase 15.5 breakdown, seconds from t_start: when this turn began running
+        # (after waiting behind an earlier turn of the same chat), when the first
+        # model call went out, and when the first thinking delta came back.
+        timing: dict = {"began": now - t_start, "first_call": None, "thinking": None}
 
+        if approval is not None:
+            # Time an approval card waits for the user before the answer begins is
+            # the user's, not preparation or model time (live check: 57.7 s of a
+            # 60.6 s "TTFT" was an approval card the setup planner raised).
+            _ask_user = approval
+
+            def approval(name: str, args: dict) -> bool:  # noqa: F811
+                t_ask = time.monotonic()
+                try:
+                    return _ask_user(name, args)
+                finally:
+                    if ttft["t"] is None:
+                        key = "approval_prep" if timing["first_call"] is None else "approval_model"
+                        timing[key] = timing.get(key, 0.0) + (time.monotonic() - t_ask)
+
+        # Owner decision D-8: the headline TTFT leaves out the time approval
+        # cards waited for the user; the breakdown lists it as "approval".
         def _stamp_ttft(text: str) -> None:
             if ttft["t"] is None and text:
-                ttft["t"] = time.monotonic() - t_start
+                waited = _approval_wait(timing)
+                ttft["t"] = max(0.0, time.monotonic() - t_start - waited)
+                # The browser measures from its own send time to this event and
+                # subtracts the approval wait the same way.
+                emit("first_token", {"session_id": session_id, "approval": round(waited, 3)})
+
+        def _stamp_visible(text: str) -> None:
+            if ttft["visible"] is None and text:
+                ttft["visible"] = max(0.0, time.monotonic() - t_start - _approval_wait(timing))
 
         if on_token is not None:
             _raw_on_token = on_token
@@ -815,7 +1069,7 @@ class Agent:
                 # chat (the user saw "stopped" while text kept arriving).
                 if should_cancel is not None and should_cancel():
                     return
-                _stamp_ttft(text)
+                _stamp_visible(text)
                 _raw(text)
 
         # Expose the session to scope-aware tools (project / learning memory).
@@ -976,10 +1230,18 @@ class Agent:
             prompt_input += f"\n\n[setup planner: {planner.note}]"
         if room_planner is not None and room_planner.note:
             prompt_input += f"\n\n[{_ROOM_NOTE[room_id]} planner: {room_planner.note}]"
+        # Earlier tool results replayed into this turn's history (Phase 15.3): a
+        # repeat read of an unchanged file is answered from them, not re-sent.
+        working_set: list[dict] = []
         messages = self._build_messages(prompt_input, session_id, chat_mode=chat_mode,
                                         exposed=exposed, provider=provider,
                                         tools_index=tools_index, setup_mode=setup_mode,
-                                        room=room)
+                                        room=room, working_set=working_set)
+        # Everything from here on is this turn's own messages, as sent. They are
+        # saved with the reply and replayed verbatim next turn, so the provider's
+        # prompt cache covers the earlier tool results instead of billing them
+        # again at full price (Phase 15.3 benchmark, 2026-12-13).
+        wire_start = len(messages) - 1
         user_turn_id = self.db.add_turn(session_id, "user", user_input)
         if self.usage_kind == "turn":
             # The main agent's prompt: sub-agent runs started by this turn are
@@ -998,6 +1260,9 @@ class Agent:
         result_limit = (int(getattr(provider, "tool_result_max_chars", 0) or 0)
                         or self.tool_result_max_chars)
         tools_used: list[str] = []
+        # Phase 15.3: this turn's tool results, saved with the reply so later turns
+        # can reuse them instead of re-reading the same files and pages.
+        carry: list[dict] = []
         usage: dict = {}
         final_content = ""
         # The visible answer is the media the turn generates (diagrams/images/sims —
@@ -1057,6 +1322,8 @@ class Agent:
         # a collapsible Thinking section, never mixed into the visible answer.
         def _provider_thinking(text: str) -> None:
             if text:
+                if timing["thinking"] is None:
+                    timing["thinking"] = time.monotonic() - t_start
                 emit("thinking", {"session_id": session_id, "text": text})
 
         # Self-verification bookkeeping: an unverified file write pending, and
@@ -1068,8 +1335,13 @@ class Agent:
         # that would deliver a blank bubble mid-task — nudge once to continue.
         empty_nudged = False
         check_nudged = False
+        claim_nudged = False    # Phase 15.1: one correction for an unbacked setup claim
         # Question cards asked this turn — placed after everything else.
         deferred_cards: list[str] = []
+        # One secure field per credential per turn: a live gpt-4.1-mini run called
+        # request_secret twice for the same token with different wording, and the
+        # exact-text check let both cards through (2026-12-13).
+        secret_cards_shown: set[str] = set()
         asked_card = False      # a real question card was shown this turn
         if room_planner is not None and getattr(room_planner, "after", ""):
             deferred_cards.append(room_planner.after.strip())
@@ -1098,6 +1370,8 @@ class Agent:
             messages, history_end = self._fit_context(
                 messages, history_end, provider, tool_defs, emit, session_id)
             step_token = set_step(step)
+            if timing["first_call"] is None:
+                timing["first_call"] = time.monotonic() - t_start
             try:
                 resp = _generate_bounded(
                     provider, _generate_timeout(provider), should_cancel=should_cancel,
@@ -1187,6 +1461,32 @@ class Agent:
                         messages.append(_assistant_turn(resp))
                     messages.append({"role": "user", "content": _VERIFY_NUDGE})
                     continue
+                # Phase 15.1: an Agent-mode answer that claims a setup change no
+                # setup tool made ("I've configured your Telegram bot") gets ONE
+                # nudge to correct itself; the claim stays only in the timeline.
+                if mode == "agent" and not claim_nudged and not teaching_session:
+                    from namma_agent.core import reflexes as _rx
+                    claim = _rx.false_setup_claim(resp.content, tools_used)
+                    ask = None if claim else _rx.secret_ask_in_chat(resp.content, tools_used)
+                    if claim or ask:
+                        claim_nudged = True
+                        logger.info("[turn] reflex: %s — asking to correct it",
+                                    "unbacked setup claim" if claim else "credential asked in chat")
+                        emit("reflex", {"session_id": session_id,
+                                        "name": "false_claim" if claim else "secret_in_chat",
+                                        "detail": ("Caught a setup claim with no setup tool behind it"
+                                                   if claim else
+                                                   "Caught a request to paste a credential in the chat")})
+                        visible_now = "\n\n".join(x for x in segments if x)
+                        emit("preamble", {"session_id": session_id, "text": resp.content,
+                                          "visible": visible_now})
+                        if live_on_token is not None and visible_now:
+                            live_on_token("\n\n")
+                        messages.append(_assistant_turn(resp))
+                        messages.append({"role": "user", "content": (
+                            _rx.FALSE_CLAIM_NUDGE.format(claim=claim) if claim
+                            else _rx.SECRET_ASK_NUDGE.format(ask=ask))})
+                        continue
                 # Lesson check (Phase 12, owner report 2026-11-28: after the first
                 # answer Magister previewed the next idea and stopped, no check).
                 # A Magister teaching turn that is about to end without a question
@@ -1249,8 +1549,13 @@ class Agent:
             if room is not None:
                 from namma_agent.core.interactive import set_turn_text
                 set_turn_text("\n\n".join([*(x for x in segments if x), resp.content or ""]))
-            prefetched = self._run_parallel(resp.tool_calls, exposed, emit,
-                                            session_id, should_cancel)
+            # A repeat read of an unchanged file already in context is answered
+            # with a pointer to that copy instead of sending it again (15.3).
+            ws_hits = {tc.id: hit for tc in resp.tool_calls
+                       if (hit := _working_set_hit(tc.name, tc.args, working_set, carry))}
+            prefetched = self._run_parallel(
+                [tc for tc in resp.tool_calls if tc.id not in ws_hits], exposed, emit,
+                session_id, should_cancel)
             for tc in resp.tool_calls:
                 # Stop pressed while earlier tools in this batch ran: skip the rest.
                 # Each skipped call still gets a tool result so the transcript
@@ -1326,7 +1631,18 @@ class Agent:
                         messages.append({"role": "tool", "tool_call_id": tc.id,
                                          "name": tc.name, "content": declined.as_message_content()})
                         continue
-                if tc.id in prefetched:
+                if tc.id in ws_hits:
+                    from namma_agent.core.tools import ToolResult
+                    emit("tool_started", {"session_id": session_id, "tool": name,
+                                          "args": args, "call_id": tc.id})
+                    result = ToolResult(ok=True, content=(
+                        f"[unchanged: this file's content is already in your context, "
+                        f"{ws_hits.pop(tc.id)['where']}, and the file has not changed since. "
+                        "Use that copy instead of reading it again.]"),
+                        data={"working_set": True})
+                    result.__dict__["_ms"] = 0
+                    checkpoint_id = ""
+                elif tc.id in prefetched:
                     result = prefetched.pop(tc.id)     # ran in parallel (started above)
                     checkpoint_id = ""
                 else:
@@ -1395,7 +1711,11 @@ class Agent:
                     # inline text outline — surface it the same way so the visual
                     # still appears in the answer and the turn never stalls on it.
                     elif data.get("inline") and not _have(data["inline"]):
-                        media_md = data["inline"].strip()
+                        secret = str(data.get("secret_request") or "")
+                        if not secret or secret not in secret_cards_shown:
+                            media_md = data["inline"].strip()
+                            if secret:
+                                secret_cards_shown.add(secret)
                 if media_md and name == "ask_question" and room is not None:
                     deferred_cards.append(media_md)
                     asked_card = True
@@ -1412,12 +1732,26 @@ class Agent:
                     # the replay below, so the image is produced before any text shows.)
                     if live_on_token is not None:
                         live_on_token("\n\n" + media_md + "\n\n")
+                clipped = _clip_tool_result(result.as_message_content(), result_limit)
                 messages.append({
                     "role": "tool",
                     "tool_call_id": tc.id,
                     "name": tc.name,
-                    "content": _clip_tool_result(result.as_message_content(), result_limit),
+                    "content": clipped,
                 })
+                _carry_capture(carry, name, args, result, clipped)
+
+        # Phase 15.2: a sub-agent that ran out of rounds or tokens gets one last
+        # round to report what it found and what is still missing — before, it was
+        # cut off mid-task, returned a canned note, and the parent redid the work.
+        if (self.wrap_up_on_limit and exit_reason in ("step_limit", "token_budget")
+                and not (should_cancel is not None and should_cancel())):
+            report = self._wrap_up_round(provider, messages, tool_defs, usage,
+                                         should_cancel, exit_reason)
+            if report:
+                segments[:] = [s for s in segments if s not in _LIMIT_NOTES
+                               and not s.startswith("I stopped before finishing:")]
+                segments.append(report)
 
         # Teaching guard: a teaching turn that drew no visual of its own. Every concept
         # taught in the Learning Room must come with a picture, but the model regularly
@@ -1476,6 +1810,24 @@ class Agent:
                     segments.append(fence)
                     if live_on_token is not None:
                         live_on_token("\n\n" + fence + "\n\n")
+
+        # Phase 15.1: the setup-intent reflex. "Set up Telegram" asked in Agent
+        # mode offers a one-tap switch to Setup mode (live setup state, setup
+        # tools, secure fields) under the reply — unless a secure field already
+        # opened or the setup work was done.
+        if exit_reason != "cancelled" and "request_secret" not in tools_used:
+            switch = reflexes.setup_switch_card(
+                user_input, mode=mode, remote_channel=get_progress_sink() is not None,
+                finder=getattr(self.registry, "setup_service_finder", None),
+                tools_used=tools_used)
+            if switch:
+                import json as _json
+                emit("reflex", {"session_id": session_id, "name": "setup_switch",
+                                "detail": f"Offered Setup mode for {switch['service']}"})
+                fence = "```setup-switch\n" + _json.dumps(switch, ensure_ascii=False) + "\n```"
+                segments.append(fence)
+                if live_on_token is not None:
+                    live_on_token("\n\n" + fence + "\n\n")
 
         # Connection check: any MCP server the model added this turn gets its
         # real status read back and shown, so "it's connected" is never just a
@@ -1539,14 +1891,45 @@ class Agent:
             self._replay_stream(final_content, on_token, should_cancel)
         # Persist per-turn stats alongside the answer so the footer (time-to-first-
         # token + tokens) survives a reload — same shape the live `turn_result` sends.
-        total_tokens = usage_tokens(usage)
-        cached_tokens = usage.get("cache_read_tokens", 0) or 0
-        turn_meta = ({"ttft": ttft["t"], "tokens": total_tokens, "cached": cached_tokens}
+        # `own_tokens` is this agent's own loop; `tokens`/`cost` come from the turn
+        # ledger and include sub-agents and in-turn compaction (Phase 15.4). Usage
+        # totals add up `own_tokens`, since each sub-agent turn is saved on its own.
+        own_tokens = usage_tokens(usage)
+        ledger = _turn_ledger_summary()
+        # A model that answered without streaming deltas: its first visible text
+        # is the best measure left. A turn with no model call has no TTFT at all.
+        # Nothing streamed at all: the answer reaches the user only now, at the end.
+        # (A turn with no live sink — Telegram, routines — reports no TTFT.)
+        if ttft["t"] is None and on_token is not None and (own_tokens or ledger):
+            ttft["t"] = ttft["visible"]
+            if ttft["t"] is None and final_content.strip():
+                ttft["t"] = max(0.0, time.monotonic() - t_start - _approval_wait(timing))
+        total_tokens = max(own_tokens, ledger.get("tokens") or 0) if ledger else own_tokens
+        cached_tokens = (ledger.get("cached") if ledger
+                         else usage.get("cache_read_tokens", 0)) or 0
+        turn_meta = ({"ttft": ttft["t"], "tokens": total_tokens, "cached": cached_tokens,
+                      "own_tokens": own_tokens,
+                      "own_cached": usage.get("cache_read_tokens", 0) or 0,
+                      **_ledger_fields(ledger)}
                      if (ttft["t"] is not None or total_tokens) else None)
+        if turn_meta and ttft["t"] is not None:
+            turn_meta["timing"] = _timing_breakdown(timing, ttft["t"])
+        if turn_meta and isinstance(turn_meta.get("cost"), (int, float)) and self.inr_per_usd:
+            turn_meta["cost_inr"] = round(turn_meta["cost"] * self.inr_per_usd, 2)
+        if turn_meta and ledger.get("turn_id"):
+            turn_meta["usage_id"] = ledger["turn_id"]
         # Persist the activity timeline with the turn so a reload restores the tool
         # steps + thinking shown under the reply (kept out of meta when there's none).
         if steps:
             turn_meta = {**(turn_meta or {}), "steps": steps}
+        if carry:
+            turn_meta = {**(turn_meta or {}), "carry": _carry_trim(carry)}
+            wire = _wire_record(messages[wire_start:]) if not chat_mode else None
+            if wire:
+                turn_meta = {**turn_meta, "wire": wire}
+            note = _study_note(carry, final_content)
+            if note:
+                turn_meta = {**turn_meta, "study": note}
         # A turn that produced no content is never persisted — an empty
         # assistant row would poison this session's message history on reload
         # (providers reject content-less assistant turns).
@@ -1562,6 +1945,13 @@ class Agent:
         if final_content.strip() and not rewound:
             assistant_turn_id = self.db.add_turn(session_id, "assistant", final_content,
                                                  tools_used, meta=turn_meta)
+            # Phase 15.4: model calls this turn causes from here on (the memory
+            # writer, compaction, skill capture, the chat title) are added to the
+            # reply just saved, so its footer covers everything it cost.
+            from namma_agent.core.usage import current_ledger
+            _open = current_ledger()
+            if _open is not None:
+                _open.mark_saved(assistant_turn_id, session_id, self.inr_per_usd, db=self.db)
         # Always-on learning: the turn enters Engram's write pipeline (background,
         # salience-gated — most turns extract nothing and cost nothing durable).
         # Untrusted senders never write memory — their salient turns are
@@ -1589,19 +1979,24 @@ class Agent:
         return AgentResult(content=final_content, session_id=session_id,
                            tools_used=tools_used, usage=usage, ttft=ttft["t"],
                            steps=steps, exit_reason=exit_reason,
-                           user_turn_id=user_turn_id, assistant_turn_id=assistant_turn_id)
+                           user_turn_id=user_turn_id, assistant_turn_id=assistant_turn_id,
+                           stats={k: v for k, v in (turn_meta or {}).items()
+                                  if k not in ("steps", "carry", "ttft", "wire", "study")})
 
     # -- parallel read-only tools (Phase 4) ------------------------------------
 
     def _run_parallel(self, calls, exposed: set, emit: EmitFn, session_id: str,
                       should_cancel) -> dict:
         """Run a step's calls concurrently when there are several and EVERY one is
-        in :data:`PARALLEL_SAFE_TOOLS` (and callable this turn). Returns
+        in :data:`PARALLEL_SAFE_TOOLS`, or every one is in
+        :data:`PARALLEL_DELEGATE_TOOLS` (and callable this turn). Returns
         ``{call_id: ToolResult}`` — empty when the batch must run in order."""
         if len(calls) < 2:
             return {}
-        if any(tc.name not in PARALLEL_SAFE_TOOLS or tc.name not in exposed
-               for tc in calls):
+        if any(tc.name not in exposed for tc in calls):
+            return {}
+        if not (all(tc.name in PARALLEL_SAFE_TOOLS for tc in calls)
+                or all(tc.name in PARALLEL_DELEGATE_TOOLS for tc in calls)):
             return {}
         if should_cancel is not None and should_cancel():
             return {}
@@ -1943,7 +2338,8 @@ class Agent:
                         exposed: Optional[set] = None,
                         provider: Optional[Provider] = None,
                         tools_index: str = "", setup_mode: bool = False,
-                        room: Optional[dict] = None) -> list[dict]:
+                        room: Optional[dict] = None,
+                        working_set: Optional[list] = None) -> list[dict]:
         # Chat mode is pure conversation: no skills catalog (no use_skill tool) and
         # no tool-routing/learning preamble noise. Engram's core memory + host block
         # still ride along (identity never needs a tool call).
@@ -1977,6 +2373,17 @@ class Agent:
                     ctx = ""
                 if ctx:
                     system = f"{system}\n\n{ctx}"
+        elif not chat_mode and room is None:
+            # Phase 15.1: Agent mode gets a short live setup status too, so "is my
+            # Telegram connected?" is answered from data, not from memory.
+            brief_fn = getattr(self.registry, "setup_brief", None)
+            if callable(brief_fn):
+                try:
+                    brief = brief_fn()
+                except Exception:  # noqa: BLE001
+                    brief = ""
+                if brief:
+                    system = f"{system}\n\n{brief}"
         scope = self._scope_block(session_id, room=room)
         if scope:
             system = f"{system}\n\n{scope}"
@@ -2037,10 +2444,66 @@ class Agent:
         # (small-context local models) — 0/unset inherits the agent default.
         history_turns = (int(getattr(provider, "max_history_turns", 0) or 0)
                          or self.max_history_turns)
-        messages.extend(self.db.recent_turns(session_id, history_turns, with_actions=True))
-        messages.append({"role": "user",
-                         "content": self._with_turn_context(user_input, chat_mode, session_id)})
+        history = self.db.recent_turns(session_id, history_turns, with_actions=True,
+                                       carry_chars=self._carry_chars(provider),
+                                       working_set=working_set,
+                                       verbatim=not chat_mode and room is None)
+        if history:
+            # Providers that support it cache up to here across turns.
+            history[-1] = {**history[-1], "cache_breakpoint": True}
+        messages.extend(history)
+        content = self._with_turn_context(user_input, chat_mode, session_id)
+        if working_set:
+            from namma_agent.core.memory import changed_since_read
+            changed = changed_since_read(working_set)
+            if changed:
+                content += ("\n\n[NOTE: these files CHANGED after you read them earlier in "
+                            "this chat; re-read them before relying on the old copy: "
+                            + ", ".join(changed) + "]")
+        if room is None:
+            # Kept out of the system prompt: a note added after a turn would change
+            # it and void the prompt cache for the whole conversation.
+            from namma_agent.core.memory import study_block
+            studied = study_block(self.db.study_notes(session_id))
+            if studied:
+                content += "\n\n" + studied
+        messages.append({"role": "user", "content": content})
         return messages
+
+    def _wrap_up_round(self, provider, messages: list, tool_defs, usage: dict,
+                       should_cancel, exit_reason: str) -> str:
+        """One final model call, asked for a report instead of more tool calls.
+        The tools stay declared (providers reject tool history without them, and
+        it keeps the prompt cache), but any tool call it makes is ignored."""
+        why = ("tool-round limit" if exit_reason == "step_limit" else "token budget")
+        nudge = {"role": "user", "content": (
+            f"[You have reached your {why}. Do not call any more tools. Write your "
+            "report now: what you found (with the sources or paths you used), what "
+            "you could not finish, and the next steps to complete it.]")}
+        try:
+            resp = _generate_bounded(provider, _generate_timeout(provider),
+                                     should_cancel=should_cancel,
+                                     messages=[*messages, nudge], tools=tool_defs,
+                                     stream=False, on_token=None, on_thinking=None)
+        except Exception as exc:  # noqa: BLE001 — the partial result still stands
+            logger.warning("[turn] wrap-up round failed: %s", exc)
+            return ""
+        _accumulate_usage(usage, resp.usage)
+        return (resp.content or "").strip()
+
+    def _carry_chars(self, provider: Optional[Provider]) -> int:
+        """Characters of earlier tool results to replay into this turn's history."""
+        try:
+            frac = float(self.carry_fraction or 0)
+        except (TypeError, ValueError):
+            frac = 0.0
+        if frac <= 0:
+            return 0
+        from namma_agent.core.context_budget import context_window
+        window = context_window(provider or self.provider)
+        budget = int(window * frac * _CHARS_PER_TOKEN)
+        cap = int(self.carry_max_chars or 0)
+        return min(budget, cap) if cap > 0 else budget
 
     def _slash_skill(self, user_input: str):
         """``/<skill-name> rest`` at the start of a message invokes that skill:

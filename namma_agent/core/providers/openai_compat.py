@@ -78,6 +78,14 @@ class _ThinkTagSplitter:
             self._buf = ""
 
 
+def _estimate_usage(messages: list, tools, output: str) -> dict:
+    """Rough usage (~4 characters per token) for an endpoint that reports none."""
+    chars = len(json.dumps(messages, default=str)) + (len(json.dumps(tools, default=str))
+                                                      if tools else 0)
+    return {"input_tokens": max(1, chars // 4), "output_tokens": len(output) // 4,
+            "cache_read_tokens": 0, "estimated": True}
+
+
 class OpenAICompatProvider(Provider):
     name = "openai_compat"
 
@@ -485,6 +493,12 @@ class OpenAICompatProvider(Provider):
                 args = {"_json_error": str(exc), "_raw_args": slot["args"]}
             tool_calls.append(ToolCall(id=slot["id"], name=slot["name"], args=args))
 
+        if not usage:
+            # The endpoint sent no usage (no stream_options support): estimate it
+            # so the turn's footer isn't silently 0 — flagged as an estimate.
+            usage = _estimate_usage(body.get("messages") or [], body.get("tools"),
+                                    "".join(content_parts) + "".join(reasoning_parts)
+                                    + "".join(sl["args"] for sl in tool_acc.values()))
         return LLMResponse(
             content="".join(content_parts),
             tool_calls=tool_calls,

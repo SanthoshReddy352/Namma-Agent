@@ -32,6 +32,11 @@ data class SubRun(
     val stepLimit: Int = 0,
     /** The saved id of the prompt that started it (groups it under that prompt). */
     val promptTurnId: String? = null,
+    /** Phase 15.2: model rounds used (the limit counts these), why it stopped, its cost. */
+    val rounds: Int = 0,
+    val exitReason: String = "",
+    val cost: Double? = null,
+    val resumedFrom: String? = null,
 ) {
     val active: Boolean get() = status == "queued" || status == "running"
 }
@@ -62,6 +67,10 @@ fun parseRun(o: JsonObject): SubRun? {
         maxTokens = stats.i("max_tokens"),
         stepLimit = meta.i("step_limit"),
         promptTurnId = meta.s("prompt_turn_id").ifBlank { o.s("prompt_turn_id") }.ifBlank { null },
+        rounds = stats.i("rounds"),
+        exitReason = o.s("exit_reason"),
+        cost = stats.d("cost"),
+        resumedFrom = meta.s("resumed_from").ifBlank { null },
     )
 }
 
@@ -72,10 +81,13 @@ fun fmtTok(n: Int): String = when {
     else -> n.toString()
 }
 
-/** "1.2K tokens · budget 8K tokens · 12 rounds" — the run footer. */
+/** "15 / 15 rounds · 1.2K tokens · $0.021 · budget 8K tokens · 15 rounds" — the run footer. */
 fun runBudgetLine(r: SubRun): String {
     val bits = mutableListOf<String>()
+    if (r.rounds > 0) bits += if (r.stepLimit > 0) "${r.rounds} / ${r.stepLimit} rounds" else "${r.rounds} rounds"
     if (r.tokens > 0) bits += "${fmtTok(r.tokens)} tokens"
+    r.cost?.let { bits += if (it < 0.01) "$%.4f".format(it) else "$%.3f".format(it) }
+    if (r.resumedFrom != null) bits += "resumed"
     val budget = listOfNotNull(r.maxTokens.takeIf { it > 0 }?.let { "${fmtTok(it)} tokens" }, r.stepLimit.takeIf { it > 0 }?.let { "$it rounds" })
     if (budget.isNotEmpty()) bits += "budget " + budget.joinToString(" · ")
     return bits.joinToString(" · ")

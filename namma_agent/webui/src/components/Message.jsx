@@ -79,16 +79,61 @@ function EditBox({ initial, onCancel, onSave }) {
 // claude.ai-style: user messages in a soft bubble on the right; assistant
 // messages as full-width rich text (no bubble), with an "F" avatar. Each shows time.
 // "responded in 2.4s · 1,318 tokens" — per-turn stats shown under an assistant reply.
+export function fmtCost(usd) {
+  if (typeof usd !== "number") return "";
+  if (usd === 0) return "$0";
+  if (usd < 0.01) return `$${usd.toFixed(4)}`;
+  return `$${usd.toFixed(usd < 1 ? 3 : 2)}`;
+}
+
+const KIND_LABEL = { turn: "this reply", delegate: "sub-agents", compaction: "context summary",
+                     memory: "saving to memory", title: "chat title", summary: "chat summary",
+                     skill_capture: "skill drafting" };
+
+// The tooltip: what the numbers mean and where the tokens went (Phase 15.4).
+export function turnStatsTip(meta) {
+  const lines = ["Time to first token: from sending the prompt to the first word of the answer."];
+  const t = meta.timing;
+  if (t) {
+    const parts = [];
+    if (typeof meta.client_ttft === "number" && typeof meta.ttft === "number" && meta.client_ttft > meta.ttft) {
+      parts.push(`network ${(meta.client_ttft - meta.ttft).toFixed(1)}s`);
+    }
+    if (t.queue >= 0.05) parts.push(`waited ${t.queue.toFixed(1)}s for the previous reply`);
+    parts.push(`preparing ${t.prep.toFixed(1)}s`, `model ${t.model.toFixed(1)}s`);
+    lines.push(`Where it went: ${parts.join(", ")}.`);
+    // Owner decision D-8: approval waits are left out of the headline.
+    if (t.approval >= 0.05) lines.push(`Not counted: ${t.approval.toFixed(1)}s waiting for your approval.`);
+    if (typeof t.thinking_at === "number") lines.push(`The model started thinking at ${t.thinking_at.toFixed(1)}s.`);
+  }
+  lines.push(`Tokens: fresh input + output + cache writes for the whole turn${meta.by_kind?.delegate ? ", sub-agents included" : ""}.`);
+  if (meta.background?.tokens) lines.push(`Includes ${meta.background.tokens.toLocaleString()} tokens of work done after the reply (memory, title, summary).`);
+  if (meta.cached) lines.push(`${meta.cached.toLocaleString()} more were re-read from the prompt cache (billed at a fraction).`);
+  for (const [kind, b] of Object.entries(meta.by_kind || {})) {
+    lines.push(`· ${KIND_LABEL[kind] || kind}: ${(b.tokens || 0).toLocaleString()} tokens${typeof b.cost === "number" && b.cost ? `, ${fmtCost(b.cost)}` : ""}`);
+  }
+  if (meta.cost == null && meta.tokens) lines.push(`Cost unknown: no price for ${(meta.unpriced || []).join(", ") || "this model"} (add it under "pricing" in the config).`);
+  else if (meta.cost_partial) lines.push(`Cost leaves out ${(meta.unpriced || []).join(", ")} (no price set).`);
+  if (meta.estimated) lines.push("Some counts are estimates: the provider reported no usage.");
+  return lines.join("\n");
+}
+
 function TurnStats({ meta }) {
   if (!meta) return null;
   const bits = [];
-  if (typeof meta.ttft === "number") bits.push(`${meta.ttft.toFixed(1)}s to first token`);
-  if (meta.tokens) bits.push(`${meta.tokens.toLocaleString()} tokens`);
+  // The browser's own measure is what the user felt; the server's is the fallback
+  // (it's all a reloaded chat has).
+  const ttft = typeof meta.client_ttft === "number" ? meta.client_ttft : meta.ttft;
+  if (typeof ttft === "number") bits.push(`${ttft.toFixed(1)}s to first token`);
+  if (meta.tokens) bits.push(`${meta.estimated ? "~" : ""}${meta.tokens.toLocaleString()} tokens`);
+  if (typeof meta.cost === "number") {
+    const inr = typeof meta.cost_inr === "number" ? ` (₹${meta.cost_inr.toFixed(meta.cost_inr < 1 ? 2 : 1)})` : "";
+    bits.push(`${meta.cost_partial ? "≥" : ""}${fmtCost(meta.cost)}${inr}`);
+  }
+  const sub = meta.by_kind?.delegate?.tokens;
+  if (sub) bits.push(`incl. sub-agents ${sub.toLocaleString()}`);
   if (!bits.length) return null;
-  const tip = meta.cached
-    ? `Time to first token · new tokens billed this request (fresh input + output); ${meta.cached.toLocaleString()} more re-read from cache`
-    : "Time to first token · total tokens for this request";
-  return <span title={tip}>· {bits.join(" · ")}</span>;
+  return <span title={turnStatsTip(meta)} data-testid="turn-stats">· {bits.join(" · ")}</span>;
 }
 
 // Memoised (Phase 6): while a reply streams, only the message whose props

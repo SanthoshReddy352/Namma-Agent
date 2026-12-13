@@ -12,6 +12,7 @@ import ModelWizard from "../setup/ModelWizard.jsx";
 import { CollapsibleSection, Section } from "./shared.jsx";
 import { ProvidersTab } from "./ProvidersTab.jsx";
 import { ModelsTab } from "./ModelsTab.jsx";
+import PricingSection from "./PricingSection.jsx";
 
 export function DefaultModel({ refreshKey, onChanged }) {
   const [models, setModels] = useState(null);
@@ -56,6 +57,9 @@ export function ModelTab({ catalog, onSaved }) {
       </CollapsibleSection>
       <ProvidersTab key={`p${refresh}`} catalog={catalog} onSaved={changed} />
       <ModelsTab key={`m${refresh}`} onSaved={changed} />
+      <CollapsibleSection title="Prices" hint="Used for the cost under each reply. Claude models have built-in prices; add any other model here, in US dollars per million tokens. A model with no price shows “cost unknown”.">
+        <PricingSection />
+      </CollapsibleSection>
     </div>
   );
 }

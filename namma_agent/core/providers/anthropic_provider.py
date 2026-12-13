@@ -67,6 +67,11 @@ class AnthropicProvider(Provider):
                 out.append({"role": "assistant", "content": blocks})
             else:
                 out.append({"role": role, "content": m.get("content", "")})
+            if m.get("cache_breakpoint"):
+                # End of the chat history (Phase 15.3): cache it so the next turn
+                # re-reads the whole history, saved tool results included, from
+                # the cache instead of paying for it again.
+                AnthropicProvider._cache_last_block(out)
         # Cache the conversation prefix: drop an ephemeral breakpoint on the last
         # block so the next tool-loop step re-reads everything up to here from the
         # cache instead of re-billing it as fresh input. This is what stops a deep

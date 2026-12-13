@@ -36,6 +36,9 @@ EVENT_SCHEMA: dict[str, tuple[str, ...]] = {
     "turn_queued": ("session_id",),
     "turn_started": ("session_id",),
     "token": ("session_id", "text"),
+    # Phase 15.5: the model's first answer token (clients time it from their send).
+    "first_token": ("session_id",),
+    "turn_usage": ("session_id", "assistant_turn_id", "stats"),
     "thinking": ("session_id", "text"),
     "preamble": ("session_id", "text"),
     "tool_started": ("session_id", "tool"),

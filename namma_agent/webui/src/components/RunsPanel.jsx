@@ -20,6 +20,14 @@ import Markdown from "./Markdown.jsx";
 // Active runs can be cancelled (that cancels the whole subtree on the server).
 const ACTIVE = new Set(["queued", "running"]);
 
+// Why a run stopped, in words (Phase 15.2).
+const EXIT_LABEL = {
+  step_limit: "stopped: out of rounds",
+  token_budget: "stopped: out of tokens",
+  cancelled: "cancelled",
+  error: "error",
+};
+
 const STATUS_TONE = {
   queued: "bg-border",
   running: "bg-accent animate-pulse",
@@ -53,7 +61,7 @@ export function runBrief(r) {
   return `GOAL: ${r.goal || ""}${m.context ? `\n\nCONTEXT FROM THE MAIN AGENT:\n${m.context}` : ""}`;
 }
 
-export default function RunsPanel({ runs = [], docked = true, showHeader = true }) {
+export default function RunsPanel({ runs = [], docked = true, showHeader = true, onResume }) {
   const [showAll, setShowAll] = useState(false);
   const [openId, setOpenId] = useState(null);
   if (!runs.length) return null;
@@ -78,7 +86,7 @@ export default function RunsPanel({ runs = [], docked = true, showHeader = true 
       {shown.length > 0 && (
         <ul className={`${docked ? "max-h-[46vh] px-2 pb-2" : ""} overflow-y-auto space-y-1.5`}>
           {shown.map((r) => (
-            <RunCard key={r.id} run={r} open={openId === r.id} onToggle={() => setOpenId((id) => (id === r.id ? null : r.id))} />
+            <RunCard key={r.id} run={r} open={openId === r.id} onResume={onResume} onToggle={() => setOpenId((id) => (id === r.id ? null : r.id))} />
           ))}
         </ul>
       )}
@@ -86,7 +94,7 @@ export default function RunsPanel({ runs = [], docked = true, showHeader = true 
   );
 }
 
-function RunCard({ run: r, open, onToggle }) {
+function RunCard({ run: r, open, onToggle, onResume }) {
   const [busy, setBusy] = useState(false);
   const meta = r.meta || {};
   const trail = meta.trail || [];
@@ -121,13 +129,15 @@ function RunCard({ run: r, open, onToggle }) {
             <span className="block text-xs text-fg-subtle truncate">
               {meta.persona ? `${meta.persona.name} · ` : ""}{r.status}
               {r.role === "orchestrator" ? " · orchestrator" : ""}
-              {/* steps = tool calls; the limit counts model rounds (several calls each) */}
+              {/* rounds = model calls, against the round limit; tool calls are counted apart */}
+              {meta.stats?.rounds && meta.step_limit ? ` · ${meta.stats.rounds} / ${meta.step_limit} rounds`
+                : meta.step_limit ? ` · up to ${meta.step_limit} rounds` : ""}
               {r.steps ? ` · ${r.steps} tool call${r.steps === 1 ? "" : "s"}` : ""}
-              {meta.step_limit ? ` · up to ${meta.step_limit} rounds` : ""}
               {meta.stats?.tokens ? ` · ${fmtTok(meta.stats.tokens)} tokens` : ""}
               {meta.stats?.seconds != null && !live ? ` · ${fmtSecs(meta.stats.seconds)}` : ""}
               {r.current_tool ? ` · running ${r.current_tool}` : ""}
-              {r.exit_reason && r.exit_reason !== "completed" && !live ? ` · ${r.exit_reason}` : ""}
+              {r.exit_reason && r.exit_reason !== "completed" && !live ? ` · ${EXIT_LABEL[r.exit_reason] || r.exit_reason}` : ""}
+              {meta.resumed_from ? " · resumed" : ""}
             </span>
           </span>
           <IconChevronDown size={15} stroke={1.8} aria-hidden="true" className={`mt-1 shrink-0 text-fg-subtle transition-transform ${open ? "rotate-180" : ""}`} />
@@ -190,7 +200,7 @@ function RunCard({ run: r, open, onToggle }) {
               <div className="run-result text-sm max-h-[60vh] overflow-y-auto rounded-md bg-bg/40 px-2.5 py-2" data-testid="run-result">
                 <Markdown>{r.summary}</Markdown>
               </div>
-              <RunFooter run={r} />
+              <RunFooter run={r} onResume={onResume} />
             </Section>
           )}
           {r.child_session_id && <Transcript sessionId={r.child_session_id} live={live} />}
@@ -259,7 +269,7 @@ export const fmtSecs = (s) => (s >= 60 ? `${Math.floor(s / 60)}m ${Math.round(s 
 
 // The run's footer, like a chat reply's: copy the report, time to first
 // token, tokens (with cache reads), wall time, and the budget it ran under.
-export function RunFooter({ run: r }) {
+export function RunFooter({ run: r, onResume }) {
   const [copied, setCopied] = useState(false);
   const st = (r.meta || {}).stats || {};
   const limit = (r.meta || {}).step_limit;
@@ -270,6 +280,7 @@ export function RunFooter({ run: r }) {
   const bits = [];
   if (st.ttft != null) bits.push(`${Number(st.ttft).toFixed(1)}s to first token`);
   if (st.tokens) bits.push(`${fmtTok(st.tokens)} tokens${st.cached ? ` (${fmtTok(st.cached)} cached)` : ""}`);
+  if (typeof st.cost === "number") bits.push(st.cost < 0.01 ? `$${st.cost.toFixed(4)}` : `$${st.cost.toFixed(3)}`);
   if (st.seconds != null) bits.push(fmtSecs(st.seconds));
   const budget = [st.max_tokens ? `${fmtTok(st.max_tokens)} tokens` : "", limit ? `${limit} rounds` : ""].filter(Boolean).join(" · ");
   return (
@@ -280,6 +291,13 @@ export function RunFooter({ run: r }) {
       </button>
       {bits.length > 0 && <span>{bits.join(" · ")}</span>}
       {budget && <span>· budget {budget}</span>}
+      {r.status === "partial" && onResume && (
+        <button type="button" onClick={() => onResume(r)} data-testid="run-resume"
+                aria-label={`Resume sub-agent ${r.name || r.goal}`}
+                className="ml-auto rounded-md border border-border px-2 py-0.5 text-2xs text-fg hover:bg-surface-hover">
+          Resume
+        </button>
+      )}
     </div>
   );
 }

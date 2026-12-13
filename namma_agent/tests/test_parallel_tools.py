@@ -106,3 +106,42 @@ def test_allowlist_has_no_side_effecting_tools():
     for name in ("open_app", "memory_save", "update_todos", "render_diagram", "write_file",
                  "run_shell", "send_notification", "delegate_task", "background_task"):
         assert name not in PARALLEL_SAFE_TOOLS
+
+
+def test_several_delegate_calls_in_one_step_run_at_once():
+    """Live check (gpt-4.1-mini): "three sub-agents in parallel" came as three
+    delegate_task calls in one step and ran one after another."""
+    log = []
+    reg, _ = _registry(log)
+    lock = threading.Lock()
+    live = {"now": 0, "max": 0}
+
+    def child(args):
+        with lock:
+            live["now"] += 1
+            live["max"] = max(live["max"], live["now"])
+        time.sleep(0.3)
+        with lock:
+            live["now"] -= 1
+        return f"report {args.get('goal')}"
+    reg.register("delegate_task", "Delegate.", _OBJ, child)
+    calls = [ToolCall(id=f"d{i}", name="delegate_task", args={"goal": g})
+             for i, g in enumerate(("a", "b", "c"))]
+    prov = Scripted([LLMResponse(content="", tool_calls=calls), LLMResponse(content="done")])
+    t0 = time.monotonic()
+    res = Agent(prov, reg, Database(":memory:"), load_persona()).process_turn("go")
+    assert res.content == "done"
+    assert live["max"] == 3 and time.monotonic() - t0 < 0.8
+    tool_msgs = [m for m in prov.seen[1] if m.get("role") == "tool"]
+    assert [m["content"] for m in tool_msgs] == ["report a", "report b", "report c"]
+
+
+def test_delegate_mixed_with_other_tools_keeps_order():
+    log = []
+    reg, state = _registry(log)
+    reg.register("delegate_task", "Delegate.", _OBJ, lambda args: (log.append("delegate"), "ok")[1])
+    prov = Scripted([LLMResponse(content="", tool_calls=_calls("delegate_task", "read_file",
+                                                                "delegate_task")),
+                     LLMResponse(content="done")])
+    Agent(prov, reg, Database(":memory:"), load_persona()).process_turn("go")
+    assert log == ["delegate", "read_file", "delegate"] and state["max"] == 1
