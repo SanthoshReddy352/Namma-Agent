@@ -2,6 +2,7 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App.jsx";
 import QuickAsk from "./components/QuickAsk.jsx";
+import NudgeCard from "./components/NudgeCard.jsx";
 import { Agentation } from "agentation";
 import { installClickSounds } from "./sounds.js";
 import "highlight.js/styles/github.css";
@@ -21,10 +22,12 @@ installClickSounds();
 // Phase 19.1: the desktop's Quick Ask overlay window loads /quick — just the ask
 // box, no app shell.
 const quick = window.location.pathname === "/quick";
+// Phase 20.7: the desktop's nudge card window loads /nudge — just the card.
+const nudge = window.location.pathname === "/nudge";
 
 createRoot(document.getElementById("root")).render(
   <React.StrictMode>
-    {quick ? <QuickAsk /> : <App />}
-    {!quick && __NAMMA_AGENTATION__ && <Agentation />}
+    {quick ? <QuickAsk /> : nudge ? <NudgeCard /> : <App />}
+    {!quick && !nudge && __NAMMA_AGENTATION__ && <Agentation />}
   </React.StrictMode>
 );

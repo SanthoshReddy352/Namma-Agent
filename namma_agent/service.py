@@ -374,6 +374,9 @@ class NammaAgentService(SetupMixin, ConnectorsMixin):
         self.attention = Attention(self.db, self._deliver_nudge, lambda: self.config,
                                    context=self._attention_context)
         self.attention.on_logged = lambda row: self.broadcast.publish("nudge", {"nudge": row})
+        if self.comms is not None:
+            # Telegram's "Useful / Not useful" buttons under a nudge.
+            self.comms.telegram.on_nudge_feedback = self.nudge_feedback
         # Phase 20.4: the task tools work on the Tasks inbox in this database.
         from namma_agent.tools import tasks as _task_tools
 
@@ -1399,19 +1402,56 @@ class NammaAgentService(SetupMixin, ConnectorsMixin):
             results.append({"channel": "desktop", "ok": False, "error": str(exc)[:300]})
         return results
 
+    @staticmethod
+    def nudge_meta(cand) -> dict:
+        """What every surface needs to show and act on a nudge (Phase 20.7)."""
+        extra = cand.extra or {}
+        return {"nudge_id": extra.get("nudge_id", ""), "source": cand.source,
+                "category": cand.category, "why": extra.get("why", ""),
+                "decision": extra.get("decision", ""), "task_id": cand.task_id,
+                # Lock-screen card / spoken on earbuds: reminders you set and urgent
+                # nudges; never the brief or a routine digest.
+                "time_sensitive": cand.source not in ("brief", "routine") and (
+                    cand.source == "reminder" or cand.urgency >= 0.7)}
+
     def _deliver_nudge(self, cand) -> list[dict]:
-        """How the attention budget sends a nudge it decided to send now."""
+        """How the attention budget sends a nudge it decided to send now: the
+        messaging channels (Telegram with feedback buttons), the phone inbox (a
+        structured copy), and — when no messaging channel reached you — the
+        desktop overlay card, else a native notification."""
+        results: list[dict] = []
+        meta = self.nudge_meta(cand)
         if cand.source == "reminder":
-            results = []
             try:
                 self._speak(cand.body)
                 results.append({"channel": "voice", "ok": True, "error": ""})
             except Exception as exc:  # noqa: BLE001
                 results.append({"channel": "voice", "ok": False, "error": str(exc)[:300]})
-            if self.comms is not None and self.comms.any_available:
-                results += self.comms.send_results(cand.body)
+        text = cand.body if cand.source == "reminder" else f"{cand.icon} {cand.title}\n\n{cand.body}"
+        if self.comms is not None and self.comms.any_available:
+            try:
+                results += self.comms.send_nudge(text, cand.title, cand.body, meta)
+            except Exception as exc:  # noqa: BLE001
+                results.append({"channel": "messaging", "ok": False, "error": str(exc)[:300]})
+        if any(r.get("ok") and r.get("channel") not in ("app", "voice") for r in results):
             return results
-        return self._deliver(cand.icon, cand.title, cand.body)
+        if cand.source == "reminder" and any(r.get("ok") for r in results):
+            return results                              # spoken at the desk already
+        from namma_agent.core import desktop as _desktop
+        if _desktop.publish("desktop_nudge", {"title": f"{cand.icon} {cand.title}",
+                                              "body": cand.body[:600], **meta}):
+            results.append({"channel": "desktop", "ok": True, "error": ""})
+            return results
+        try:
+            from namma_agent.core.notifications import send_native_notification
+
+            ok = send_native_notification(f"{assistant_name(self.config)} — {cand.title}",
+                                          cand.body[:200])
+            results.append({"channel": "desktop", "ok": ok is not False,
+                            "error": "" if ok is not False else "no notifier available"})
+        except Exception as exc:  # noqa: BLE001 — delivery is best-effort
+            results.append({"channel": "desktop", "ok": False, "error": str(exc)[:300]})
+        return results
 
     def _attention_context(self) -> dict:
         """What the user is doing, for the interruption cost: in a meeting (the
@@ -1456,11 +1496,14 @@ class NammaAgentService(SetupMixin, ConnectorsMixin):
                      why: str = "", icon: str = "🔔", explicit: bool = False,
                      dedupe: str = "", task_id=None) -> dict:
         from namma_agent.core.attention import Candidate
+        from namma_agent.core.automation_runs import current_run
 
+        run = current_run()           # a routine/watcher/reminder run: link the nudge to it
         return self.attention.submit(Candidate(
             source=source, category=category, title=title, body=body, urgency=urgency,
             relevance=relevance, confidence=confidence, why=why, icon=icon,
-            explicit=explicit, dedupe=dedupe, task_id=task_id))
+            explicit=explicit, dedupe=dedupe, task_id=task_id,
+            extra={"run_id": getattr(run, "id", None)} if run is not None else {}))
 
     # -- Phase 20.4 / 20.8: tasks and draft-first actions ---------------------
 
@@ -1538,8 +1581,14 @@ class NammaAgentService(SetupMixin, ConnectorsMixin):
                 messages, tools=None, stream=False)
             return resp.content or ""
 
+        from namma_agent.config import data_dir
+        from namma_agent.core.travel import Travel
+
+        travel = Travel(cache_path=data_dir() / "geocode_cache.json")
         return {
             "events": lambda span: google.calendar_agenda(span)[0],
+            "bills": lambda: google.bill_mail(30)[0],
+            "travel": travel.minutes,
             "mail": lambda: google.gmail_list("is:unread category:primary", 10)[0],
             "weather": weather,
             "quiet_threads": lambda days: google.sent_without_reply(min_days=days)[0],
@@ -1566,7 +1615,7 @@ class NammaAgentService(SetupMixin, ConnectorsMixin):
         errors: list[str] = []
         hhmm = _re.compile(r"^([01]?\d|2[0-3]):[0-5]\d$")
         out = dict(self.config.get("proactivity") or {})
-        for key in ("enabled", "follow_ups", "commitments"):
+        for key in ("enabled", "follow_ups", "commitments", "bills"):
             if key in body:
                 out[key] = bool(body[key])
         if "daily_budget" in body:
@@ -1593,7 +1642,8 @@ class NammaAgentService(SetupMixin, ConnectorsMixin):
             out["brief"] = {"enabled": bool(b.get("enabled", True)),
                             "morning": str(b.get("morning") or ""),
                             "evening": str(b.get("evening") or ""),
-                            "location": str(b.get("location") or "").strip()[:80]}
+                            "location": str(b.get("location") or "").strip()[:80],
+                            "home": str(b.get("home") or "").strip()[:160]}
         if "weights" in body:
             w = {}
             for k, v in (body.get("weights") or {}).items():
@@ -1634,6 +1684,26 @@ class NammaAgentService(SetupMixin, ConnectorsMixin):
         until = _time.time() + float(minutes) * 60 if on and minutes else None
         self.attention.set_focus(bool(on), until)
         return {"ok": True, "focus": self.attention.focus_active()}
+
+    def device_context(self, dnd: bool) -> dict:
+        """A phone reporting Do Not Disturb (Phase 20.1): urgent-only while it's on."""
+        self.attention.set_device_focus(bool(dnd))
+        return {"ok": True, "focus": self.attention.focus_active(),
+                "focus_source": self.attention.focus_source()}
+
+    def run_opened(self, run_id: str) -> dict:
+        """You opened an automation run's result (Phase 16 history): the nudge that
+        carried it counts as opened."""
+        row = self.db.nudge_for_run(run_id)
+        if row is None:
+            return {"ok": False, "error": "no nudge for that run"}
+        if row.get("feedback"):
+            return {"ok": True, "nudge": row}            # a stronger signal already given
+        return self.nudge_feedback(row["id"], "opened")
+
+    def latest_brief(self) -> dict:
+        rows = self.db.list_nudges(limit=1, source="brief")
+        return {"brief": rows[0] if rows else None}
 
     def reset_attention_weights(self, category: str = "") -> dict:
         self.db.reset_weights(category or None)

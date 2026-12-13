@@ -122,6 +122,11 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_ask_info" />
         </receiver>
 
+        <!-- Phase 20: "Useful / Not useful" under a nudge notification. Only this app sends it. -->
+        <receiver
+            android:name=".work.NudgeFeedbackReceiver"
+            android:exported="false" />
+
         <activity
             android:name="com.journeyapps.barcodescanner.CaptureActivity"
             android:screenOrientation="fullSensor"

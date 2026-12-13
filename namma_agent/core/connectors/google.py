@@ -233,6 +233,33 @@ def recent_mail(days: int = 1, account: str = "", hub=None, limit: int = 25) -> 
     return out, res.get("account", "")
 
 
+#: Gmail search for bills and statements (Phase 20.3 brief).
+BILL_QUERY = ('newer_than:30d -in:sent (subject:(bill OR invoice OR statement OR "payment due" '
+              'OR "due date" OR "amount due" OR premium OR renewal) OR "amount due" OR "due date" '
+              'OR "payment due") -category:promotions -category:social')
+
+
+def bill_mail(days: int = 30, account: str = "", hub=None, limit: int = 20) -> tuple[list[dict], str]:
+    """Recent bill / statement mail with its text, for due-date parsing: id,
+    from, subject, date, text."""
+    hub = route(hub=hub)
+    q = BILL_QUERY.replace("newer_than:30d", f"newer_than:{int(days)}d")
+    res = _call(hub, "GET", "/gmail/v1/users/me/messages",
+                query={"q": q, "maxResults": max(1, min(int(limit), 50))}, account=account)
+    out = []
+    for m in (res.get("json") or {}).get("messages") or []:
+        mid = str(m.get("id") or "")
+        if not mid:
+            continue
+        msg = _call(hub, "GET", f"/gmail/v1/users/me/messages/{mid}", query={"format": "full"},
+                    account=account).get("json") or {}
+        payload = msg.get("payload") or {}
+        h = _headers(payload)
+        out.append({"id": mid, "from": h.get("from", ""), "subject": h.get("subject", ""),
+                    "date": h.get("date", ""), "text": _body_text(payload)[:4000]})
+    return out, res.get("account", "")
+
+
 def gmail_send(to: str, subject: str, body: str, account: str = "", hub=None) -> tuple[dict, str]:
     hub = route(write=True, hub=hub)
     msg = EmailMessage()

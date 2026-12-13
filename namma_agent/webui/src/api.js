@@ -142,6 +142,10 @@ export const nudgeFeedback = (id, outcome) =>
 export const setFocus = (on, minutes = 0) => cjson("/api/proactivity/focus", { on, minutes });
 export const resetAttentionWeights = (category = "") => cjson("/api/proactivity/weights/reset", { category });
 export const sendBriefNow = (slot = "morning") => cjson("/api/proactivity/brief", { slot });
+export const fetchLatestBrief = () => j("/api/proactivity/brief/latest");
+// Opening a run's result tells the attention budget its nudge was worth sending.
+export const markRunOpened = (runId) =>
+  cjson(`/api/proactivity/runs/${encodeURIComponent(runId)}/opened`, {}).catch(() => null);
 export const fetchTasks = (status = "", kind = "") =>
   j(`/api/tasks?status=${encodeURIComponent(status)}&kind=${encodeURIComponent(kind)}`);
 export const addTask = (body) => cjson("/api/tasks", body);

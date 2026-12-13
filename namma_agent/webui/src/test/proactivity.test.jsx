@@ -33,11 +33,15 @@ vi.mock("../api.js", async (orig) => ({
   nudgeFeedback: vi.fn(async () => ({ ok: true })),
   saveProactivity: vi.fn(async () => ({ ok: false, errors: ["quiet hours need start and end as HH:MM"] })),
   sendBriefNow: vi.fn(async () => ({ ok: true })),
+  fetchLatestBrief: vi.fn(async () => ({ brief: {
+    id: "b1", source: "brief", title: "☀️ Morning brief", created_at: NOW - 600,
+    body: "📅 Today\n- 10:00 Standup\n💳 Bills due\n- Airtel: bill · ₹1,299 · due Thu 17 Dec\n🌦 Sunny" } })),
 }));
 
 const api = await import("../api.js");
 const { default: TasksView, groupTasks, dueText } = await import("../views/TasksView.jsx");
 const { ProactivityTab } = await import("../components/settings/ProactivityTab.jsx");
+const { default: BriefCard, briefIsFresh } = await import("../components/BriefCard.jsx");
 
 describe("Tasks view", () => {
   it("groups tasks by what they need from you", () => {
@@ -80,5 +84,50 @@ describe("Settings → Proactivity", () => {
     const start = await screen.findByLabelText("Quiet hours start");
     fireEvent.change(start, { target: { value: "23:00" } });
     expect(await screen.findByText(/quiet hours need start and end/)).toBeTruthy();
+  });
+});
+
+describe("Brief card", () => {
+  it("shows a fresh brief, counts expanding as opened, and stays dismissed", async () => {
+    localStorage.clear();
+    const { unmount } = render(<BriefCard />);
+    expect(await screen.findByText("☀️ Morning brief")).toBeTruthy();
+    expect(screen.queryByText("🌦 Sunny")).toBeNull();                 // first four lines only
+    fireEvent.click(screen.getByRole("button", { name: /Show all 5 lines/ }));
+    expect(screen.getByText("🌦 Sunny")).toBeTruthy();
+    expect(api.nudgeFeedback).toHaveBeenCalledWith("b1", "opened");
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss the brief" }));
+    expect(screen.queryByTestId("brief-card")).toBeNull();
+    unmount();
+    render(<BriefCard />);
+    await waitFor(() => expect(api.fetchLatestBrief).toHaveBeenCalledTimes(2));
+    expect(screen.queryByTestId("brief-card")).toBeNull();
+  });
+
+  it("ignores a stale brief", () => {
+    expect(briefIsFresh({ created_at: NOW - 3600 }, NOW)).toBe(true);
+    expect(briefIsFresh({ created_at: NOW - 15 * 3600 }, NOW)).toBe(false);
+    expect(briefIsFresh(null, NOW)).toBe(false);
+  });
+});
+
+describe("Desktop nudge card", () => {
+  it("shows the shell's nudge and sends feedback", async () => {
+    const shell = { current: vi.fn(async () => ({ nudge_id: "n7", title: "Bill due Tue: Airtel", body: "₹1,299",
+                                                  why: "A bill is coming due", category: "bill", source: "bill" })),
+                    close: vi.fn(), hold: vi.fn(), resize: vi.fn(), open: vi.fn() };
+    window.nammaDesktop = { nudge: shell, onEvent: () => () => {} };
+    const { default: NudgeCard, routeFor } = await import("../components/NudgeCard.jsx");
+    render(<NudgeCard />);
+    expect(await screen.findByText("Bill due Tue: Airtel")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Why?" }));
+    expect(screen.getByText("A bill is coming due")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Not useful" }));
+    expect(api.nudgeFeedback).toHaveBeenCalledWith("n7", "not_useful");
+    expect(screen.getByText("Noted — fewer like that.")).toBeTruthy();
+    expect(routeFor({ category: "bill" })).toBe("/tasks");
+    expect(routeFor({ source: "brief", category: "brief" })).toBe("/");
+    expect(routeFor({ source: "watcher", category: "watcher" })).toBe("/settings/proactivity");
+    delete window.nammaDesktop;
   });
 });

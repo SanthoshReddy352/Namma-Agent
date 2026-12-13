@@ -1,9 +1,6 @@
 package com.namma.agent
 
 import android.app.Application
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.os.Build
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
@@ -22,14 +19,8 @@ class NammaApplication : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         state = AppState(this)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val nm = getSystemService(NotificationManager::class.java)
-            nm.createNotificationChannel(
-                NotificationChannel(InboxWorker.CHANNEL, "Messages from your agent", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                    description = "Routines, watchers and reminders your agent sends you"
-                }
-            )
-        }
+        // Messages, plus a time-sensitive channel (heads-up, full on the lock screen).
+        com.namma.agent.work.NudgeAlerts.createChannels(this)
         // Proactive messages (routines, watchers, reminders) are picked up in the
         // background every 15 minutes — Android's minimum for periodic work.
         WorkManager.getInstance(this).enqueueUniquePeriodicWork(

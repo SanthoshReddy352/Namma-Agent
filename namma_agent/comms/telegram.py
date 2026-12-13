@@ -993,6 +993,18 @@ class TelegramInbound(InboundBridge):
                                                                "message_id": msg["message_id"],
                                                                "reply_markup": {"inline_keyboard": []}})
         kind, _, rest = data.partition(":")
+        if kind == "nf":
+            # Phase 20: "Useful / Not useful" under a nudge teaches the budget.
+            nid, _, outcome = rest.partition(":")
+            hook = getattr(self._channel, "on_nudge_feedback", None)
+            if hook is not None and nid and outcome:
+                try:
+                    hook(nid, outcome)
+                    self._channel.send("Thanks — noted." if outcome == "acted"
+                                       else "Noted — fewer like that.")
+                except Exception as exc:  # noqa: BLE001 — a tap never breaks the bridge
+                    logger.warning("[telegram] nudge feedback failed: %s", exc)
+            return
         if kind == "pick":
             if self._pending_models is not None:
                 self._handle_model_selection(rest)

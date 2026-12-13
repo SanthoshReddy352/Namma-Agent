@@ -1713,6 +1713,19 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
         body = body or {}
         return service.set_focus(bool(body.get("on")), float(body.get("minutes") or 0))
 
+    @app.post("/api/proactivity/device")
+    def proactivity_device(body: dict):
+        """A phone's Do Not Disturb state (it re-reports while DND stays on)."""
+        return service.device_context(bool((body or {}).get("dnd")))
+
+    @app.post("/api/proactivity/runs/{run_id}/opened")
+    def proactivity_run_opened(run_id: str):
+        return service.run_opened(run_id)
+
+    @app.get("/api/proactivity/brief/latest")
+    def proactivity_latest_brief():
+        return service.latest_brief()
+
     @app.post("/api/proactivity/weights/reset")
     def proactivity_reset(body: Optional[dict] = None):
         return service.reset_attention_weights(str((body or {}).get("category") or ""))

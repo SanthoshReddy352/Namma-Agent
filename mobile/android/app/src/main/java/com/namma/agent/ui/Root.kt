@@ -54,6 +54,7 @@ import com.namma.agent.ui.components.NavItem
 import com.namma.agent.ui.screens.AutomationHistoryScreen
 import com.namma.agent.ui.screens.AutomationRunScreen
 import com.namma.agent.ui.screens.ChatsScreen
+import com.namma.agent.ui.screens.TasksScreen
 import com.namma.agent.ui.screens.ConnectScreen
 import com.namma.agent.ui.screens.DeviceMemoryScreen
 import com.namma.agent.ui.screens.DeviceModelSetup
@@ -105,7 +106,8 @@ class Nav(private val nav: NavHostController) {
 }
 
 @Composable
-fun NammaRoot(pairRequest: PairRequest?, onPairConsumed: () -> Unit, openSession: String?) {
+fun NammaRoot(pairRequest: PairRequest?, onPairConsumed: () -> Unit, openSession: String?,
+              openRoute: String? = null, onRouteConsumed: () -> Unit = {}) {
     val app = LocalApp.current
     val ready by app.ready.collectAsState()
     val link by app.link.collectAsState()
@@ -114,11 +116,11 @@ fun NammaRoot(pairRequest: PairRequest?, onPairConsumed: () -> Unit, openSession
         ConnectScreen(prefill = pairRequest, canCancel = link != null, onDone = onPairConsumed)
         return
     }
-    HomeShell(openSession)
+    HomeShell(openSession, openRoute, onRouteConsumed)
 }
 
 @Composable
-private fun HomeShell(openSession: String?) {
+private fun HomeShell(openSession: String?, openRoute: String?, onRouteConsumed: () -> Unit) {
     val app = LocalApp.current
     val navController = rememberNavController()
     val nav = remember(navController) { Nav(navController) }
@@ -139,6 +141,10 @@ private fun HomeShell(openSession: String?) {
 
     LaunchedEffect(link?.profile?.id) { link?.socket?.start() }
     LaunchedEffect(openSession) { if (!openSession.isNullOrBlank()) nav.chat(openSession) }
+    // A nudge notification's place (Phase 20): Tasks or the inbox.
+    LaunchedEffect(openRoute) {
+        if (!openRoute.isNullOrBlank() && !onDevice) { nav.go(openRoute); onRouteConsumed() }
+    }
     // Android 13+: proactive messages (routines, watchers) need notification permission.
     val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val ctx = LocalContext.current
@@ -194,6 +200,7 @@ private fun HomeShell(openSession: String?) {
                 composable("project/{id}") { e -> ProjectScreen(e.arguments?.getString("id").orEmpty(), nav) }
                 composable("topic/{id}") { e -> TopicScreen(e.arguments?.getString("id").orEmpty(), nav) }
                 composable("inbox") { InboxScreen(nav) }
+                composable("tasks") { TasksScreen(nav) }
                 composable("automations/{kind}/{id}") { e ->
                     AutomationHistoryScreen(e.arguments?.getString("kind").orEmpty(), e.arguments?.getString("id").orEmpty(), nav)
                 }

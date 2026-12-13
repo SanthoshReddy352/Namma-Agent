@@ -1,6 +1,6 @@
 import { createContext, lazy, Suspense, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { BrowserRouter, Routes, Route, Outlet, matchPath, useLocation, useNavigate } from "react-router-dom";
-import { fetchConfig, fetchOnboarding, fetchVersion, fileChat, getAuthToken, listProjects, looksLikePairingCode, pairThisBrowser, renameSession, setAuthToken, useNammaAgent } from "./api.js";
+import { fetchConfig, fetchOnboarding, fetchVersion, fileChat, getAuthToken, listProjects, looksLikePairingCode, nudgeFeedback, pairThisBrowser, renameSession, setAuthToken, useNammaAgent } from "./api.js";
 import Logo from "./components/Logo.jsx";
 import Sidebar from "./components/Sidebar.jsx";
 import PasswordPrompt from "./components/PasswordPrompt.jsx";
@@ -141,11 +141,15 @@ function Shell() {
       const n = e.detail?.nudge;
       if (!n || !["now", "explicit"].includes(n.decision) || n.source === "reminder") return;
       const first = String(n.body || "").split("\n").find((l) => l.trim()) || "";
+      // Acting on the toast counts as "opened" — it teaches the attention budget.
+      const opened = () => n.id && nudgeFeedback(n.id, "opened").catch(() => null);
       toast(`${n.title}${first ? ` — ${first.slice(0, 140)}` : ""}`, {
         duration: n.source === "brief" ? 15000 : 8000,
         action: n.task_id
-          ? { label: "Open Tasks", onClick: () => navigate("/tasks") }
-          : { label: "Why?", onClick: () => openSettingsRef.current("Proactivity") },
+          ? { label: "Open Tasks", onClick: () => { opened(); navigate("/tasks"); } }
+          : n.source === "brief"
+            ? { label: "Read", onClick: () => { opened(); navigate("/"); } }
+            : { label: "Why?", onClick: () => { opened(); openSettingsRef.current("Proactivity"); } },
       });
     };
     window.addEventListener("namma-open-session", onOpen);

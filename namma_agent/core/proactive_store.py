@@ -43,7 +43,8 @@ CREATE TABLE IF NOT EXISTS nudges (
     feedback    TEXT,                   -- acted | opened | dismissed | not_useful
     feedback_at REAL,
     dedupe      TEXT,
-    task_id     INTEGER
+    task_id     INTEGER,
+    run_id      TEXT                    -- the Phase 16 automation run it came from
 );
 CREATE INDEX IF NOT EXISTS idx_nudges_created ON nudges(created_at);
 CREATE INDEX IF NOT EXISTS idx_nudges_status ON nudges(status);
@@ -122,7 +123,7 @@ class ProactiveStoreMixin:
         nid = row.get("id") or uuid.uuid4().hex[:16]
         cols = ("id", "created_at", "source", "category", "title", "body", "urgency",
                 "relevance", "confidence", "weight", "cost", "score", "decision", "why",
-                "status", "delivery", "dedupe", "task_id")
+                "status", "delivery", "dedupe", "task_id", "run_id")
         vals = {**row, "id": nid, "created_at": row.get("created_at") or time.time()}
         vals["delivery"] = json.dumps(vals.get("delivery") or [], default=str)
         with self._lock:
@@ -131,6 +132,47 @@ class ProactiveStoreMixin:
                 [vals.get(c) for c in cols])
             self.conn.commit()
         return nid
+
+    def migrate_proactive(self) -> None:
+        """Columns added after the tables first shipped."""
+        with self._lock:
+            cols = {r[1] for r in self.conn.execute("PRAGMA table_info(nudges)")}
+            if "run_id" not in cols:
+                self.conn.execute("ALTER TABLE nudges ADD COLUMN run_id TEXT")
+                self.conn.commit()
+
+    def nudge_for_run(self, run_id: str) -> Optional[dict]:
+        if not run_id:
+            return None
+        with self._lock:
+            r = self.conn.execute("SELECT * FROM nudges WHERE run_id=? ORDER BY created_at DESC "
+                                  "LIMIT 1", (str(run_id),)).fetchone()
+        return _nudge(r) if r else None
+
+    def recent_own_text(self, since_iso: str, limit: int = 30) -> list[dict]:
+        """The user's own words since ``since_iso`` — chat messages on any channel
+        and project/learning notes — for the commitment tracker (Phase 20.6)."""
+        out: list[dict] = []
+        with self._lock:
+            turns = self.conn.execute(
+                "SELECT id, content, created_at FROM turns WHERE role='user' AND created_at>=? "
+                "ORDER BY id DESC LIMIT ?", (since_iso, int(limit))).fetchall()
+            notes = self.conn.execute(
+                "SELECT id, scope_type, content, updated_at FROM scope_memory WHERE updated_at>=? "
+                "ORDER BY id DESC LIMIT ?", (since_iso, int(limit))).fetchall()
+        for r in turns:
+            text = (r["content"] or "").strip()
+            # Skip one-word replies and the app's own machine-written turns.
+            if len(text) < 25 or text.startswith(("[", "/")):
+                continue
+            out.append({"id": f"turn:{r['id']}", "label": "You (chat message)", "sent": True,
+                        "from": "you", "to": "", "subject": "", "date": r["created_at"],
+                        "text": text[:1500]})
+        for r in notes:
+            out.append({"id": f"note:{r['id']}", "label": f"Your {r['scope_type']} note",
+                        "sent": True, "from": "you", "to": "", "subject": "",
+                        "date": r["updated_at"], "text": (r["content"] or "")[:1500]})
+        return out
 
     def update_nudge(self, nudge_id: str, **fields: Any) -> None:
         allowed = {"status", "delivery", "folded_at", "feedback", "feedback_at", "task_id"}

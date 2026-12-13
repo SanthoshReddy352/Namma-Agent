@@ -98,7 +98,7 @@ def _svc(tmp_path, **cfg):
                             db=Database(":memory:"))
     taskmod.register(reg)
     nudges = []
-    svc._deliver = lambda icon, name, content: nudges.append(name) or [{"channel": "desktop", "ok": True}]
+    svc.attention._deliver = lambda c: nudges.append(c.title) or [{"channel": "desktop", "ok": True}]
     svc.attention._context = lambda: {}
     return svc, reg, ran, nudges
 

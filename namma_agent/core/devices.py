@@ -25,6 +25,7 @@ Stdlib only (sqlite3 + secrets + hashlib).
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import secrets
 import sqlite3
@@ -99,6 +100,11 @@ class DeviceStore:
                 session_id TEXT DEFAULT ''
             );
         """)
+        # Phase 20: a nudge carries its id, category, why and urgency for the app
+        # (feedback buttons, lock-screen card, spoken nudges). Older stores lack it.
+        cols = {r[1] for r in self._conn.execute("PRAGMA table_info(notifications)")}
+        if "meta" not in cols:
+            self._conn.execute("ALTER TABLE notifications ADD COLUMN meta TEXT DEFAULT ''")
         self._conn.commit()
         self._fails: dict[str, list[float]] = {}
         # token_hash -> (device_id, cached_at) — keeps the auth check off disk.
@@ -268,7 +274,7 @@ class DeviceStore:
     # ── notification inbox (the "app" channel) ───────────────────────────
 
     def push(self, body: str, title: str = "", kind: str = "message",
-             session_id: str = "") -> int:
+             session_id: str = "", meta: Optional[dict] = None) -> int:
         body = (body or "").strip()
         if not body:
             return 0
@@ -279,9 +285,10 @@ class DeviceStore:
                 title, body = first.strip(), rest.strip()
         with self._lock:
             cur = self._conn.execute(
-                "INSERT INTO notifications (created, title, body, kind, session_id)"
-                " VALUES (?,?,?,?,?)",
-                (time.time(), title[:120], body[:8000], kind[:24], session_id or ""))
+                "INSERT INTO notifications (created, title, body, kind, session_id, meta)"
+                " VALUES (?,?,?,?,?,?)",
+                (time.time(), title[:120], body[:8000], kind[:24], session_id or "",
+                 json.dumps(meta) if meta else ""))
             nid = int(cur.lastrowid)
             self._conn.execute("DELETE FROM notifications WHERE id <= ?", (nid - INBOX_KEEP,))
             self._conn.commit()
@@ -292,9 +299,18 @@ class DeviceStore:
             rows = self._conn.execute(
                 "SELECT * FROM notifications WHERE id > ? ORDER BY id DESC LIMIT ?",
                 (int(after or 0), max(1, min(int(limit or 50), 200)))).fetchall()
-            return [{"id": r["id"], "created": r["created"], "title": r["title"],
-                     "body": r["body"], "kind": r["kind"], "session_id": r["session_id"] or ""}
-                    for r in rows]
+            out = []
+            for r in rows:
+                item = {"id": r["id"], "created": r["created"], "title": r["title"],
+                        "body": r["body"], "kind": r["kind"], "session_id": r["session_id"] or ""}
+                try:
+                    meta = json.loads(r["meta"]) if r["meta"] else None
+                except ValueError:
+                    meta = None
+                if isinstance(meta, dict):
+                    item["meta"] = meta
+                out.append(item)
+            return out
 
     def close(self) -> None:
         with self._lock:
@@ -320,6 +336,13 @@ class AppInboxChannel:
         if not self.available or not (text or "").strip():
             return False
         return self._store.push(text) > 0
+
+    def send_nudge(self, title: str, body: str, meta: dict) -> bool:
+        """A scored nudge (Phase 20) with what the app needs to act on it."""
+        if not self.available or not (body or title or "").strip():
+            return False
+        kind = "brief" if meta.get("source") == "brief" else "nudge"
+        return self._store.push(body or title, title=title, kind=kind, meta=meta) > 0
 
 
 # ── gateway helpers ──────────────────────────────────────────────────────

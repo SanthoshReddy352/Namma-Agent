@@ -9,6 +9,7 @@ import Timeline from "../components/Timeline.jsx";
 import Composer from "../components/Composer.jsx";
 import TodoPanel from "../components/TodoPanel.jsx";
 import RunsPanel from "../components/RunsPanel.jsx";
+import BriefCard from "../components/BriefCard.jsx";
 import { currentPromptRuns, currentPromptTodos } from "../promptGroups.js";
 import { draftKeyFor } from "../drafts.js";
 import { RenderSessionContext } from "../components/Visuals.jsx";
@@ -288,6 +289,8 @@ export default function ChatView() {
                   ))}
                 </div>
               )}
+              {/* Phase 20: today's brief, outside rooms. */}
+              {!room && <BriefCard />}
             </div>
           </div>
         ) : (

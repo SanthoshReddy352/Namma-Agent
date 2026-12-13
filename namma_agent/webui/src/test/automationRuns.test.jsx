@@ -31,6 +31,7 @@ vi.mock("../api.js", async (orig) => ({
     ...RUNS.find((r) => r.id === id), reply: "Here is your day, in full",
     steps: [{ kind: "tool", name: "web_search" }], tokens_in: 900, tokens_out: 120, cost: 0.0021,
   })),
+  markRunOpened: vi.fn(async () => null),
   retryAutomationRun: vi.fn(async () => ({ ok: true, run: {
     id: "r3", kind: "routine", automation_id: "1", name: "Morning brief", trigger: "manual",
     status: "succeeded", started_at: NOW, duration_ms: 9000 } })),

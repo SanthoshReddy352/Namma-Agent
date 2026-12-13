@@ -100,6 +100,10 @@ fun ChatsScreen(nav: Nav) {
                         style = MaterialTheme.typography.labelMedium, color = t.fgMuted)
                 }
             }
+            // Phase 20: your tasks, follow-ups and commitments (a server's; not on-device).
+            if (link?.isDevice != true) {
+                IconButton(onClick = { nav.go("tasks") }) { Icon(T.ListCheck, "Tasks", tint = t.fgMuted) }
+            }
             IconButton(onClick = { nav.go("inbox") }) { Icon(T.Bell, "Notifications from your agent", tint = t.fgMuted) }
         }
         DeskButton("New chat", icon = T.Pencil, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) { nav.chat() }

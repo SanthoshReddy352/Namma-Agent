@@ -4,7 +4,7 @@
 // window event (api.js re-broadcasts the /ws "automation_run" event).
 
 import { useCallback, useEffect, useState } from "react";
-import { getAutomationRun, listAutomationRuns, retryAutomationRun } from "../../api.js";
+import { getAutomationRun, listAutomationRuns, markRunOpened, retryAutomationRun } from "../../api.js";
 import Dialog from "../ui/Dialog.jsx";
 import DecisionWhy, { decisionHeadline } from "../DecisionWhy.jsx";
 import { Section } from "./shared.jsx";
@@ -119,7 +119,10 @@ export function RunItem({ run, showName = false, onRetried }) {
   const toggle = async () => {
     const next = !open;
     setOpen(next);
-    if (next && !detail) setDetail(await getAutomationRun(run.id));
+    if (next && !detail) {
+      setDetail(await getAutomationRun(run.id));
+      markRunOpened(run.id);         // looking at what it found teaches the attention budget
+    }
   };
   const retry = async () => {
     setBusy(true); setMsg("");

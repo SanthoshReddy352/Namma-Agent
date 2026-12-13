@@ -436,6 +436,9 @@ private fun BehaviorSettings(nav: Nav) {
 private fun NotificationSettings(nav: Nav) {
     val ctx = LocalContext.current
     val (cfg, _, save) = rememberSettings()
+    val app = LocalApp.current
+    val scope = rememberCoroutineScope()
+    val speakNudges by app.store.speakNudges.collectAsState(initial = true)
     SubScreen("Notifications", nav) {
         LazyColumn(contentPadding = PaddingValues(bottom = 40.dp)) {
             item { Hint("Routine results, watcher alerts and reminders reach this phone's inbox. The app checks it in the background every 15 minutes and shows a notification; while the app is open they arrive live.") }
@@ -447,6 +450,14 @@ private fun NotificationSettings(nav: Nav) {
                     ListRow("Open the inbox", "Everything your agent sent you", T.Notes, onClick = { nav.go("inbox") }, trailing = { Icon(T.ChevronRight, null) })
                 }
             }
+            item { SectionLabel("Nudges") }
+            item {
+                RowGroup {
+                    ToggleRow("Say urgent nudges out loud", speakNudges,
+                        "Only with earbuds, a headset or the car connected — never on the speaker") { v -> scope.launch { app.store.setSpeakNudges(v) } }
+                }
+            }
+            item { Hint("While this phone is on Do Not Disturb, your agent holds everything but urgent nudges. Time-sensitive ones show in full on the lock screen.") }
             if (cfg != null) {
                 item { SectionLabel("From the Learning Room") }
                 item {

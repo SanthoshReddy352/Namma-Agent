@@ -78,6 +78,7 @@ class ServerStore(private val context: Context) {
     private val kTheme = stringPreferencesKey("theme")
     private val kDark = stringPreferencesKey("dark")
     private val kAutoSpeak = stringPreferencesKey("auto_speak")
+    private val kSpeakNudges = stringPreferencesKey("speak_nudges")
     private val kTtsVoice = stringPreferencesKey("tts_voice")
     private val kTtsRate = stringPreferencesKey("tts_rate")
     private val kTtsPitch = stringPreferencesKey("tts_pitch")
@@ -91,6 +92,8 @@ class ServerStore(private val context: Context) {
     val theme: Flow<String> = context.dataStore.data.map { it[kTheme] ?: "dynamic" }
     val dark: Flow<String> = context.dataStore.data.map { it[kDark] ?: "system" }
     val autoSpeak: Flow<Boolean> = context.dataStore.data.map { it[kAutoSpeak] == "1" }
+    /** Phase 20: read urgent nudges aloud when earbuds or the car are connected (on unless turned off). */
+    val speakNudges: Flow<Boolean> = context.dataStore.data.map { it[kSpeakNudges] != "0" }
     /** Read-aloud voice, speed, pitch and per-language voices (Settings → Voice). */
     val voicePrefs: Flow<com.namma.agent.voice.VoicePrefs> = context.dataStore.data.map { p ->
         com.namma.agent.voice.VoicePrefs(
@@ -125,6 +128,7 @@ class ServerStore(private val context: Context) {
     suspend fun setTheme(theme: String) = context.dataStore.edit { it[kTheme] = theme }
     suspend fun setDark(mode: String) = context.dataStore.edit { it[kDark] = mode }
     suspend fun setAutoSpeak(on: Boolean) = context.dataStore.edit { it[kAutoSpeak] = if (on) "1" else "0" }
+    suspend fun setSpeakNudges(on: Boolean) = context.dataStore.edit { it[kSpeakNudges] = if (on) "1" else "0" }
     suspend fun setTtsVoice(name: String) = context.dataStore.edit { it[kTtsVoice] = name }
     suspend fun setTtsRate(rate: Float) = context.dataStore.edit { it[kTtsRate] = rate.toString() }
     suspend fun setTtsPitch(pitch: Float) = context.dataStore.edit { it[kTtsPitch] = pitch.toString() }

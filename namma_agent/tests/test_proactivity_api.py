@@ -24,7 +24,7 @@ def env(tmp_path, monkeypatch):
                                     "watchers": {"store_path": str(tmp_path / "w.json")}},
                             provider=ScriptedProvider([]), registry=ToolRegistry(),
                             db=Database(":memory:"))
-    svc._deliver = lambda icon, name, content: [{"channel": "desktop", "ok": True, "error": ""}]
+    svc.attention._deliver = lambda c: [{"channel": "desktop", "ok": True, "error": ""}]
     svc.attention._context = lambda: {}
     svc.proactive.sources = {}
     events = []
@@ -85,3 +85,30 @@ def test_confirming_a_commitment_remembers_it_and_dismissing_forgets(env):
     assert item["source"] == "commitment:m1:send-the-deck"
     c.patch(f"/api/tasks/{t['id']}", json={"status": "dismissed"})
     assert svc.engram.store.get_item(eid).get("expired_at")
+
+
+def test_phone_dnd_is_focus_that_lapses_and_never_ends_yours(env):
+    svc, c, _ = env
+    clock = [1000.0]
+    svc.attention._clock = lambda: clock[0]
+    out = c.post("/api/proactivity/device", json={"dnd": True}).json()
+    assert out["focus"] is True and out["focus_source"] == "phone"
+    clock[0] += 21 * 60                                         # the phone went quiet
+    assert svc.attention.focus_active() is False
+    svc.set_focus(True, 30)
+    c.post("/api/proactivity/device", json={"dnd": False})
+    assert svc.attention.focus_source() == "you"
+
+
+def test_opening_a_runs_result_counts_as_opened(env):
+    svc, c, _ = env
+    with svc.run_recorder.run("routine", 7, "Morning news") as run:
+        svc._deliver_routine("Morning news", "headlines")
+    row = svc.db.nudge_for_run(run.id)
+    assert row is not None and row["run_id"] == run.id
+    out = c.post(f"/api/proactivity/runs/{run.id}/opened").json()
+    assert out["ok"] and out["nudge"]["feedback"] == "opened"
+    assert c.post("/api/proactivity/runs/nope/opened").json()["ok"] is False
+    assert c.get("/api/proactivity/brief/latest").json() == {"brief": None}
+    c.post("/api/proactivity/brief", json={"slot": "morning"})
+    assert c.get("/api/proactivity/brief/latest").json()["brief"]["source"] == "brief"

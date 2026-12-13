@@ -1,7 +1,7 @@
 // The main process's subscription to the backend's event bus (/ws).
 //
 // The backend publishes desktop_notify {title, body, action} and
-// desktop_command {action, ...} on its process-wide broadcast when
+// desktop_command {action, ...} (and desktop_nudge, Phase 20) on its process-wide broadcast when
 // NAMMA_DESKTOP=1; every /ws client gets them. We connect like the web UI does,
 // "resume" from the hello's sequence number (so replay and live events can't
 // interleave), and reconnect with backoff while the backend is alive, resuming
@@ -52,7 +52,7 @@ class Bus {
         return;
       }
       if (typeof msg.seq === "number") this.seq = msg.seq;
-      if (msg.type === "desktop_notify" || msg.type === "desktop_command") {
+      if (msg.type === "desktop_notify" || msg.type === "desktop_command" || msg.type === "desktop_nudge") {
         try { this.onEvent(msg); } catch (e) { this.log(`bus handler: ${e.message}`); }
       }
     };

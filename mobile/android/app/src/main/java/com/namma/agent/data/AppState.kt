@@ -98,6 +98,25 @@ class AppState(context: Context) {
     private fun newLink(p: ServerProfile, url: String): Link =
         if (p.isDevice) Link(p, "", ServerProfile.DEVICE_URL, device) else Link(p, TokenVault.open(p.tokenEnc), url)
 
+    /** Phase 20: tell the active server whether the phone is on Do Not Disturb. */
+    fun reportDnd(ctx: android.content.Context) {
+        val l = _link.value ?: return
+        if (l.isDevice) return
+        scope.launch { com.namma.agent.work.NudgeAlerts.reportDnd(ctx.applicationContext, l.api) }
+    }
+
+    /** Feedback on a nudge to the server that sent it (a notification tap or button). */
+    fun nudgeFeedback(serverId: String, nudgeId: String, outcome: String) {
+        scope.launch {
+            val (servers, _) = store.snapshot()
+            val s = servers.firstOrNull { it.id == serverId && !it.isDevice } ?: return@launch
+            runCatching {
+                Api(s.url, TokenVault.open(s.tokenEnc))
+                    .post("/api/proactivity/nudges/$nudgeId/feedback", jsonOf("outcome" to outcome))
+            }
+        }
+    }
+
     fun refreshConfig(l: Link? = _link.value) {
         l ?: return
         scope.launch {

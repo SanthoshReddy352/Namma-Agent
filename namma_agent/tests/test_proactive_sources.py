@@ -25,8 +25,14 @@ def _svc(tmp_path, **cfg):
         submitted.append(cand)
         return real_submit(cand)
     svc.attention.submit = spy
-    svc._deliver = lambda icon, name, content: sent.append((icon, name)) or [
-        {"channel": "desktop", "ok": True, "error": ""}]
+    real_deliver = svc.attention._deliver
+
+    def deliver(cand):
+        if cand.source == "reminder":
+            return real_deliver(cand)                   # voice path, exercised for real
+        sent.append((cand.icon, cand.title))
+        return [{"channel": "desktop", "ok": True, "error": ""}]
+    svc.attention._deliver = deliver
     svc._attention_context = lambda: {}
     svc.attention._context = lambda: {}
     return svc, submitted, sent

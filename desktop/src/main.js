@@ -32,6 +32,7 @@ const { LEGACY_DEV_SHORTCUTS, STRAY_SHORTCUTS, toastIdentity } = require("./toas
 const { attachContextMenu } = require("./contextMenu");
 const windowState = require("./windowState");
 const quickAsk = require("./quickask");
+const nudgeCard = require("./nudgecard");
 const capture = require("./capture");
 
 // Wayland: global shortcuts go through the desktop's GlobalShortcuts portal (19.3).
@@ -395,6 +396,56 @@ async function quickScreenshot() {
   }
 }
 
+// ── the nudge card (Phase 20.7) ────────────────────────────────────────────
+// A small always-on-top card in the corner for a nudge that reached you nowhere
+// else. It loads /nudge from the backend (the shell adds the token), shows the
+// nudge, and the page itself sends Useful / Not useful / opened to the backend.
+
+let nudgeWin = null;
+let nudgeCurrent = null;
+let nudgeTimer = null;
+const getNudgeWin = () => (nudgeWin && !nudgeWin.isDestroyed() ? nudgeWin : null);
+const isNudgeSender = (e) => { const w = getNudgeWin(); return !!w && e.sender === w.webContents; };
+
+function createNudgeWindow() {
+  if (getNudgeWin() || !backend || !backend.url) return getNudgeWin();
+  nudgeWin = new BrowserWindow({
+    ...nudgeCard.cardBounds(screen.getPrimaryDisplay().workArea), show: false, frame: false,
+    transparent: true, resizable: false, movable: false, alwaysOnTop: true, skipTaskbar: true,
+    focusable: true, fullscreenable: false, minimizable: false, maximizable: false, hasShadow: false,
+    backgroundColor: "#00000000", title: `${appName()} — Nudge`,
+    webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  nudgeWin.setAlwaysOnTop(true, "floating");
+  nudgeWin.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  nudgeWin.webContents.on("will-navigate", (e) => e.preventDefault());
+  nudgeWin.loadURL(`${backend.url}/nudge`);
+  nudgeWin.on("closed", () => { nudgeWin = null; });
+  return nudgeWin;
+}
+
+function hideNudge() {
+  clearTimeout(nudgeTimer);
+  nudgeCurrent = null;
+  const w = getNudgeWin();
+  if (w && w.isVisible()) w.hide();
+}
+
+function showNudge(msg) {
+  const main = getWindow();
+  const payload = nudgeCard.cardPayload(msg);
+  if (!nudgeCard.shouldShowCard(payload, { mainFocused: !!(main && main.isVisible() && main.isFocused()) })) return;
+  const w = getNudgeWin() || createNudgeWindow();
+  if (!w) { showNotification({ title: payload.title, body: payload.body }); return; }
+  nudgeCurrent = payload;
+  w.setBounds(nudgeCard.cardBounds(screen.getPrimaryDisplay().workArea, w.getBounds().height));
+  w.webContents.send("desktop:event", { type: "nudge", nudge: payload });
+  w.showInactive();                       // never steals focus from what you're doing
+  clearTimeout(nudgeTimer);
+  const ms = nudgeCard.cardDuration(payload);
+  if (ms) nudgeTimer = setTimeout(hideNudge, ms);
+}
+
 function sendToPage(ev) {
   const w = getWindow();
   if (!w || isBootPage(w.webContents)) { pendingLink = ev; return; }
@@ -513,6 +564,11 @@ function onBusEvent(msg) {
   if (msg.type === "desktop_notify") {
     log(`notify: ${String(msg.title || "").slice(0, 80)}`);
     showNotification(msg);
+    return;
+  }
+  if (msg.type === "desktop_nudge") {
+    log(`nudge: ${String(msg.source || "")}`);
+    showNudge(msg);
     return;
   }
   if (msg.type !== "desktop_command") return;
@@ -932,6 +988,22 @@ function registerIpc() {
   ipcMain.handle("notify", (_e, opts = {}) => showNotification(opts));
   // Quick Ask: the overlay page only.
   ipcMain.handle("quick:hide", (e) => { if (isQuickSender(e)) hideQuick(); });
+  // The nudge card (Phase 20.7): only its own window may use these.
+  ipcMain.handle("nudge:current", (e) => (isNudgeSender(e) ? nudgeCurrent : null));
+  ipcMain.handle("nudge:close", (e) => { if (isNudgeSender(e)) hideNudge(); });
+  ipcMain.handle("nudge:hold", (e) => { if (isNudgeSender(e)) clearTimeout(nudgeTimer); });
+  ipcMain.handle("nudge:resize", (e, h) => {
+    const w = getNudgeWin();
+    if (!isNudgeSender(e) || !w) return;
+    w.setBounds(nudgeCard.cardBounds(screen.getPrimaryDisplay().workArea, h));
+  });
+  ipcMain.handle("nudge:open", (e, route) => {
+    if (!isNudgeSender(e)) return;
+    hideNudge();
+    showWindow();
+    const r = safeRoute(String(route || "/"));
+    if (r) sendToPage({ type: "navigate", route: r });
+  });
   ipcMain.handle("quick:resize", (e, h) => {
     if (!isQuickSender(e)) return;
     quickHeight = Number(h) || quickAsk.MIN_HEIGHT;

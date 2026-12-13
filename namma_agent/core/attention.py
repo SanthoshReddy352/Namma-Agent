@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import threading
 import time
+import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, Callable, Optional
@@ -41,11 +42,13 @@ DEFAULTS: dict = {
     "now_threshold": 0.30,
     "batch_threshold": 0.08,
     "weights": {},                       # manual per-category multipliers
-    "brief": {"enabled": True, "morning": "08:00", "evening": "19:00", "location": ""},
+    "brief": {"enabled": True, "morning": "08:00", "evening": "19:00", "location": "",
+              "home": ""},                # home address → the morning commute line (opt-in)
     "auto_categories": [],               # Phase 20.8: drafts in these run on their own
     "follow_up_days": 3,                 # Phase 20.5
     "follow_ups": True,
     "commitments": True,                 # Phase 20.6
+    "bills": True,                       # bills due, from mail (brief + a nudge 2 days out)
 }
 
 #: Interruption costs (subtracted from the base score).
@@ -128,7 +131,8 @@ class Attention:
         self._context = context
         self._clock = clock
         self._lock = threading.RLock()
-        self._focus_until = 0.0              # set by the phone (DND) or the desktop
+        self._focus_until = 0.0              # focus you started (Settings, desktop timer)
+        self._device_focus_until = 0.0       # Do Not Disturb reported by a phone
         self.on_logged: Optional[Callable[[dict], None]] = None   # e.g. a live UI event
 
     # -- settings and state ------------------------------------------------------
@@ -143,11 +147,24 @@ class Attention:
         return datetime.fromtimestamp(self._clock()).astimezone()
 
     def set_focus(self, on: bool, until: Optional[float] = None) -> None:
-        """Do-not-disturb from the phone (Android DND/focus) or the desktop."""
+        """Focus the user started (Settings → Proactivity, the desktop timer)."""
         self._focus_until = (float(until) if until else self._clock() + 8 * 3600) if on else 0.0
 
+    def set_device_focus(self, on: bool, ttl: float = 20 * 60) -> None:
+        """Do Not Disturb reported by a phone. It lapses after ``ttl`` unless the
+        phone reports it again, so a phone that goes quiet never leaves you muted;
+        turning it off on the phone never ends focus you started yourself."""
+        self._device_focus_until = self._clock() + float(ttl) if on else 0.0
+
     def focus_active(self) -> bool:
-        return self._focus_until > self._clock()
+        now = self._clock()
+        return self._focus_until > now or self._device_focus_until > now
+
+    def focus_source(self) -> str:
+        now = self._clock()
+        if self._focus_until > now:
+            return "you"
+        return "phone" if self._device_focus_until > now else ""
 
     def weight(self, category: str) -> float:
         learned = weight_from(self.db.weight_counts(category))
@@ -239,6 +256,11 @@ class Attention:
             d = self.decide(cand)
             decision = d["decision"]
             delivery: list = []
+            # The id exists before delivery so every channel can carry it (feedback
+            # buttons on Telegram and the phone, the desktop overlay's "Why?").
+            nid = uuid.uuid4().hex[:16]
+            cand.extra = {**(cand.extra or {}), "nudge_id": nid, "why": d["why"],
+                          "decision": decision, "score": d["score"]}
             status = {"batch": "batched", "drop": "dropped"}.get(decision, "delivered")
             if decision in ("now", "explicit"):
                 try:
@@ -247,12 +269,13 @@ class Attention:
                     delivery = [{"channel": "attention", "ok": False, "error": str(exc)[:300]}]
                 if delivery and not any(x.get("ok") for x in delivery):
                     status = "failed"
-            nid = self.db.add_nudge({
-                "created_at": self._clock(), "source": cand.source, "category": cand.category, "title": cand.title[:200],
+            self.db.add_nudge({
+                "id": nid, "created_at": self._clock(), "source": cand.source, "category": cand.category, "title": cand.title[:200],
                 "body": cand.body[:8000], "urgency": cand.urgency, "relevance": cand.relevance,
                 "confidence": cand.confidence, "weight": d["weight"], "cost": d["cost"],
                 "score": d["score"], "decision": decision, "why": d["why"], "status": status,
-                "delivery": delivery, "dedupe": cand.dedupe, "task_id": cand.task_id})
+                "delivery": delivery, "dedupe": cand.dedupe, "task_id": cand.task_id,
+                "run_id": (cand.extra or {}).get("run_id")})
             logger.info("[attention] %s %s/%s → %s (%.2f)", cand.source, cand.category,
                         cand.title[:50], decision, d["score"])
             if self.on_logged is not None:
@@ -307,7 +330,8 @@ class Attention:
         return {"settings": st, "pushes_today": self.pushes_today(),
                 "budget": int(st["daily_budget"]),
                 "quiet_now": in_quiet_hours(self.now(), st["quiet_hours"]),
-                "focus": self.focus_active(), "held": len(self.pending_batch()),
+                "focus": self.focus_active(), "focus_source": self.focus_source(),
+                "held": len(self.pending_batch()),
                 "weights": self.weights()}
 
 

@@ -330,7 +330,10 @@ private fun AutomationRow(o: JsonObject, kind: String, icon: androidx.compose.ui
 @Composable
 fun InboxScreen(nav: Nav) {
     val app = LocalApp.current
+    val actions = rememberActions()
     val data = rememberLoaded { it.get("/api/devices/inbox?limit=100").objs("notifications") }
+    // Phase 20: nudges you rated here, so their buttons give way to a thank-you.
+    val rated = remember { androidx.compose.runtime.mutableStateMapOf<String, String>() }
     LaunchedEffect(data.value) {
         val top = data.value?.firstOrNull()?.l("id") ?: return@LaunchedEffect
         app.link.value?.profile?.id?.let { app.store.setInboxSeen(it, top) }
@@ -344,11 +347,30 @@ fun InboxScreen(nav: Nav) {
                     Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(16.dp)) {
                             Row {
+                                if (n.s("kind") == "brief") Text("Brief · ", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                                 Text(n.s("title").ifBlank { "Message" }, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                                 Text(relativeTime((n.l("created") * 1000)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Spacer(Modifier.size(6.dp))
                             com.namma.agent.ui.components.Markdown(n.s("body"))
+                            val meta = com.namma.agent.data.nudgeMeta(n)
+                            if (meta != null) {
+                                if (meta.why.isNotBlank()) Text("Why: ${meta.why}", style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+                                val done = rated[meta.nudgeId]
+                                if (done != null) Text(done, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 6.dp))
+                                else Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    TextButton(onClick = {
+                                        actions.run { it.post("/api/proactivity/nudges/${meta.nudgeId}/feedback", jsonOf("outcome" to "acted")) }
+                                        rated[meta.nudgeId] = "Thanks — noted."
+                                    }) { Text("Useful") }
+                                    TextButton(onClick = {
+                                        actions.run { it.post("/api/proactivity/nudges/${meta.nudgeId}/feedback", jsonOf("outcome" to "not_useful")) }
+                                        rated[meta.nudgeId] = "Noted — fewer like that."
+                                    }) { Text("Not useful") }
+                                    if (com.namma.agent.data.Nudges.routeFor(meta) == "tasks") TextButton(onClick = { nav.go("tasks") }) { Text("Open Tasks") }
+                                }
+                            }
                         }
                     }
                 }

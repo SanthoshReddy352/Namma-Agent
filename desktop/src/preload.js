@@ -51,6 +51,14 @@ contextBridge.exposeInMainWorld("nammaDesktop", {
       ...(typeof opts?.shortcut === "string" ? { shortcut: opts.shortcut } : {}),
       ...(typeof opts?.selection === "boolean" ? { selection: opts.selection } : {}) }),
   },
+  // The nudge card (Phase 20.7): only its own window may use these; the shell checks.
+  nudge: {
+    current: () => ipcRenderer.invoke("nudge:current"),
+    close: () => ipcRenderer.invoke("nudge:close"),
+    hold: () => ipcRenderer.invoke("nudge:hold"),
+    resize: (h) => ipcRenderer.invoke("nudge:resize", Number(h) || 0),
+    open: (route) => ipcRenderer.invoke("nudge:open", String(route || "/")),
+  },
   onEvent: (cb) => {
     if (typeof cb !== "function") return () => {};
     listeners.add(cb);

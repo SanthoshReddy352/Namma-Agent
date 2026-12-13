@@ -147,6 +147,29 @@ class CommsManager:
             out.append({"channel": name, "ok": ok, "error": err})
         return out
 
+    def send_nudge(self, text: str, title: str, body: str, meta: dict) -> list[dict]:
+        """Send a scored nudge (Phase 20) to every available channel, reported like
+        :meth:`send_results`. Telegram gets "Useful / Not useful" buttons (the tap
+        teaches the attention budget) and the phone inbox a structured copy; the
+        rest get the plain text."""
+        nid = str(meta.get("nudge_id") or "")
+        out: list[dict] = []
+        for name, ch in self._channels().items():
+            if not ch.available:
+                continue
+            try:
+                if name == "app" and hasattr(ch, "send_nudge"):
+                    ok = bool(ch.send_nudge(title, body, meta))
+                elif name == "telegram" and nid and hasattr(ch, "send_menu"):
+                    ok = bool(ch.send_menu(text, nudge_keyboard(nid)))
+                else:
+                    ok = bool(ch.send(text))
+                err = "" if ok else "not ready"
+            except Exception as exc:  # noqa: BLE001
+                ok, err = False, str(exc)[:300]
+            out.append({"channel": name, "ok": ok, "error": err})
+        return out
+
     def send_each(self, text: str, channel: str = "all") -> list[str]:
         """Send to one named channel or 'all'; return the names that actually
         dispatched. A configured-but-not-ready channel (e.g. WhatsApp QR before it's
@@ -239,3 +262,11 @@ class CommsManager:
             bridge.stop()
         self._inbound = []
         self._webhooks = {}
+
+
+def nudge_keyboard(nudge_id: str) -> dict:
+    """Telegram inline buttons under a nudge: callback ``nf:<id>:<outcome>``."""
+    return {"inline_keyboard": [[
+        {"text": "👍 Useful", "callback_data": f"nf:{nudge_id}:acted"[:64]},
+        {"text": "👎 Not useful", "callback_data": f"nf:{nudge_id}:not_useful"[:64]},
+    ]]}

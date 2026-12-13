@@ -95,7 +95,9 @@ export function ProactivityTab() {
         </div>
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span className="text-fg-muted">Focus</span>
-          {data.focus
+          {data.focus && data.focus_source === "phone"
+            ? <span className="text-xs text-fg-muted">Your phone is on Do Not Disturb.</span>
+            : data.focus
             ? <button type="button" className={_btnGhost} onClick={() => setFocus(false).then(load)}>End focus</button>
             : [30, 60, 120].map((m) => (
                 <button key={m} type="button" className={_btnGhost} onClick={() => setFocus(true, m).then(load)}>{m < 60 ? `${m} min` : `${m / 60} h`}</button>
@@ -116,6 +118,15 @@ export function ProactivityTab() {
           <input aria-label="Weather location" defaultValue={brief.location || ""} placeholder="City (empty = no weather)"
                  onBlur={(e) => save({ brief: { location: e.target.value } })} className={`${_pinput} max-w-[14rem]`} />
         </label>
+        <label className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="text-fg-muted">Leave-by time from</span>
+          <input aria-label="Home address" defaultValue={brief.home || ""} placeholder="Home address (empty = off)"
+                 onBlur={(e) => save({ brief: { home: e.target.value } })} className={`${_pinput} max-w-[18rem]`} />
+        </label>
+        <p className="text-xs text-fg-subtle">
+          With a home address, the morning brief says when to leave for your first in-person meeting. Your
+          home and the meeting place are looked up with OpenStreetMap (Nominatim and the OSRM router).
+        </p>
         <div className="flex gap-2">
           <button type="button" className={_btn} onClick={async () => { const o = await sendBriefNow("morning"); setMsg(o?.ok ? "Brief sent." : (o?.error || "Couldn't send it.")); load(); }}>
             Send a brief now
@@ -124,11 +135,12 @@ export function ProactivityTab() {
         </div>
       </Section>
 
-      <Section title="Mail follow-ups"
-               hint="Needs the Google connector. Threads you started with no reply become a follow-up with a draft; promises in your mail become commitments you confirm.">
+      <Section title="Mail follow-ups, commitments and bills"
+               hint="Needs the Google connector. Threads you started with no reply become a follow-up with a draft; promises in your mail, chats and notes become commitments you confirm; bills in your mail show in the brief and nudge you two days before they're due.">
         <ToggleCard rows={[
           { id: "fu", label: `Suggest follow-ups after ${st.follow_up_days || 3} days without a reply`, checked: st.follow_ups !== false, onChange: (v) => save({ follow_ups: v }) },
-          { id: "cm", label: "Track commitments found in mail", checked: st.commitments !== false, onChange: (v) => save({ commitments: v }) },
+          { id: "cm", label: "Track commitments found in mail, chats and notes", checked: st.commitments !== false, onChange: (v) => save({ commitments: v }) },
+          { id: "bl", label: "Watch for bills coming due", checked: st.bills !== false, onChange: (v) => save({ bills: v }) },
         ]} />
       </Section>
 

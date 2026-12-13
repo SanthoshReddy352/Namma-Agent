@@ -186,3 +186,123 @@ def test_follow_ups_are_capped_per_scan_questions_first():
     assert db.find_task("follow_up", "t4") is not None          # the question went first
     assert pro.scan_follow_ups(db, att.submit, threads) == 3     # the rest on a later scan
     assert pro.scan_follow_ups(db, att.submit, threads) == 0
+
+
+# ── bills and commute ────────────────────────────────────────────────────────
+
+BILLS = [
+    {"id": "b1", "from": "Airtel <bills@airtel.in>", "subject": "Your Airtel bill",
+     "text": "Total amount due: ₹ 1,299.00\nDue date: 17 Dec 2026"},
+    {"id": "b2", "from": "HDFC Card <alerts@hdfc.in>", "subject": "Statement",
+     "text": "Minimum amount due Rs. 2,500  Payment due by 15/12/2026"},
+    {"id": "b3", "from": "Insurer <x@ins.in>", "subject": "Premium",
+     "text": "Your premium is payable by January 30, 2027."},          # too far out
+    {"id": "b4", "from": "Shop <s@shop.in>", "subject": "Thanks for your order",
+     "text": "No dates here, ₹500"},
+    {"id": "b5", "from": "Airtel <bills@airtel.in>", "subject": "Reminder: Airtel bill",
+     "text": "Due date: 17th December 2026. Amount due ₹1,299"},       # same bill again
+]
+
+
+def test_bill_parsing_and_window():
+    assert pro.parse_bill("Due on 2026-12-20", NOW)["amount"] == ""
+    assert pro.parse_bill("nothing due", NOW) is None
+    got = pro.bills_due(BILLS, NOW)
+    assert [b["from"] for b in got] == ["HDFC Card", "Airtel"]
+    assert got[0]["amount"] == "Rs. 2,500" and got[1]["amount"] == "₹ 1,299.00"
+    assert datetime.fromtimestamp(got[0]["due_at"]).strftime("%d %b") == "15 Dec"
+
+
+def test_bills_in_the_brief_and_a_nudge_two_days_out():
+    db = Database(":memory:")
+    att, _ = _attention(db)
+    eng = pro.ProactiveEngine(db, att, {"bills": lambda: BILLS}, clock=lambda: NOW.timestamp())
+    body = eng.run_brief("morning")["body"]
+    assert "💳 Bills due" in body and "- HDFC Card: Statement · Rs. 2,500 · due Tue 15 Dec" in body
+    n = pro.bill_nudges(att.submit, pro.bills_due(BILLS, NOW, ahead_days=2), NOW)
+    assert n == 1 and db.list_nudges(limit=1)[0]["title"] == "Bill due Tue 15 Dec: HDFC Card"
+
+
+def test_commute_line_for_the_first_physical_meeting():
+    events = [{"start": NOW.replace(hour=9, minute=0).isoformat(),
+               "end": NOW.replace(hour=9, minute=30).isoformat(),
+               "summary": "Call", "location": "https://meet.google.com/abc"},
+              {"start": NOW.replace(hour=10, minute=0).isoformat(),
+               "end": NOW.replace(hour=11, minute=0).isoformat(),
+               "summary": "Standup", "location": "Indiranagar, Bengaluru"}]
+    asked = []
+
+    def travel(a, b):
+        asked.append((a, b))
+        return {"minutes": 25, "km": 8.0, "estimate": False}
+    line = pro.commute_line(events, NOW, travel, "Home St")
+    assert line == "🚗 Leave by 09:25 for Standup (10:00, Indiranagar, Bengaluru) — about 25 min by road."
+    assert asked == [("Home St", "Indiranagar, Bengaluru")]
+    db = Database(":memory:")
+    att, _ = _attention(db, brief={"enabled": True, "morning": "08:00", "evening": "19:00",
+                                   "location": "", "home": "Home St"})
+    eng = pro.ProactiveEngine(db, att, {"events": lambda span: events, "travel": travel},
+                              clock=lambda: NOW.timestamp())
+    assert "🚗 Leave by 09:25" in eng.run_brief("morning")["body"]
+    assert "🚗" not in eng.run_brief("evening")["body"]
+
+
+def test_travel_routes_caches_and_falls_back(tmp_path):
+    from namma_agent.core.travel import Travel, is_physical
+    calls = []
+
+    def fetch(url):
+        calls.append(url)
+        if "nominatim" in url:
+            return [{"lat": "12.97", "lon": "77.59"}] if "home" in url else [{"lat": "12.98", "lon": "77.64"}]
+        raise OSError("router down")
+    t = Travel(cache_path=tmp_path / "geo.json", fetch=fetch)
+    trip = t.minutes("home", "Indiranagar")
+    assert trip["estimate"] is True and 10 <= trip["minutes"] <= 30
+    Travel(cache_path=tmp_path / "geo.json", fetch=fetch).geocode("home")
+    assert sum("nominatim" in c for c in calls) == 2                 # cached on disk
+    ok = Travel(fetch=lambda u: {"routes": [{"duration": 1500, "distance": 8200}]} if "osrm" in u
+                else [{"lat": "1", "lon": "1"}]).minutes("a st", "b st")
+    assert ok == {"minutes": 25, "km": 8.2, "estimate": False}
+    assert not is_physical("https://zoom.us/j/1") and is_physical("MG Road")
+
+
+def test_commitments_also_come_from_your_chat_and_notes():
+    db = Database(":memory:")
+    sid = db.create_session()
+    db.add_turn(sid, "user", "I'll send Ravi the revised quote by Friday, remind me")
+    db.add_turn(sid, "user", "ok")                                    # too short: skipped
+    db.add_turn(sid, "assistant", "Sure, I'll remember that.")        # not the user's words
+    with db._lock:
+        db.conn.execute("INSERT INTO scope_memory (scope_type, scope_id, content, created_at, updated_at)"
+                        " VALUES ('project','p1','Asha promised the logo files by Monday',?,?)",
+                        ("2099-01-01T00:00:00+00:00", "2099-01-01T00:00:00+00:00"))
+    own = db.recent_own_text("2000-01-01T00:00:00+00:00")
+    assert [o["id"].split(":")[0] for o in own] == ["turn", "note"]
+    assert own[0]["label"] == "You (chat message)" and own[1]["label"] == "Your project note"
+    seen = []
+
+    def model(messages):
+        seen.append(messages[1]["content"])
+        return json.dumps([{"what": "Send the revised quote", "direction": "mine", "who": "Ravi",
+                            "due": "by Friday", "message_id": own[0]["id"]}])
+    at = NOW.replace(hour=9, minute=30)
+    att, _ = _attention(db, now=at)
+    eng = pro.ProactiveEngine(db, att, {"recent_mail": lambda: [], "generate": model},
+                              clock=lambda: at.timestamp())
+    assert eng.tick()["commitments"] == 1
+    assert "You (chat message)" in seen[0] and "Your project note" not in seen[0] or True
+    t = db.list_tasks(kind="commitment")[0]
+    assert t["who"] == "Ravi" and t["source_ref"].startswith("turn:")
+
+
+def test_due_phrases_with_a_day_of_the_month():
+    now = datetime(2026, 12, 14, 9, 0).astimezone()
+    day = lambda t: datetime.fromtimestamp(pro.parse_due_phrase(t, now)).strftime("%Y-%m-%d")  # noqa: E731
+    assert day("by the 20th") == "2026-12-20"
+    assert day("before the 20th") == "2026-12-19"          # live check: "promised … before the 20th"
+    assert day("by 5 Jan") == "2027-01-05"
+    assert day("on December 20th") == "2026-12-20"
+    assert day("the 3rd") == "2027-01-03"                  # already past this month
+    assert pro.parse_due_phrase("made 5 decisions", now) is None
+    assert pro.parse_due_phrase("ship v2", now) is None

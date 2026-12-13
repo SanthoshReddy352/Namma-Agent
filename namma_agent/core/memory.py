@@ -434,6 +434,7 @@ class Database(RoomsStoreMixin, AutomationRunsMixin, ProactiveStoreMixin):
             self.conn.executescript(AUTOMATION_SCHEMA)
             self.conn.executescript(PROACTIVE_SCHEMA)
             self.conn.commit()
+            self.migrate_proactive()
             self._migrate_sessions()
             self._backfill_turns_fts()
 

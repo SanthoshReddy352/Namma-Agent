@@ -11,7 +11,7 @@
 "use strict";
 
 const PROTOCOL = "namma";
-const ROUTES = /^\/(?:$|projects(?:\/[\w.-]+)?$|learning(?:\/[\w.-]+)?$|memory$|settings(?:\/[a-z-]+)?$)/;
+const ROUTES = /^\/(?:$|projects(?:\/[\w.-]+)?$|learning(?:\/[\w.-]+)?$|memory$|tasks$|settings(?:\/[a-z-]+)?$)/;
 
 function parseDeepLink(raw) {
   if (typeof raw !== "string" || !raw.toLowerCase().startsWith(`${PROTOCOL}:`)) return null;
