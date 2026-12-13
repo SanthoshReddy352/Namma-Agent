@@ -155,6 +155,10 @@ browser:
   # Default profile, minus caches) into a dedicated dir it can drive safely.
   use_system_profile: true        # reuse your REAL browser logins (copied once into profile_dir-<browser>)
   profile_dir: ~/.namma_agent/browser-profile   # base dir for the driveable profile copy
+  # Say so when the agent drives the browser: its user agent gains "NammaAgent/<version>
+  # (AI agent acting for its user)" and automation isn't masked. Off by default because
+  # some sites block self-identified agents (and video playback needs the masking).
+  identify_as_agent: false
 
 # ── Background services (opt-in: "everything visible" by default) ───
 scheduler:
@@ -235,6 +239,25 @@ learning:
   notify_progress: true           # Telegram/Discord ping when a module completes (needs comms)
   nudge_after_days: 3             # "it's been a while" nudge for idle topics (0 disables;
                                   # the nudge thread rides scheduler.run_in_background)
+# ── Action gate (Phase 17) ───  (also in Settings → Rules)
+# Every tool call gets a decision before it runs. Always on: hard blocks (trades,
+# moving money, someone else's account, account security, accepting terms) and the
+# per-chat canary. With no rule, destructive tools ask and the rest run, as before.
+policy:
+  quote_check: true               # Auto mode / owner channels / only_when_asked: run an
+                                  # action only if your own words in the chat ask for it
+                                  # (one extra model call per such action)
+  # checker_model: ""             # model profile id for the quote check (default: the chat's model)
+  taint: true                     # a recipient/URL/amount/path copied from web, email,
+                                  # MCP or document content (not from you) always asks
+  # Standing rules; the most specific match wins, ties go to the stricter level.
+  # level: auto | only_when_asked | ask | never
+  # match on: tool (name or glob), connector (toolset or MCP server), domain,
+  # recipient (glob), amount_max / amount_min.
+  rules: []
+  #  - {id: mail-family, level: auto, tool: gmail_send, recipient: "*@family.example"}
+  #  - {id: no-shell, level: never, tool: run_shell}
+  #  - {id: github-ask, level: ask, connector: github}
 comms:
   inbound_enabled: true           # reply to Telegram messages (needs NAMMA_TELEGRAM_TOKEN + CHAT_ID; polling thread)
   # Owner chats run risky tools without asking (auto). "ask" shows Allow / Deny

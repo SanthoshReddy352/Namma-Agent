@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { downloadChat, searchChats } from "../api.js";
 import Logo from "./Logo.jsx";
 import { isDesktop } from "../desktop.js";
+import { useNarrow } from "../useNarrow.js";
 import { IconAffiliate, IconChevronRight, IconDots, IconDownload, IconEdit, IconFolder, IconPencil, IconSchool, IconSearch, IconSettings, IconTrash, IconX } from "@tabler/icons-react";
 import ProfileRail from "./shell/ProfileRail.jsx";
 
@@ -12,14 +13,21 @@ import ProfileRail from "./shell/ProfileRail.jsx";
 // (highlighted medallion + name) sits on its own row below, so nothing
 // squeezes the toggle. Nav: New chat · Projects · Learning Room · Memory, then
 // search + Recent chats, the profile rail, and Settings.
-export default function Sidebar({ sessions, projects = [], busySessions = [], onNew, onOpen, onDelete, onRename, onFile, onConfirm, onOpenSettings, onManagePersonas, collapsed, onToggle, name = "Namma Agent" }) {
+export default function Sidebar({ sessions, projects = [], busySessions = [], onNew, onOpen, onDelete, onRename, onFile, onConfirm, onOpenSettings, onManagePersonas, onCollapsedChange, name = "Namma Agent" }) {
   const [pinned, setPinned] = useState(() => localStorage.getItem("namma-sidebar-pinned") !== "false");
+  // Below 768px an open 256px sidebar would leave the chat ~120px, so it starts
+  // closed there and opening it doesn't change the saved desktop pin.
+  const narrow = useNarrow(768);
+  const narrowRef = useRef(narrow);
+  narrowRef.current = narrow;
+  const [openOnNarrow, setOpenOnNarrow] = useState(false);
   // Cross-chat search: ≥2 chars swaps the Recent list for grouped results.
   const [query, setQuery] = useState("");
   const [results, setResults] = useState(null); // null = not searching
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const expanded = pinned;
+  const expanded = narrow ? openOnNarrow : pinned;
+  useEffect(() => { onCollapsedChange?.(!expanded); }, [expanded]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const q = query.trim();
@@ -32,8 +40,8 @@ export default function Sidebar({ sessions, projects = [], busySessions = [], on
   }, [query]);
 
   function togglePin() {
+    if (narrowRef.current) { setOpenOnNarrow((o) => !o); return; }
     setPinned((p) => { localStorage.setItem("namma-sidebar-pinned", String(!p)); return !p; });
-    onToggle?.();
   }
   // Phase 9: the titlebar's sidebar button (Hermes layout) toggles the pin.
   useEffect(() => {

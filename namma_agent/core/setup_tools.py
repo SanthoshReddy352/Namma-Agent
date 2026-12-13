@@ -25,6 +25,9 @@ SETUP_TOOLS = (
     "mcp_detect", "mcp_add_server", "mcp_remove_server", "mcp_list_servers",
     "mcp_registry_search",
     "integration_status", "gws_auth_login", "mail_add_account", "mail_test_account",
+    "connector_catalog", "connector_connect", "connector_status", "connector_accounts",
+    "connector_test", "connector_disconnect", "connector_set_client", "connector_discover",
+    "connector_save_custom", "connector_addon",
     "web_search", "web_extract",
 )
 
@@ -74,7 +77,7 @@ def server_from_args(args: dict) -> dict:
     server entry (still to be validated)."""
     srv = dict(args.get("server") or {}) if isinstance(args.get("server"), dict) else {}
     for key in ("name", "url", "command", "args", "transport", "type", "headers", "env", "cwd",
-                "connect_timeout"):
+                "connect_timeout", "auth"):
         val = args.get(key)
         if val not in (None, "", [], {}) and key not in srv:
             srv[key] = val
@@ -167,6 +170,11 @@ def setup_context(service) -> str:
         state = it.get("state") or "?"
         extra = f"; needs {', '.join(it['needs'])}" if it.get("needs") and state != "ok" else ""
         lines.append(f"- {it.get('label') or it.get('id')}: {state}{extra}")
+    conns = st.get("connectors") or []
+    lines.append("- Connectors: " + ("; ".join(
+        f"{c['title']} ({', '.join((a.get('label') or a['id']) + (' default' if a.get('default') else '') + (' ok' if (a.get('health') or {}).get('ok') else ' untested' if not a.get('health') else ' FAILING') for a in c['accounts'])}; "
+        f"read {'on' if c.get('read') else 'off'}, write {'on' if c.get('write') else 'off'})"
+        for c in conns) if conns else "none connected"))
     if presets:
         lines.append("")
         lines.append("WHAT YOU CAN SET UP. Match what the user names to one of these and follow it:")
@@ -183,6 +191,9 @@ def setup_context(service) -> str:
     except Exception:  # noqa: BLE001
         pass
     lines.append("- AI providers: setup_catalog kind \"providers\" lists them all.")
+    lines.append("- Connectors (OAuth sign-in): google, microsoft, notion, slack, github, todoist, "
+                 "spotify, zoom, dropbox, OAuth MCP servers, and any other service via "
+                 "connector_discover / connector_save_custom. connector_catalog has the details.")
     lines.append("- ANY OTHER MCP server the user names (not in the list above): find its official "
                  "setup with mcp_registry_search and/or web_search, then mcp_add_server with name + "
                  "url (remote) or name + command (local); a key only if its docs require one.")
@@ -286,7 +297,9 @@ def register_setup_tools(registry: ToolRegistry, service) -> None:
         if kind == "mail":
             from namma_agent.tools.mail import MAIL_PRESETS
             return ToolResult(ok=True, content=_j(MAIL_PRESETS))
-        return ToolResult(ok=False, content="", error="kind must be providers, mcp or mail")
+        if kind == "connectors" and registry.get("connector_catalog") is not None:
+            return registry.get("connector_catalog").handler({})
+        return ToolResult(ok=False, content="", error="kind must be providers, mcp, mail or connectors")
 
     def request_secret(args: dict) -> ToolResult:
         name = str(args.get("name") or "").strip()
@@ -402,11 +415,23 @@ def register_setup_tools(registry: ToolRegistry, service) -> None:
     def integration(args: dict) -> ToolResult:
         want = (args.get("id") or "").lower()
         rows = service.setup_integrations(check_gws=(not want or want == "google"))
+        rows = [_google_via_connector(service, r) if r.get("id") == "google" else r for r in rows]
         if want:
             rows = [r for r in rows if r.get("id") == want] or rows
         return ToolResult(ok=True, content=_j(rows))
 
     def gws_login(_args: dict) -> ToolResult:
+        # Phase 18.12: Google signs in through the Connector Hub (the sign-in card) when
+        # an OAuth client is available; the gws CLI is the fallback. Kept under the old
+        # name so existing chats and skills keep working.
+        hub = getattr(service, "hub", None)
+        if hub is not None and registry.get("connector_connect") is not None:
+            try:
+                usable = not hub.needs_client(hub.spec("google"))
+            except Exception:  # noqa: BLE001
+                usable = False
+            if usable:
+                return registry.get("connector_connect").handler({"connector": "google"})
         exe = shutil.which("gws") or shutil.which("gws.exe")
         if not exe:
             return ToolResult(ok=False, content="", error=(
@@ -454,8 +479,8 @@ def register_setup_tools(registry: ToolRegistry, service) -> None:
         category="setup")
     reg("setup_catalog", "Options to offer: 'providers' (AI model providers + where to get a "
         "key), 'mcp' (curated MCP server presets and their fields), 'mail' (email provider "
-        "presets).", {"type": "object", "properties": {"kind": {
-            "type": "string", "enum": ["providers", "mcp", "mail"]}}, "required": ["kind"]},
+        "presets), 'connectors' (OAuth connectors).", {"type": "object", "properties": {"kind": {
+            "type": "string", "enum": ["providers", "mcp", "mail", "connectors"]}}, "required": ["kind"]},
         catalog, category="setup")
     reg("request_secret", "Show the user a SECURE input for one credential (API key, token, "
         "app password). The value goes straight to the vault; you never see it. Never ask "
@@ -500,6 +525,9 @@ def register_setup_tools(registry: ToolRegistry, service) -> None:
             "command": {"type": "array", "items": {"type": "string"},
                         "description": "local server, e.g. [\"npx\", \"-y\", \"@scope/pkg\"]"},
             "headers": {"type": "object"}, "env": {"type": "object"},
+            "auth": {"type": "string", "enum": ["oauth"],
+                     "description": "\"oauth\" for a remote server that signs in with OAuth "
+                                    "(MCP authorization): the user signs in from a card, no token"},
             "server": {"type": "object"},
             "replace": {"type": "boolean"}}}, add_server, destructive=True, category="setup")
     reg("mcp_registry_search", "Search the official MCP Registry for a server by name. Returns "
@@ -530,6 +558,264 @@ def register_setup_tools(registry: ToolRegistry, service) -> None:
     reg("mail_test_account", "Sign in to an email account's IMAP and SMTP (reads and sends "
         "nothing).", {"type": "object", "properties": {"account": {"type": "string"}}},
         mail_test, category="setup")
+    register_connector_setup_tools(registry, service)
+
+
+def signin_card(service, cid: str, start: dict) -> str:
+    """The ```signin fence the chat renders as a "Sign in to <service>" card."""
+    hub = service.hub
+    spec = hub.spec(cid)
+    scopes = [spec.scope_notes.get(s, s) for s in spec.scopes] or ["what the service grants by default"]
+    card = {"connector": cid, "title": spec.title, "mode": start.get("mode"),
+            "scopes": scopes[:12], **hub.tokens.toggles(cid),
+            "write_ops": [o.name for o in spec.operations if o.writes][:12]}
+    for k in ("authorize_url", "user_code", "verification_uri", "verification_uri_complete",
+              "flow_id", "interval", "field", "kind", "label"):
+        if start.get(k):
+            card[k] = start[k]
+    return "```signin\n" + json.dumps(card, ensure_ascii=False) + "\n```"
+
+
+def _on_remote_channel() -> bool:
+    """True while a Telegram / WhatsApp / Signal / Discord / Slack message is being
+    handled (its bridge installs a channel approver for the turn)."""
+    from namma_agent.core.interactive import get_channel_approver
+    return get_channel_approver() is not None
+
+
+def _remote_signin(service, cid: str, res: dict) -> str:
+    """Phase 18.12: sign-in from a messaging channel. The card can't render there, so
+    the user gets the device code (watched in the background until it's approved) or
+    the provider's sign-in link: single-use, bound to this sign-in's state, which
+    expires in 10 minutes."""
+    from namma_agent.comms.rich import signin_text
+    spec = service.hub.spec(cid)
+    mode = res.get("mode")
+    if mode == "device":
+        service.connector_device_watch(cid, res["flow_id"], float(res.get("interval") or 5),
+                                       float(res.get("expires_in") or 600))
+        card = {"connector": cid, "title": spec.title, "mode": "device", **{
+            k: res[k] for k in ("user_code", "verification_uri", "verification_uri_complete") if res.get(k)}}
+        tail = ("The app finishes the connection as soon as they approve. When they say done, "
+                "call connector_test before saying it works.")
+    elif mode == "redirect":
+        card = {"connector": cid, "title": spec.title, "mode": "redirect",
+                "authorize_url": res.get("authorize_url", "")}
+        tail = "When they say done, call connector_test before saying it works."
+        if re.match(r"^http://(127\.0\.0\.1|localhost|\[::1\])", str(res.get("redirect_uri") or "")):
+            tail = ("The sign-in returns to this computer (" + str(res.get("redirect_uri")) + "), so it "
+                    "only completes in a browser on the machine running the assistant. Say that "
+                    "plainly. " + tail)
+    else:
+        card = {"connector": cid, "title": spec.title, "mode": mode}
+        tail = "Keys are never sent over chat."
+    return ("Send the user this exactly as written (don't shorten the link; it works once):\n\n"
+            + signin_text(card) + "\n\n" + tail)
+
+
+def _google_via_connector(service, row: dict) -> dict:
+    """integration_status's google row, with the Google connector folded in: when it's
+    signed in, Google is ready whatever gws says (Phase 18.12)."""
+    hub = getattr(service, "hub", None)
+    if hub is None:
+        return row
+    try:
+        accounts = hub.tokens.accounts("google")
+        needs_client = hub.needs_client(hub.spec("google"))
+    except Exception:  # noqa: BLE001
+        return row
+    row = dict(row)
+    if accounts:
+        who = ", ".join(a.get("identity") or a.get("id") for a in accounts)
+        row.update(status="ready", ready=True, via="connector",
+                   detail=f"Signed in through Settings → Connectors as {who}.",
+                   next_step="Call connector_test with connector \"google\" to check it works.")
+    else:
+        row["connector"] = ("Google can also be signed in from the chat: call connector_connect "
+                            "with connector \"google\" (no gws needed)."
+                            if not needs_client else
+                            "The Google connector needs an OAuth client first (connector_catalog).")
+    return row
+
+
+def register_connector_setup_tools(registry: ToolRegistry, service) -> None:
+    """Phase 18.12: Setup mode drives every connector through the Connector Hub."""
+    if getattr(service, "hub", None) is None:
+        return
+    hub = service.hub
+    from namma_agent.core.connectors.hub import ConnectorError
+
+    def fail(exc) -> ToolResult:
+        return ToolResult(ok=False, content="", error=str(exc))
+
+    def catalog(_args: dict) -> ToolResult:
+        rows = [{"id": c["id"], "title": c["title"], "kind": c["kind"], "custom": c["custom"],
+                 "connected": c["connected"], "needs_client": c["needs_client"],
+                 "device_flow": c["has_device_flow"], "description": c["description"][:140],
+                 "docs_url": c["docs_url"]} for c in service.connectors_overview()["connectors"]]
+        return ToolResult(ok=True, content=_j({
+            "connectors": rows,
+            "other_services": "Any other service can be connected too: connector_discover finds "
+                              "its OAuth endpoints (or look them up in its developer docs), then "
+                              "connector_save_custom saves it."}))
+
+    def connect(args: dict) -> ToolResult:
+        cid = str(args.get("connector") or "")
+        remote = _on_remote_channel()
+        device = bool(args.get("device"))
+        if remote and not device:
+            # Telegram / WhatsApp / Signal: a device code works from any phone.
+            try:
+                device = bool(hub.spec(cid).device_url)
+            except ConnectorError:
+                device = False
+        res = service.connector_connect(cid, str(args.get("account_label") or ""), device=device)
+        if not res.get("ok"):
+            return fail(res.get("error") or "couldn't start the sign-in")
+        if remote:
+            return ToolResult(ok=True, content=_remote_signin(service, cid, res))
+        if res["mode"] == "secret":
+            spec = hub.spec(cid)
+            return ToolResult(ok=True, content=(
+                f"{spec.title} uses a {spec.kind.replace('_', ' ')}, not OAuth. The user pastes it "
+                "into the card below; you never see it.\n" + signin_card(service, cid, res)))
+        hint = ("Tell the user to press the button and approve; the card turns to Connected by "
+                "itself. Then call connector_test before saying it works.")
+        if res["mode"] == "device":
+            hint = (f"Tell the user to open {res.get('verification_uri')} and enter code "
+                    f"{res.get('user_code')}; the card polls until they approve. Then call "
+                    "connector_test before saying it works.")
+        return ToolResult(ok=True, content=hint + "\n" + signin_card(service, cid, res))
+
+    def status(_args: dict) -> ToolResult:
+        return ToolResult(ok=True, content=_j(hub.status() or "no connectors are connected yet"))
+
+    def accounts(args: dict) -> ToolResult:
+        cid = str(args.get("connector") or "")
+        try:
+            hub.spec(cid)
+        except ConnectorError as exc:
+            return fail(exc)
+        rows = [{k: a.get(k) for k in ("id", "label", "identity", "default", "scopes", "health")}
+                for a in hub.tokens.accounts(cid)]
+        return ToolResult(ok=True, content=_j(rows or f"{cid} has no linked accounts"))
+
+    def test(args: dict) -> ToolResult:
+        r = service.connector_test(str(args.get("connector") or ""), str(args.get("account") or ""))
+        return ToolResult(ok=bool(r.get("ok")), content=_j(r), error="" if r.get("ok") else
+                          f"test failed: {r.get('detail')}")
+
+    def disconnect(args: dict) -> ToolResult:
+        r = service.connector_disconnect(str(args.get("connector") or ""), str(args.get("account") or ""))
+        return ToolResult(ok=bool(r.get("ok")), content=_j(r), error=r.get("error", ""))
+
+    def set_client(args: dict) -> ToolResult:
+        try:
+            r = hub.set_client_id(str(args.get("connector") or ""), str(args.get("client_id") or ""))
+        except ConnectorError as exc:
+            return fail(exc)
+        msg = "Saved the client ID."
+        if r["needs_client"] and r["secret_env"]:
+            msg += f" Now call request_secret for {r['secret_env']} (the client secret)."
+        return ToolResult(ok=True, content=msg)
+
+    def discover(args: dict) -> ToolResult:
+        return ToolResult(ok=True, content=_j(service.connector_discover(str(args.get("service") or ""))))
+
+    def save_custom(args: dict) -> ToolResult:
+        definition = args.get("definition") or {}
+        r = service.connector_save_custom(definition, from_docs=bool(args.get("from_docs")),
+                                          confirmed=bool(args.get("confirmed")),
+                                          service=str(args.get("service") or ""))
+        if r.get("needs_confirmation"):
+            return ToolResult(ok=False, content="", error=(
+                "Show the user these endpoints and ask them to confirm they belong to the service: "
+                + _j(r["show"]) + " — then call again with confirmed=true."))
+        if not r.get("ok"):
+            return fail(r.get("error"))
+        c = r["connector"]
+        nxt = (f"Saved. It needs an OAuth client: walk the user through creating one at "
+               f"{c.get('docs_url') or 'the developer console'} with redirect URI "
+               f"{hub.redirect_uri(c['id'], service._redirect_base())}, then connector_set_client "
+               "and request_secret for the secret." if c["needs_client"]
+               else "Saved. Next: connector_connect.")
+        return ToolResult(ok=True, content=nxt)
+
+    cid_prop = {"connector": {"type": "string", "description": "connector id, e.g. github"}}
+    acct = {"account": {"type": "string", "description": "account label; omit for the default"}}
+    reg = registry.register
+    reg("connector_catalog", "Every connector that can be connected (built-in, custom and "
+        "OAuth MCP servers), which are connected, and which still need an OAuth client.",
+        {"type": "object", "properties": {}}, catalog, category="setup")
+    reg("connector_connect", "Start signing in to a connector: puts a 'Sign in' card in the chat "
+        "(browser sign-in, a device code, or a secure key field). Never ask for tokens or "
+        "passwords in chat.", {"type": "object", "properties": {
+            **cid_prop, "account_label": {"type": "string", "description": "e.g. Work, Personal"},
+            "device": {"type": "boolean", "description": "use a device code (headless / remote) — only for "
+                                      "connectors whose catalog entry has device_flow: true"}},
+         "required": ["connector"]}, connect, category="setup")
+    reg("connector_status", "Connected connectors: accounts, granted scopes, read/write toggles "
+        "and health. Never includes tokens.", {"type": "object", "properties": {}}, status,
+        category="setup")
+    reg("connector_accounts", "The accounts linked to one connector.",
+        {"type": "object", "properties": cid_prop, "required": ["connector"]}, accounts,
+        category="setup")
+    reg("connector_test", "Make a real test call (the service's 'me' endpoint) and report the "
+        "actual result. Call it before saying a connector works.",
+        {"type": "object", "properties": {**cid_prop, **acct}, "required": ["connector"]}, test,
+        category="setup")
+    reg("connector_disconnect", "Sign out of a connector (revokes at the provider when it allows, "
+        "and deletes the saved sign-in).",
+        {"type": "object", "properties": {**cid_prop, **acct}, "required": ["connector"]},
+        disconnect, destructive=True, category="setup")
+    reg("connector_set_client", "Save the OAuth client ID the user created for a connector (the "
+        "client SECRET goes through request_secret, never here).",
+        {"type": "object", "properties": {**cid_prop, "client_id": {"type": "string"}},
+         "required": ["connector", "client_id"]}, set_client, category="setup")
+    reg("connector_discover", "Find a service's OAuth endpoints from its published metadata "
+        "(RFC 8414 / OpenID discovery) on its own domains.",
+        {"type": "object", "properties": {"service": {"type": "string",
+                                                      "description": "domain, e.g. strava.com"}},
+         "required": ["service"]}, discover, category="setup")
+    def addon(args: dict) -> ToolResult:
+        aid = str(args.get("addon") or "")
+        action = str(args.get("action") or "status")
+        if action == "status" or not aid:
+            return ToolResult(ok=True, content=_j(service.connector_addons()))
+        r = service.connector_addon_update(
+            aid, enabled={"enable": True, "disable": False}.get(action),
+            write=args.get("write") if isinstance(args.get("write"), bool) else None,
+            project_id=str(args["project_id"]) if args.get("project_id") else None)
+        if not r.get("ok"):
+            return fail(r.get("error"))
+        row = r["addon"]
+        msg = (f"{row['title']}: {'on' if row['enabled'] else 'off'}; tools: {', '.join(r['tools']) or 'none'}. "
+               + row["warning"])
+        if row["enabled"] and not row["key_set"]:
+            msg += f" It needs its key: call request_secret for {row['key_env']}."
+        return ToolResult(ok=True, content=msg)
+
+    reg("connector_addon", "Optional aggregator add-ons (Composio, Pipedream Connect, Nango) for "
+        "apps with no built-in connector, using the USER'S OWN account there. Off by default; "
+        "only switch one on when the user asks, and tell them its sign-ins live with that "
+        "third party. action: status | enable | disable.",
+        {"type": "object", "properties": {
+            "addon": {"type": "string", "enum": ["composio", "pipedream", "nango"]},
+            "action": {"type": "string", "enum": ["status", "enable", "disable"]},
+            "write": {"type": "boolean", "description": "allow changes (each still asks)"},
+            "project_id": {"type": "string", "description": "Pipedream Connect project id"}}},
+        addon, destructive=True, category="setup")
+    reg("connector_save_custom", "Save a custom connector for a service with no preset. "
+        "definition: {id, title, kind (oauth|api_key|bearer|basic), authorize_url, token_url, "
+        "device_url?, revoke_url?, scopes[], scope_sep, client_auth (none|client_secret_basic|"
+        "client_secret_post), pkce, client_id_env, client_secret_env, api_base, test_path, "
+        "docs_url, operations?[{name, method, path, description, params}]}. No secrets in it. "
+        "Endpoints must be HTTPS on the service's own domain; set from_docs=true when they came "
+        "from a web page (the user then confirms).",
+        {"type": "object", "properties": {
+            "definition": {"type": "object"}, "service": {"type": "string"},
+            "from_docs": {"type": "boolean"}, "confirmed": {"type": "boolean"}},
+         "required": ["definition"]}, save_custom, category="setup")
 
 
 def missing_secret_for(service, text: str) -> dict | None:

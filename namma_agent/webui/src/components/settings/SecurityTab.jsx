@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { deleteVaultSecret, fetchSecurityOverview, migrateSecrets, setVaultSecret } from "../../api.js";
 import { CollapsibleSection, Section } from "./shared.jsx";
+import DecisionWhy, { decisionHeadline } from "../DecisionWhy.jsx";
 
 // ── Security tab (Phase 1e) — the whole trust model on one screen ──
 export const SecChip = ({ tone = "gray", children }) => {
@@ -228,18 +229,35 @@ export function SecurityTab() {
         title={`Recent tool activity (audit trail)${data.audit?.length ? ` — ${data.audit.length}` : ""}`}
         hint="The newest 50 tool runs, including destructive actions you approved or declined.">
         <SecCard>
-          {(data.audit || []).slice(0, 50).map((a) => (
-            <div key={a.id} className="px-3.5 py-2 flex items-center gap-2.5">
-              <span className={`h-2 w-2 rounded-full shrink-0 ${a.ok ? "bg-emerald-500" : "bg-red-400"}`} />
-              <span className="text-sm font-mono text-fg">{a.tool}</span>
-              {a.destructive && <SecChip tone={a.ok ? "amber" : "red"}>{a.ok ? "approved" : "declined"}</SecChip>}
-              <span className="ml-auto text-xs text-fg-subtle shrink-0">{fmtTime(a.at)}</span>
-            </div>
-          ))}
+          {(data.audit || []).slice(0, 50).map((a) => <AuditRow key={a.id} a={a} fmtTime={fmtTime} />)}
           {!(data.audit || []).length && <SecEmpty>No tool activity recorded yet.</SecEmpty>}
         </SecCard>
       </CollapsibleSection>
     </>
+  );
+}
+
+// One audit row; with a gate decision (Phase 17.7) it opens to the "why".
+function AuditRow({ a, fmtTime }) {
+  const [open, setOpen] = useState(false);
+  const d = a.decision;
+  const tone = !d ? (a.ok ? "amber" : "red")
+    : d.outcome === "block" ? "red" : d.outcome === "ask" ? (a.ok ? "amber" : "red") : "green";
+  return (
+    <div className="px-3.5 py-2">
+      <div className="flex items-center gap-2.5">
+        <span className={`h-2 w-2 rounded-full shrink-0 ${a.ok ? "bg-emerald-500" : "bg-red-400"}`} />
+        <span className="text-sm font-mono text-fg">{a.tool}</span>
+        {d ? <SecChip tone={tone}>{decisionHeadline(d)}</SecChip>
+          : a.destructive && <SecChip tone={a.ok ? "amber" : "red"}>{a.ok ? "approved" : "declined"}</SecChip>}
+        {d && (
+          <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open}
+                  className="text-xs text-fg-subtle hover:text-fg underline">{open ? "Hide" : "Why?"}</button>
+        )}
+        <span className="ml-auto text-xs text-fg-subtle shrink-0">{fmtTime(a.at)}</span>
+      </div>
+      {open && d && <div className="mt-1.5 ml-4"><DecisionWhy decision={d} /></div>}
+    </div>
   );
 }
 

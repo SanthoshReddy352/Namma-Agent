@@ -669,7 +669,8 @@ class InboundBridge:
         """Send a reply, presenting question cards / quick replies natively."""
         rich = split_rich(reply)
         if not rich.questions and not rich.replies:
-            self._reply(reply, ref)
+            # A sign-in card becomes its link/code text (split_rich); else send as is.
+            self._reply(rich.text if "```signin" in (reply or "") else reply, ref)
             return
         if rich.text:
             self._reply(rich.text, ref)

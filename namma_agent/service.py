@@ -6,6 +6,7 @@ headless, from tests, or behind any front end.
 """
 from __future__ import annotations
 
+import json
 import threading
 from typing import Callable, Optional
 
@@ -23,6 +24,7 @@ from namma_agent.core.builtins import (
     register_project_tools,
     register_skill_tools,
 )
+from namma_agent.core.connectors.service_mixin import ConnectorsMixin
 from namma_agent.core.events import Broadcaster, fanout
 from namma_agent.core.memory import Database
 from namma_agent.core.narration import NarrationEngine
@@ -83,7 +85,7 @@ def _consolidation_summary(report: dict) -> str:
     return "Improved memory: " + ", ".join(parts) + "."
 
 
-class NammaAgentService(SetupMixin):
+class NammaAgentService(SetupMixin, ConnectorsMixin):
     def __init__(
         self,
         config: Optional[dict] = None,
@@ -141,6 +143,14 @@ class NammaAgentService(SetupMixin):
         vault_dir = _Path(db_path).parent if db_path != ":memory:" else _data_dir()
         set_store(SecretStore(str(vault_dir)))
         bridge_env()
+        # Phase 17.5: the typed vault over the same store; built now so its
+        # values are masked out of every tool result from the first turn.
+        try:
+            from namma_agent.core.vault import Vault, set_vault
+            set_vault(Vault())
+        except Exception as exc:  # noqa: BLE001 — never block boot on it
+            from namma_agent.core.logger import logger as _log
+            _log.warning("[vault] not available: %s", exc)
 
         self.db = db or Database(db_path)
         # Per-request usage log (core/usage.py): every model call — chat steps
@@ -199,6 +209,12 @@ class NammaAgentService(SetupMixin):
             # Wave 5: connect configured MCP servers and register their tools.
             with self.registry.categorize("mcp"):
                 self.mcp = self._build_mcp(self.config, self.registry)
+        # Phase 18: the Connector Hub (OAuth broker, accounts, connector tools).
+        try:
+            self._init_connectors()
+        except Exception as exc:  # noqa: BLE001 — never block boot on it
+            from namma_agent.core.logger import logger as _log
+            _log.warning("[connectors] not available: %s", exc)
         self.provider = provider or from_config(self.config)
         # Named provider connections (the "Providers" tab) + switchable model
         # profiles (the "Models" tab). A turn can run on any model profile, whose
@@ -1132,6 +1148,93 @@ class NammaAgentService(SetupMixin):
         except Exception:  # noqa: BLE001 — housekeeping must never break a run
             return 0
 
+    def _apply_policy(self, agent) -> None:
+        from namma_agent.core.canary import CanaryKeeper, load_key
+        agent.policy.configure(self.config)
+        if not getattr(self, "_canary_keeper", None):
+            path = None
+            if getattr(self.db, "path", None) and str(self.db.path) != ":memory:":
+                from pathlib import Path
+                path = Path(str(self.db.path)).with_name("canary.key")
+            self._canary_keeper = CanaryKeeper(load_key(path))
+        agent.canaries = self._canary_keeper
+        checker = str((self.config.get("policy") or {}).get("checker_model") or "").strip()
+        agent.quote_provider = None
+        if checker:
+            try:
+                agent.quote_provider = self.provider_for(checker)
+            except Exception as exc:  # noqa: BLE001 — fall back to the turn's model
+                from namma_agent.core.logger import logger
+                logger.warning("[policy] checker model %r unavailable: %s", checker, exc)
+        agent.on_security_alert = self._send_security_alert
+
+    # -- the action gate's rules (Settings → Rules, Phase 17.7) -----------------
+
+    def policy_overview(self) -> dict:
+        from namma_agent.core.hard_block import CATEGORIES
+        from namma_agent.core.policy import DEFAULT_RULES, LEVELS, load_rules
+        pol = self.config.get("policy") or {}
+        tools = sorted(t.name for t in self.registry.all())
+        connectors = sorted({t.category for t in self.registry.all() if t.category}
+                            | {t.name.split("_")[1] for t in self.registry.all()
+                               if t.name.startswith("mcp_") and t.name.count("_") >= 2})
+        return {
+            "ok": True,
+            "rules": [r.to_dict() for r in load_rules(self.config)],
+            "builtin": [r.to_dict() for r in DEFAULT_RULES],
+            "hard_blocks": [{"id": k, "label": v} for k, v in CATEGORIES.items()],
+            "levels": list(LEVELS),
+            "quote_check": bool(pol.get("quote_check", True)),
+            "taint": bool(pol.get("taint", True)),
+            "checker_model": str(pol.get("checker_model") or ""),
+            "auto_mode": bool(self.auto_approve),
+            "tools": tools, "connectors": connectors,
+            "destructive": sorted(t.name for t in self.registry.all() if t.destructive),
+        }
+
+    def save_policy(self, body: dict) -> dict:
+        """Replace the standing rules (and the gate's switches) from the Rules tab.
+        Validated first; nothing is written when a rule is invalid."""
+        from namma_agent.config import replace_config_key
+        from namma_agent.core.policy import clean_rules
+        body = body or {}
+        pol = dict(self.config.get("policy") or {})
+        if "rules" in body:
+            rules, errors = clean_rules(body.get("rules"))
+            if errors:
+                return {"ok": False, "errors": errors}
+            pol["rules"] = rules
+        for key in ("quote_check", "taint"):
+            if key in body:
+                pol[key] = bool(body[key])
+        if "checker_model" in body:
+            pol["checker_model"] = str(body.get("checker_model") or "").strip()
+        self._replace_config(replace_config_key("policy", pol))
+        if getattr(self, "agent", None) is not None:
+            self._apply_policy(self.agent)
+        return self.policy_overview()
+
+    def _send_security_alert(self, session_id: str, text: str) -> list[dict]:
+        """A blocked exfiltration attempt (canary hit) reaches open windows, the app
+        inbox (linked phones) and the desktop notification."""
+        results: list[dict] = []
+        self.broadcast.publish("security_alert", {"session_id": session_id, "text": text})
+        comms = getattr(self, "comms", None)
+        if comms is not None and getattr(comms, "app", None) is not None:
+            try:
+                results += comms.send_results("Security alert\n" + text, channel="app")
+            except Exception as exc:  # noqa: BLE001
+                results.append({"channel": "app", "ok": False, "error": str(exc)[:300]})
+        try:
+            from namma_agent.core.notifications import send_native_notification
+
+            ok = send_native_notification(f"{assistant_name(self.config)} — security alert",
+                                          text[:200])
+            results.append({"channel": "desktop", "ok": ok is not False, "error": ""})
+        except Exception as exc:  # noqa: BLE001
+            results.append({"channel": "desktop", "ok": False, "error": str(exc)[:300]})
+        return results
+
     def _send_failure_notice(self, row: dict, text: str) -> list[dict]:
         """A failed automation reaches the app inbox (linked phones), open windows
         and the desktop notification — once per failed run."""
@@ -1172,6 +1275,11 @@ class NammaAgentService(SetupMixin):
             return None
         row = dict(row)
         row["steps"], row["reply"] = [], ""
+        # Phase 17.7: each tool call the run made, with the gate's "why".
+        try:
+            row["gated"] = self.db.audit_for_run(run_id)
+        except Exception:  # noqa: BLE001
+            row["gated"] = []
         sid = row.get("session_id")
         if sid and row.get("started_at"):
             from datetime import datetime, timezone
@@ -1766,10 +1874,10 @@ class NammaAgentService(SetupMixin):
 
     def secrets_overview(self) -> dict:
         """Vault inventory for Settings/Security: backend + names ONLY."""
-        from namma_agent.core.secrets import get_store
-
+        from namma_agent.core.secrets import get_store, is_vault_entry
         store = get_store()
-        return {"ok": True, "backend": store.backend, "names": store.names()}
+        return {"ok": True, "backend": store.backend,
+                "names": [n for n in store.names() if not is_vault_entry(n)]}
 
     def secret_set(self, name: str, value: str) -> dict:
         """Store/update one secret in the vault (and the live environment, so it
@@ -1794,6 +1902,34 @@ class NammaAgentService(SetupMixin):
         _os.environ[name] = value
         refresh_redaction()
         return {"ok": True, "saved": name, **self.secrets_overview()}
+
+    # -- typed vault (Settings → Vault, Phase 17.5) ----------------------------
+
+    def vault_overview(self) -> dict:
+        from namma_agent.core.vault import TYPES, get_vault
+        v = get_vault()
+        return {"ok": True, "backend": v.store.backend, "entries": v.list(), "types": list(TYPES)}
+
+    def vault_add(self, kind: str, data: dict) -> dict:
+        from namma_agent.core.vault import VaultError, get_vault
+        try:
+            entry = get_vault().add(kind, data)
+        except VaultError as exc:
+            return {**self.vault_overview(), "ok": False, "error": str(exc)}
+        return {**self.vault_overview(), "added": entry["handle"]}
+
+    def vault_update(self, handle: str, data: dict) -> dict:
+        from namma_agent.core.vault import VaultError, get_vault
+        try:
+            entry = get_vault().update(handle, data)
+        except VaultError as exc:
+            return {**self.vault_overview(), "ok": False, "error": str(exc)}
+        return {**self.vault_overview(), "updated": entry["handle"]}
+
+    def vault_delete(self, handle: str) -> dict:
+        from namma_agent.core.vault import get_vault
+        ok = get_vault().delete(handle)
+        return {**self.vault_overview(), "ok": ok, "deleted": handle if ok else ""}
 
     def secret_delete(self, name: str) -> dict:
         import os as _os
@@ -2639,6 +2775,63 @@ class NammaAgentService(SetupMixin):
         self._replace_config(update_config({"skills": {"disabled": self.skills.disabled_names()}}))
         return {**result, "enabled": False}
 
+    # -- plugin bundles (Phase 18.11) ------------------------------------------
+
+    def _plugin_manager(self):
+        pm = getattr(self, "_plugins", None)
+        if pm is None:
+            from pathlib import Path
+
+            from namma_agent.core.hooks import HOOKS_DIR
+            from namma_agent.core.plugins import PluginManager
+            from namma_agent.tools.authoring import USER_TOOLS_DIR
+            skills_dir = (self.skills.user_dir if self.skills else Path("~/.namma_agent/skills"))
+            pm = self._plugins = PluginManager(self, {
+                "skills": skills_dir, "tools": USER_TOOLS_DIR, "hooks": HOOKS_DIR,
+                "plugins": Path("~/.namma_agent/plugins")})
+        return pm
+
+    def _plugin_bundle(self, bundle=None, url: str = ""):
+        if bundle is not None:
+            return bundle
+        from namma_agent.core.skill_market import FetchError, _get
+        if not str(url).startswith("https://"):
+            raise FetchError("give the bundle itself, or an https URL to it")
+        return json.loads(_get(url, limit=2 * 1024 * 1024).decode("utf-8"))
+
+    def plugins_list(self) -> dict:
+        return {"plugins": list(self._plugin_manager().installed().values()),
+                "trusted_keys": [{"name": (t.get("name") if isinstance(t, dict) else ""),
+                                  "key_id": __import__("namma_agent.core.plugins", fromlist=["x"]).key_id(
+                                      t.get("key") if isinstance(t, dict) else str(t))}
+                                 for t in ((self.config.get("plugins") or {}).get("trusted_keys") or [])]}
+
+    def plugins_preview(self, bundle=None, url: str = "") -> dict:
+        from namma_agent.core.skill_market import FetchError
+        try:
+            b = self._plugin_bundle(bundle, url)
+        except (FetchError, ValueError) as exc:
+            return {"ok": False, "errors": [str(exc)], "warnings": [], "permissions": []}
+        return self._plugin_manager().preview(b)
+
+    def plugins_install(self, bundle=None, url: str = "", approved_digest: str = "") -> dict:
+        from namma_agent.core.skill_market import FetchError
+        try:
+            b = self._plugin_bundle(bundle, url)
+        except (FetchError, ValueError) as exc:
+            return {"ok": False, "errors": [str(exc)], "warnings": [], "permissions": []}
+        r = self._plugin_manager().install(b, approved_digest)
+        if r.get("ok"):
+            self.db.log_audit(None, "plugin_install", {"name": r["name"], "version": r["version"]},
+                              f"installed ({r['signature']['status']})")
+        return r
+
+    def plugins_uninstall(self, name: str) -> dict:
+        r = self._plugin_manager().uninstall(name)
+        if r.get("ok"):
+            self.db.log_audit(None, "plugin_uninstall", {"name": name}, "removed")
+        return r
+
     # -- toolsets (Settings → Toolsets tab) --------------------------------
 
     # -- render feedback (Phase 4) ---------------------------------------------
@@ -2805,6 +2998,10 @@ class NammaAgentService(SetupMixin):
         agent.tool_search_settings = search_settings(self.config)
         profile = str(tools_cfg.get("profile") or "general").strip().lower()
         agent.tool_profile = profile if profile in PROFILES else "general"
+        # Phase 17: the action gate — rules from policy.*, the install's canary
+        # key (a file in the data dir, made on first use), the quote-check model
+        # and security alerts to the inbox.
+        self._apply_policy(agent)
         # Static "about you" block (install/source/config paths) for the prompt.
         try:
             from namma_agent.core.self_knowledge import about_block
@@ -3115,9 +3312,12 @@ class NammaAgentService(SetupMixin):
         # tools). It never overrides an explicit always-decline policy — routines,
         # watchers, /v1 and untrusted channels have nobody to ask, and watchers act
         # on untrusted web/email content.
-        from namma_agent.core.trust import allow_all, is_decline_all
-        if self.auto_approve and not is_decline_all(approval):
-            approval = allow_all
+        # Phase 17: Auto mode no longer means "run everything" — the action gate
+        # lets it approve only what the user's own words ask for (quote check),
+        # and falls back to this turn's real approval card for the rest.
+        from namma_agent.core.trust import approval_kind, auto_approval
+        if self.auto_approve and approval_kind(approval) == "interactive":
+            approval = auto_approval(approval)
         # Expose the sudo-password prompt to run_shell for this turn (thread-scoped).
         set_askpass(askpass)
         # Let tools push typed events (quiz cards, learn suggestions) to the browser.

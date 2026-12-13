@@ -1,12 +1,11 @@
-"""Google Workspace tools — Gmail + Calendar via the `gws` CLI.
+"""Google Workspace tools — Gmail + Calendar.
 
-Ported from the v1 workspace_agent. Thin subprocess wrapper around the `gws` CLI
-(https://github.com/googleworkspace/cli). The user authenticates once with
-``gws auth login`` (credentials live in the OS keyring); these tools just shell
-out and parse JSON. No Google client secrets in our code, no OAuth dance here.
+Phase 18.4c: these go through the Google connector (Settings → Connectors) when it
+is signed in, and fall back to the `gws` CLI (https://github.com/googleworkspace/cli,
+``gws auth login`` once) when it isn't — so an existing gws login keeps working.
+The email/calendar watchers call these same tools, so they follow too.
 
-Degrades cleanly: if `gws` isn't installed/authenticated, tools return a clear
-message telling the user how to set it up.
+Degrades cleanly: with neither, tools return a clear message saying how to set up.
 """
 from __future__ import annotations
 
@@ -17,8 +16,29 @@ import subprocess
 from namma_agent.core.tools import ToolRegistry, ToolResult
 
 _TIMEOUT = 25
-_SETUP_HINT = ("the `gws` CLI isn't available. Install it from "
-               "https://github.com/googleworkspace/cli and run `gws auth login` once.")
+_SETUP_HINT = ("Google isn't connected. Sign in to Google in Settings → Connectors "
+               "(or install the `gws` CLI from https://github.com/googleworkspace/cli "
+               "and run `gws auth login` once).")
+
+
+def _connector(fn, *args, **kw):
+    """Run a Google-connector call. Returns (handled, result_or_error, account):
+    handled False means "not signed in — use gws"."""
+    from namma_agent.core.connectors.google import NotReady
+    from namma_agent.core.connectors.hub import ConnectorError
+    try:
+        out, account = fn(*args, **kw)
+    except NotReady as exc:
+        if str(exc):
+            return True, ToolResult(ok=False, content="", error=str(exc)), ""
+        return False, None, ""
+    except ConnectorError as exc:
+        return True, ToolResult(ok=False, content="", error=str(exc)), ""
+    return True, out, account
+
+
+def _via(account: str) -> str:
+    return f" (Google account {account})" if account else ""
 
 
 def _gws_path():
@@ -50,7 +70,17 @@ def _run(*args: str):
 
 
 def _gmail_list(args: dict) -> ToolResult:
+    from namma_agent.core.connectors import google
     query = (args.get("query") or "is:unread category:primary").strip()
+    handled, msgs, account = _connector(google.gmail_list, query, int(args.get("max", 10) or 10),
+                                        str(args.get("account") or ""))
+    if handled:
+        if isinstance(msgs, ToolResult):
+            return msgs
+        if not msgs:
+            return ToolResult(ok=True, content="No matching mail" + _via(account) + ".", data=[])
+        lines = [f"- [{m['id']}] {m['from']}: {m['subject']}" for m in msgs]
+        return ToolResult(ok=True, content="\n".join(lines) + "\n" + _via(account).strip(), data=msgs)
     maxn = str(int(args.get("max", 10)))
     ok, data, err = _run("gmail", "+triage", "--max", maxn, "--query", query, "--format", "json")
     if not ok:
@@ -64,9 +94,16 @@ def _gmail_list(args: dict) -> ToolResult:
 
 
 def _gmail_read(args: dict) -> ToolResult:
+    from namma_agent.core.connectors import google
     mid = (args.get("id") or "").strip()
     if not mid:
         return ToolResult(ok=False, content="", error="'id' is required")
+    handled, msg, account = _connector(google.gmail_read, mid, str(args.get("account") or ""))
+    if handled:
+        if isinstance(msg, ToolResult):
+            return msg
+        head = f"From: {msg['from']}\nSubject: {msg['subject']}\nDate: {msg['date']}\n\n"
+        return ToolResult(ok=True, content=head + msg["body_text"], data=msg)
     ok, data, err = _run("gmail", "+read", "--id", mid, "--format", "json", "--headers")
     if not ok:
         return ToolResult(ok=False, content="", error=err)
@@ -81,6 +118,13 @@ def _gmail_send(args: dict) -> ToolResult:
     to, subject, body = args.get("to", ""), args.get("subject", ""), args.get("body", "")
     if not (to and subject):
         return ToolResult(ok=False, content="", error="'to' and 'subject' are required")
+    from namma_agent.core.connectors import google
+    handled, sent, account = _connector(google.gmail_send, to, subject, body,
+                                        str(args.get("account") or ""))
+    if handled:
+        if isinstance(sent, ToolResult):
+            return sent
+        return ToolResult(ok=True, content=f"Email sent to {to}{_via(account)}.", data=sent)
     ok, data, err = _run("gmail", "+send", "--to", to, "--subject", subject,
                          "--body", body, "--format", "json")
     if not ok:
@@ -90,6 +134,16 @@ def _gmail_send(args: dict) -> ToolResult:
 
 def _calendar_agenda(args: dict) -> ToolResult:
     span = (args.get("span") or "today").lower()
+    from namma_agent.core.connectors import google
+    handled, events, account = _connector(google.calendar_agenda, span, str(args.get("account") or ""))
+    if handled:
+        if isinstance(events, ToolResult):
+            return events
+        if not events:
+            return ToolResult(ok=True, content=f"No events ({span}){_via(account)}.", data=[])
+        lines = [f"- {e['start']}: {e['summary']}" + (f" @ {e['location']}" if e["location"] else "")
+                 for e in events]
+        return ToolResult(ok=True, content="\n".join(lines), data=events)
     cmd = ["calendar", "+agenda", "--format", "json"]
     cmd.append({"today": "--today", "tomorrow": "--tomorrow", "week": "--week"}.get(span, "--today"))
     ok, data, err = _run(*cmd)
@@ -109,6 +163,13 @@ def _calendar_create(args: dict) -> ToolResult:
     if not (summary and start and end):
         return ToolResult(ok=False, content="", error="'summary', 'start', and 'end' (ISO datetimes) are required")
     tz = args.get("timezone", "UTC")
+    from namma_agent.core.connectors import google
+    handled, made, account = _connector(google.calendar_create, summary, start, end,
+                                        args.get("description", ""), tz, str(args.get("account") or ""))
+    if handled:
+        if isinstance(made, ToolResult):
+            return made
+        return ToolResult(ok=True, content=f"Created event '{summary}'{_via(account)}.", data=made)
     payload = json.dumps({
         "summary": summary, "description": args.get("description", ""),
         "start": {"dateTime": start, "timeZone": tz},
@@ -121,10 +182,14 @@ def _calendar_create(args: dict) -> ToolResult:
     return ToolResult(ok=True, content=f"Created event '{summary}'.", data=data)
 
 
+_ACCOUNT = {"type": "string", "description": "which Google account (when several are connected); "
+                                           "default: the default account"}
+
+
 def register(registry: ToolRegistry) -> None:
     registry.register("gmail_list", "List recent Gmail messages (default: unread primary inbox).", {
         "type": "object",
-        "properties": {
+        "properties": {"account": _ACCOUNT, 
             "query": {"type": "string", "description": "Gmail search, e.g. 'is:unread' (default unread primary)"},
             "max": {"type": "integer", "description": "max messages (default 10)"},
         },
@@ -132,13 +197,13 @@ def register(registry: ToolRegistry) -> None:
 
     registry.register("gmail_read", "Read a Gmail message by id.", {
         "type": "object",
-        "properties": {"id": {"type": "string", "description": "the message id from gmail_list"}},
+        "properties": {"account": _ACCOUNT, "id": {"type": "string", "description": "the message id from gmail_list"}},
         "required": ["id"],
     }, _gmail_read)
 
     registry.register("gmail_send", "Send an email via Gmail.", {
         "type": "object",
-        "properties": {
+        "properties": {"account": _ACCOUNT, 
             "to": {"type": "string"}, "subject": {"type": "string"}, "body": {"type": "string"},
         },
         "required": ["to", "subject"],
@@ -146,13 +211,13 @@ def register(registry: ToolRegistry) -> None:
 
     registry.register("calendar_agenda", "List upcoming Google Calendar events.", {
         "type": "object",
-        "properties": {"span": {"type": "string", "enum": ["today", "tomorrow", "week"],
+        "properties": {"account": _ACCOUNT, "span": {"type": "string", "enum": ["today", "tomorrow", "week"],
                                 "description": "time span (default today)"}},
     }, _calendar_agenda)
 
     registry.register("calendar_create_event", "Create a Google Calendar event.", {
         "type": "object",
-        "properties": {
+        "properties": {"account": _ACCOUNT, 
             "summary": {"type": "string", "description": "event title"},
             "start": {"type": "string", "description": "ISO datetime, e.g. 2026-06-08T15:00:00"},
             "end": {"type": "string", "description": "ISO datetime"},

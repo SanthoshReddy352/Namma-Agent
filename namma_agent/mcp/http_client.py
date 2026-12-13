@@ -17,7 +17,7 @@ import json
 import threading
 import urllib.error
 import urllib.request
-from typing import Optional
+from typing import Callable, Optional
 
 from namma_agent.core.logger import logger
 
@@ -25,8 +25,21 @@ _PROTOCOL_VERSION = "2025-03-26"
 _MAX_BODY = 8 * 1024 * 1024
 
 
+class MCPAuthRequired(RuntimeError):
+    """The server answered 401: it signs in with OAuth (Phase 18.2)."""
+
+    def __init__(self, www_authenticate: str = ""):
+        super().__init__("the server needs you to sign in")
+        self.www_authenticate = www_authenticate
+
+
+#: (force_refresh) -> bearer token, or "" when not signed in yet.
+TokenProvider = Callable[[bool], str]
+
+
 class HttpMCPClient:
-    def __init__(self, name: str, url: str, headers: Optional[dict] = None):
+    def __init__(self, name: str, url: str, headers: Optional[dict] = None,
+                 token_provider: Optional[TokenProvider] = None):
         self.name = name
         self.url = url
         self._headers = {k: str(v) for k, v in (headers or {}).items() if str(v)}
@@ -35,6 +48,9 @@ class HttpMCPClient:
         self._id = 0
         self._lock = threading.Lock()
         self.last_error = ""
+        self._token_provider = token_provider
+        self.auth_required = False
+        self.www_authenticate = ""
 
     # -- lifecycle ---------------------------------------------------------
 
@@ -48,8 +64,15 @@ class HttpMCPClient:
             self._notify("notifications/initialized", {}, timeout=timeout)
             result = self._request("tools/list", {}, timeout=timeout)
             self._tools = (result or {}).get("tools", [])
+            self.auth_required = False
             logger.info("[mcp] %s: connected over HTTP, %d tool(s)", self.name, len(self._tools))
             return True
+        except MCPAuthRequired as exc:
+            self.auth_required = True
+            self.www_authenticate = exc.www_authenticate
+            self.last_error = "needs sign-in: open Settings → Connectors and sign in"
+            logger.info("[mcp] %s: server asks for OAuth sign-in", self.name)
+            return False
         except Exception as exc:  # noqa: BLE001
             self.last_error = _explain(exc)
             logger.warning("[mcp] %s: HTTP connect failed: %s", self.name, self.last_error)
@@ -91,20 +114,46 @@ class HttpMCPClient:
 
     # -- transport ---------------------------------------------------------
 
+    def _token(self, force: bool) -> str:
+        if self._token_provider is None:
+            return ""
+        try:
+            return self._token_provider(force) or ""
+        except Exception as exc:  # noqa: BLE001 — not signed in / refresh failed
+            logger.debug("[mcp] %s: no token (%s)", self.name, exc)
+            return ""
+
     def _post(self, message: dict, timeout: int):
-        headers = {"Content-Type": "application/json",
-                   "Accept": "application/json, text/event-stream",
-                   "MCP-Protocol-Version": _PROTOCOL_VERSION,
-                   "User-Agent": "Namma-Agent-MCP/2.0", **self._headers}
-        if self._session:
-            headers["Mcp-Session-Id"] = self._session
-        req = urllib.request.Request(self.url, data=json.dumps(message).encode("utf-8"),
-                                     headers=headers, method="POST")
-        resp = urllib.request.urlopen(req, timeout=timeout)  # noqa: S310
-        sid = resp.headers.get("Mcp-Session-Id")
-        if sid:
-            self._session = sid
-        return resp
+        """POST one message. With a token provider, a 401 refreshes once and retries;
+        a second 401 (or none to send) raises :class:`MCPAuthRequired`."""
+        for attempt in (0, 1):
+            headers = {"Content-Type": "application/json",
+                       "Accept": "application/json, text/event-stream",
+                       "MCP-Protocol-Version": _PROTOCOL_VERSION,
+                       "User-Agent": "Namma-Agent-MCP/2.0", **self._headers}
+            token = self._token(force=attempt == 1)
+            if token:
+                headers["Authorization"] = f"Bearer {token}"
+            if self._session:
+                headers["Mcp-Session-Id"] = self._session
+            req = urllib.request.Request(self.url, data=json.dumps(message).encode("utf-8"),
+                                         headers=headers, method="POST")
+            try:
+                resp = urllib.request.urlopen(req, timeout=timeout)  # noqa: S310
+            except urllib.error.HTTPError as exc:
+                if exc.code != 401:
+                    raise
+                www = exc.headers.get("WWW-Authenticate", "") if exc.headers else ""
+                if attempt == 0 and token and self._token_provider is not None:
+                    continue
+                if self._token_provider is not None or "bearer" in www.lower():
+                    raise MCPAuthRequired(www) from exc
+                raise
+            sid = resp.headers.get("Mcp-Session-Id")
+            if sid:
+                self._session = sid
+            return resp
+        raise MCPAuthRequired("")
 
     def _notify(self, method: str, params: dict, timeout: int = 30) -> None:
         with self._lock:

@@ -36,6 +36,10 @@ class Tool:
     # never shown to the model, so it costs no prompt tokens. Re-checked per
     # turn, so enabling the feature in config makes it appear live.
     requires: Optional[Callable[[], str]] = None
+    # Phase 17: optional "where is this happening" for the action gate — the
+    # browser tools return the open page's URL so domain rules and hard blocks
+    # see the site a click or fill lands on.
+    gate_context: Optional[Callable[[], str]] = None
 
     def unavailable_reason(self) -> str:
         if self.requires is None:
@@ -63,6 +67,10 @@ class ToolResult:
     content: str  # what the model sees
     data: Any = None
     error: str = ""
+    #: Phase 17.4: where the content came from. "" = decided by the tool's category
+    #: (the agent fills it in); a handler may set "untrusted" itself when it returns
+    #: outside content (a fetched page, a file it downloaded), or "trusted".
+    provenance: str = ""
 
     def as_message_content(self) -> str:
         if self.ok:
@@ -289,7 +297,9 @@ class ToolRegistry:
             approved = bool(self._approval(tool, args))
             hooks.on_approval(name, args, approved)
             if not approved:
-                return ToolResult(ok=False, content="", error="User declined the action.")
+                return ToolResult(ok=False, content="", error=(
+                    f"User declined the action. {name} did NOT run and nothing changed — "
+                    "don't say it ran; tell the user it was declined."))
         # Phase 1d: known secret values are masked in everything the model (and
         # the Activity strip / persisted steps, which render the same content)
         # gets back — a `cat .env` never hands the model a live credential.

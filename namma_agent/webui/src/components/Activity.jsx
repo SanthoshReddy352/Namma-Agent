@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { copyText } from "../clipboard.js";
+import DecisionWhy, { notableDecision } from "./DecisionWhy.jsx";
 import { IconActivity, IconAlertTriangle, IconChevronDown, IconCircleCheck, IconCircleX, IconLoader2, IconMessage, IconSparkles } from "@tabler/icons-react";
 
 // ── Friendly tool labels (Hermes-style: "Searched …", "Ran …", "Opened …") ──────
@@ -170,6 +171,11 @@ function ApprovalCard({ item, onApprove }) {
           <div className="text-sm text-fg">
             Needs your approval to <span className="font-medium">{toolAction(item.tool, item.args)}</span>.
           </div>
+          {item.reason && (
+            <div className={`mt-0.5 text-xs ${item.warning ? "text-danger font-medium" : "text-fg-subtle"}`}>
+              {item.warning ? "⚠ " : ""}{item.reason}
+            </div>
+          )}
           {hasArgs && (
             <button type="button" onClick={() => setOpen((o) => !o)}
                     className="mt-0.5 text-xs text-fg-subtle hover:text-fg">
@@ -186,11 +192,11 @@ function ApprovalCard({ item, onApprove }) {
                     className="px-3 py-1 rounded-md bg-brand text-white hover:bg-brand-deep text-sm font-medium">
               Allow once
             </button>
-            <button onClick={() => onApprove?.(item.id, true, "session")}
+            {!item.warning && <button onClick={() => onApprove?.(item.id, true, "session")}
                     title="Don't ask again for this tool for the rest of this chat"
                     className="px-3 py-1 rounded-md border border-brand/60 text-brand-deep dark:text-brand hover:bg-accent-wash text-sm font-medium">
               Allow for session
-            </button>
+            </button>}
             <button onClick={() => onApprove?.(item.id, false, "once")}
                     className="px-3 py-1 rounded-md text-fg-soft border border-border hover:bg-surface-hover text-sm">
               Deny
@@ -214,6 +220,7 @@ function Inspector({ item }) {
         {typeof item.ms === "number" && <span>{item.ms < 1000 ? `${item.ms} ms` : `${(item.ms / 1000).toFixed(1)} s`}</span>}
         <span>{item.state}</span>
       </div>
+      {item.decision && <DecisionWhy decision={item.decision} />}
       <InspectorPane label="Input" text={args} />
       {out && <InspectorPane label="Output" text={out} />}
     </div>
@@ -253,7 +260,12 @@ function PlanCard({ plan }) {
 
 function ToolRow({ it }) {
   const [open, setOpen] = useState(false);
+  const [why, setWhy] = useState(false);
   const declined = it.state === "fail" && it.summary === "declined";
+  const blocked = it.state === "fail" && it.summary === "blocked";
+  // Phase 17: a decline nobody was asked about (Auto mode without the user's
+  // words, an unattended run) isn't "you declined this".
+  const unasked = declined && it.decision && !it.decision.asked;
   return (
     <li className="text-base">
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open}
@@ -264,10 +276,16 @@ function ToolRow({ it }) {
           ? "text-fg font-medium"
           : "text-fg-soft"}>
           {toolLabel(it.tool, it.args)}
-          {declined && (
+          {declined && !unasked && (
             <span className="ml-1.5 text-xs font-medium text-warning">— you declined this</span>
           )}
-          {it.summary && it.state === "fail" && !declined && (
+          {unasked && (
+            <span className="ml-1.5 text-xs font-medium text-warning">— not run: needed your OK</span>
+          )}
+          {blocked && (
+            <span className="ml-1.5 text-xs font-medium text-danger">— blocked by the safety gate</span>
+          )}
+          {it.summary && it.state === "fail" && !declined && !blocked && (
             <span className="ml-1.5 text-red-500">— {String(it.summary).slice(0, 80)}</span>
           )}
           {typeof it.ms === "number" && it.ms >= 1000 && (
@@ -275,6 +293,13 @@ function ToolRow({ it }) {
           )}
         </span>
       </button>
+      {notableDecision(it.decision) && !open && (
+        <button type="button" onClick={() => setWhy((w) => !w)} aria-expanded={why}
+                className="ml-5 text-xs text-fg-subtle hover:text-fg underline">
+          {why ? "Hide why" : it.decision.outcome === "allow" ? "Why was this allowed?" : "Why?"}
+        </button>
+      )}
+      {why && !open && <div className="mt-1 ml-5"><DecisionWhy decision={it.decision} /></div>}
       {open && <Inspector item={it} />}
     </li>
   );

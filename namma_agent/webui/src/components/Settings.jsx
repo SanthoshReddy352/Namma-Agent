@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useNarrow } from "../useNarrow.js";
 import { Dialog, IconButton, Skeleton } from "./ui/index.js";
 import SaveStatus from "./ui/SaveStatus.jsx";
 import ErrorBoundary from "./ui/ErrorBoundary.jsx";
@@ -18,6 +19,9 @@ import { ActivityTab } from "./settings/AutomationRuns.jsx";
 import { MessagingTab } from "./settings/MessagingTab.jsx";
 import { DevicesTab } from "./settings/DevicesTab.jsx";
 import { SecurityTab } from "./settings/SecurityTab.jsx";
+import { RulesTab } from "./settings/RulesTab.jsx";
+import { VaultTab } from "./settings/VaultTab.jsx";
+import { ConnectorsTab } from "./settings/ConnectorsTab.jsx";
 import { NotificationsTab } from "./settings/NotificationsTab.jsx";
 import { PersonaTab } from "./settings/PersonaTab.jsx";
 import { ModelTab } from "./settings/ModelTab.jsx";
@@ -33,6 +37,7 @@ export default function Settings({ onClose, section, onSectionChange, theme, onT
   // local fallback keeps the component usable on its own (tests, embeds).
   const [localTab, setLocalTab] = useState(DEFAULT_SETTINGS_TAB);
   const tab = (section && tabForSlug(section)) || (section === undefined ? localTab : DEFAULT_SETTINGS_TAB);
+  const narrow = useNarrow();
   const setTab = (t) => (onSectionChange ? onSectionChange(sectionSlug(t)) : setLocalTab(t));
   const [query, setQuery] = useState("");
   const groups = useMemo(() => {
@@ -108,7 +113,7 @@ export default function Settings({ onClose, section, onSectionChange, theme, onT
 
         <div className="flex-1 flex min-h-0">
           {/* Left tab nav — grouped, icon + label (Hermes-style) */}
-          <nav aria-label="Settings sections" className="w-56 shrink-0 border-r border-border p-2.5 overflow-y-auto">
+          {!narrow && <nav aria-label="Settings sections" className="w-48 md:w-56 shrink-0 border-r border-border p-2.5 overflow-y-auto">
             <input type="search" value={query} onChange={(e) => setQuery(e.target.value)}
                    aria-label="Search settings" placeholder="Search settings"
                    onKeyDown={(e) => { if (e.key === "Enter" && groups[0]?.tabs[0]) setTab(groups[0].tabs[0]); }}
@@ -128,10 +133,24 @@ export default function Settings({ onClose, section, onSectionChange, theme, onT
                 </div>
               </div>
             ))}
-          </nav>
+          </nav>}
 
           {/* Right content */}
-          <div className="flex-1 overflow-y-auto px-8 py-6 text-sm space-y-7">
+          <div className="flex-1 min-w-0 overflow-y-auto px-4 py-4 sm:px-6 md:px-8 sm:py-6 text-sm space-y-7">
+            {narrow && (
+              // Narrow windows (phones, split screens): the section list becomes a picker.
+              <label className="block">
+                <span className="sr-only">Settings section</span>
+                <select aria-label="Settings section" value={tab} onChange={(e) => setTab(e.target.value)}
+                        className="w-full h-9 rounded-md border border-border bg-surface px-2.5 text-sm text-fg">
+                  {TAB_GROUPS.map((g) => (
+                    <optgroup key={g.label} label={g.label}>
+                      {g.tabs.map((t) => <option key={t} value={t}>{t}</option>)}
+                    </optgroup>
+                  ))}
+                </select>
+              </label>
+            )}
             {!data ? <Skeleton lines={6} className="h-5 w-full" /> : (
               <ErrorBoundary name={`settings/${tab}`} resetKey={tab} title={`The ${tab} section couldn't be shown.`}>
                 {tab === "Model" && <ModelTab catalog={providers} onSaved={onModelsChanged} />}
@@ -160,6 +179,9 @@ export default function Settings({ onClose, section, onSectionChange, theme, onT
                 {tab === "Memory" && <MemorySettingsTab wipe={wipe} cleared={cleared} />}
 
                 {tab === "Security" && <SecurityTab />}
+                {tab === "Rules" && <RulesTab />}
+                {tab === "Vault" && <VaultTab />}
+                {tab === "Connectors" && <ConnectorsTab />}
                 {tab === "Checkpoints" && <CheckpointsTab />}
 
                 {tab === "Routines" && <RoutinesTab />}

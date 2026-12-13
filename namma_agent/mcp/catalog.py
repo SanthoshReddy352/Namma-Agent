@@ -99,9 +99,10 @@ def _sec(env: str, label: str, url: str, required: bool = True, help_: str = "")
 
 
 #: Declarative presets (2026-11-27). Remote servers with no key first, then keyed
-#: remote ones, then local packages. OAuth-only endpoints are left out (the MCP
-#: client signs in with headers, not browser OAuth) in favour of their token-based
-#: local servers.
+#: remote ones, then local packages. Phase 18.2 adds the OAuth-only remote servers
+#: (``"auth": "oauth"``): they get a "Sign in" button and the Connector Hub holds
+#: their token. Servers that need a pre-registered app (GitHub's and Slack's hosted
+#: MCP, no dynamic client registration) keep their token-based presets.
 SPEC_PRESETS: list[dict] = [
     # ── docs & knowledge (remote, no key) ──
     {"id": "deepwiki", "title": "DeepWiki", "category": "docs", "runtime": "http",
@@ -194,6 +195,26 @@ SPEC_PRESETS: list[dict] = [
     {"id": "markitdown", "title": "MarkItDown", "category": "files", "runtime": "uvx",
      "description": "Convert PDFs, Office files, images and web pages to Markdown (Microsoft).",
      "params": [], "secrets": [], "spec": {"command": ["uvx", "markitdown-mcp"]}},
+    # ── remote servers that sign in with OAuth (Phase 18.2) ──
+    {"id": "notion-remote", "title": "Notion (sign in)", "category": "productivity",
+     "runtime": "http", "auth": "oauth",
+     "description": "Notion's hosted MCP server. Sign in with your Notion account; no key.",
+     "params": [], "secrets": [], "spec": {"url": "https://mcp.notion.com/mcp", "auth": "oauth"}},
+    {"id": "linear", "title": "Linear", "category": "productivity", "runtime": "http",
+     "auth": "oauth",
+     "description": "Linear issues, projects and comments. Sign in with your Linear account.",
+     "params": [], "secrets": [], "spec": {"url": "https://mcp.linear.app/mcp", "auth": "oauth"}},
+    {"id": "atlassian", "title": "Atlassian (Jira, Confluence)", "category": "productivity",
+     "runtime": "http", "auth": "oauth",
+     "description": "Jira issues and Confluence pages through Atlassian's remote MCP server.",
+     "params": [], "secrets": [], "spec": {"url": "https://mcp.atlassian.com/v1/mcp", "auth": "oauth"}},
+    {"id": "sentry-remote", "title": "Sentry (sign in)", "category": "code", "runtime": "http",
+     "auth": "oauth",
+     "description": "Sentry's hosted MCP server. Sign in with your Sentry account; no token.",
+     "params": [], "secrets": [], "spec": {"url": "https://mcp.sentry.dev/mcp", "auth": "oauth"}},
+    {"id": "vercel", "title": "Vercel", "category": "devops", "runtime": "http", "auth": "oauth",
+     "description": "Vercel projects, deployments and logs. Sign in with your Vercel account.",
+     "params": [], "secrets": [], "spec": {"url": "https://mcp.vercel.com", "auth": "oauth"}},
     # ── cloud & devops ──
     {"id": "kubernetes", "title": "Kubernetes", "category": "devops", "runtime": "npx",
      "description": "Inspect and manage Kubernetes / OpenShift resources with your kubeconfig (read-only).",

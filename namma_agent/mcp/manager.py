@@ -61,6 +61,16 @@ def _tool_reg_name(server: str, tool_name: str) -> str:
     return f"{prefix}{_safe(tool_name)[:room]}_{digest}"
 
 
+#: (server name, force_refresh) -> bearer token. Set by the service to the Connector
+#: Hub, so OAuth MCP servers (Phase 18.2) get their token without seeing the vault.
+_TOKEN_PROVIDER = None
+
+
+def set_token_provider(fn) -> None:
+    global _TOKEN_PROVIDER
+    _TOKEN_PROVIDER = fn
+
+
 def make_client(cfg: dict):
     """Build the right client for a (normalised) server config, with ``${VAR}``
     references resolved from the environment. Returns ``(client, error)``."""
@@ -70,7 +80,12 @@ def make_client(cfg: dict):
         from namma_agent.mcp.http_client import HttpMCPClient
         if not cfg.get("url"):
             return None, "no url"
-        return HttpMCPClient(name, cfg["url"], headers=cfg.get("headers")), ""
+        provider = None
+        if cfg.get("auth") == "oauth" and _TOKEN_PROVIDER is not None:
+            def provider(force: bool, _n: str = name):
+                return _TOKEN_PROVIDER(_n, force)
+        return HttpMCPClient(name, cfg["url"], headers=cfg.get("headers"),
+                             token_provider=provider), ""
     command = cfg.get("command")
     if not command:
         return None, "no command"
@@ -158,9 +173,12 @@ class MCPManager:
         # an npx first download). Generous default; a fast server returns at once.
         connect_timeout = int(cfg.get("connect_timeout") or 60)
         if not client.connect(timeout=connect_timeout):
-            self._set_status(name, state="failed",
+            needs = bool(getattr(client, "auth_required", False))
+            self._set_status(name, state="needs_sign_in" if needs else "failed",
                              error=getattr(client, "last_error", "") or "connect failed",
-                             ms=int((time.time() - started) * 1000))
+                             ms=int((time.time() - started) * 1000),
+                             auth="oauth" if needs else normalize_server(cfg).get("auth", ""),
+                             www_authenticate=getattr(client, "www_authenticate", "")[:400])
             return 0
         with self._lock:
             old = self.clients.pop(name, None)

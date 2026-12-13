@@ -40,6 +40,23 @@ class DeviceApi(private val agent: DeviceAgent) : Api(ServerProfile.DEVICE_URL, 
         jsonOf("ok" to true, "path" to agent.saveUpload(fileName, bytes), "name" to fileName, "size" to bytes.size)
     }
 
+    private fun vaultOverview() = jsonOf("ok" to true, "backend" to "Android Keystore", "entries" to agent.vault.list(),
+        "types" to DeviceVault.TYPES)
+
+    private fun vaultRoute(method: String, handle: String, b: JsonObject): JsonObject = try {
+        when (method) {
+            "GET" -> vaultOverview()
+            "POST" -> jsonOf("added" to agent.vault.add(b).s("handle")) + vaultOverview()
+            "PATCH" -> jsonOf("updated" to agent.vault.update(handle, b).s("handle")) + vaultOverview()
+            "DELETE" -> { val ok = agent.vault.delete(handle); vaultOverview() + jsonOf("ok" to ok, "deleted" to if (ok) handle else "") }
+            else -> throw notHere()
+        }
+    } catch (e: DeviceVault.VaultError) {
+        vaultOverview() + jsonOf("ok" to false, "error" to (e.message ?: "refused"))
+    }
+
+    private operator fun JsonObject.plus(o: JsonObject) = JsonObject(toMap() + o.toMap())
+
     private fun notHere() = ApiException(404, "Not available when the agent runs on this phone — that's a desktop/server feature.")
 
     suspend fun route(method: String, raw: String, body: JsonObject?): JsonObject = withContext(Dispatchers.IO) {
@@ -119,6 +136,8 @@ class DeviceApi(private val agent: DeviceAgent) : Api(ServerProfile.DEVICE_URL, 
             // harmless answers for screens shared with server mode
             method == "GET" && path == "/api/env_status" -> jsonOf("env_set" to jsonOf())
             method == "GET" && path == "/api/devices" -> jsonOf("devices" to emptyList<Any>(), "urls" to jsonOf(), "me" to "")
+            // Phase 17.5: the phone's own vault, sealed with the Keystore. Same shapes as the server.
+            path == "/api/vault" -> vaultRoute(method, q("handle"), b)
             method == "GET" && path == "/api/devices/inbox" -> jsonOf("notifications" to emptyList<Any>())
             else -> throw notHere()
         }

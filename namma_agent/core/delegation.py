@@ -615,6 +615,10 @@ class DelegationManager:
                           tool_loop_limit=self._step_limit(spec), max_history_turns=4,
                           compact_history=False, verify_after_writes=False)
             child.usage_kind = "delegate"
+            # Phase 17: the parent's action gate (rules, canary key, alerts).
+            for attr in ("policy", "canaries", "quote_provider", "on_security_alert"):
+                if hasattr(self.parent_agent, attr):
+                    setattr(child, attr, getattr(self.parent_agent, attr))
             # Its own saved turn shows ₹ like the parent's (live check: inr was None).
             child.inr_per_usd = getattr(self.parent_agent, "inr_per_usd", 0.0) or 0.0
             # Phase 15.2: out of rounds/tokens → one last round for a report.

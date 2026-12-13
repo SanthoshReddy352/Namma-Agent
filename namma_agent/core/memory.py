@@ -238,7 +238,21 @@ _SESSION_MIGRATIONS = [
     # a turn id; a sub-agent's calls also carry its run id.
     "ALTER TABLE usage_log ADD COLUMN turn_id TEXT",
     "ALTER TABLE usage_log ADD COLUMN run_id TEXT",
+    # Phase 17.7: why the action gate allowed, asked about or blocked each call —
+    # outcome, level, matched rule, the user's authorizing quote, taint hits —
+    # and the automation run (Phase 16) it happened in.
+    "ALTER TABLE audit ADD COLUMN decision TEXT",
+    "ALTER TABLE audit ADD COLUMN run_id TEXT",
 ]
+
+
+def _json_or_none(text):
+    if not text:
+        return None
+    try:
+        return json.loads(text)
+    except (TypeError, ValueError):
+        return None
 
 
 #: Tools whose calls are bookkeeping, not actions worth recalling next turn.
@@ -1799,13 +1813,24 @@ class Database(RoomsStoreMixin, AutomationRunsMixin):
         return {"days": int(days), "total": total, "kinds": kinds}
 
     def log_audit(self, session_id: Optional[str], tool_name: str, args: dict,
-                  result_summary: str, success: bool = True) -> None:
+                  result_summary: str, success: bool = True,
+                  decision: Optional[dict] = None, run_id: Optional[str] = None) -> None:
+        """One tool call in the audit trail. ``decision`` is the action gate's
+        record (Phase 17.7); the open automation run is linked when there is one."""
+        if run_id is None:
+            try:
+                from namma_agent.core.automation_runs import current_run
+                handle = current_run()
+                run_id = handle.id if handle is not None else None
+            except Exception:  # noqa: BLE001
+                run_id = None
         with self._lock:
             self.conn.execute(
-                "INSERT INTO audit (session_id, tool_name, args, result_summary, success, created_at) "
-                "VALUES (?,?,?,?,?,?)",
+                "INSERT INTO audit (session_id, tool_name, args, result_summary, success, "
+                "created_at, decision, run_id) VALUES (?,?,?,?,?,?,?,?)",
                 (session_id, tool_name, json.dumps(args, default=str),
-                 result_summary[:500], int(success), _now()),
+                 result_summary[:500], int(success), _now(),
+                 json.dumps(decision, default=str) if decision else None, run_id or None),
             )
             self.conn.commit()
 
@@ -1815,7 +1840,7 @@ class Database(RoomsStoreMixin, AutomationRunsMixin):
         with self._lock:
             rows = self.conn.execute(
                 "SELECT id, session_id, tool_name, args, result_summary, success, "
-                "created_at FROM audit ORDER BY id DESC LIMIT ?",
+                "created_at, decision, run_id FROM audit ORDER BY id DESC LIMIT ?",
                 (max(1, int(limit)),)).fetchall()
         out = []
         for r in rows:
@@ -1827,8 +1852,20 @@ class Database(RoomsStoreMixin, AutomationRunsMixin):
                 "summary": (r["result_summary"] or "")[:200],
                 "ok": bool(r["success"]),
                 "at": r["created_at"],
+                "decision": _json_or_none(r["decision"]),
+                "run_id": r["run_id"] or "",
             })
         return out
+
+    def audit_for_run(self, run_id: str, limit: int = 100) -> list[dict]:
+        """The gated tool calls of one automation run (Activity's "Why?")."""
+        with self._lock:
+            rows = self.conn.execute(
+                "SELECT id, tool_name, args, success, created_at, decision FROM audit "
+                "WHERE run_id = ? ORDER BY id LIMIT ?", (run_id, max(1, int(limit)))).fetchall()
+        return [{"id": r["id"], "tool": r["tool_name"], "args": (r["args"] or "")[:200],
+                 "ok": bool(r["success"]), "at": r["created_at"],
+                 "decision": _json_or_none(r["decision"])} for r in rows]
 
     def flagged_documents(self) -> list[dict]:
         """Every quarantined (flagged) project document, with its project name —

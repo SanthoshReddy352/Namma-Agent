@@ -105,8 +105,37 @@ def allow_all(_name: str, _args: dict) -> bool:
     return True
 
 
+allow_all.auto_approves = True  # type: ignore[attr-defined]
+
+
 def is_decline_all(approval) -> bool:
     return bool(getattr(approval, "declines_all", False))
+
+
+def auto_approval(interactive=None):
+    """Auto mode's approval callback (Phase 17): approves like :func:`allow_all`,
+    but the action gate only lets it stand in for actions the user's own words
+    authorize (the quote-bound check). When the check fails and a person is there,
+    the gate falls back to ``interactive`` — a real approval card — instead of
+    declining."""
+    def approve(_name: str, _args: dict) -> bool:
+        return True
+    approve.auto_approves = True  # type: ignore[attr-defined]
+    approve.ask_user = interactive  # type: ignore[attr-defined]
+    return approve
+
+
+def approval_kind(approval) -> str:
+    """How the action gate should treat a turn's approval callback:
+    ``none`` (no gate wired — internal calls, old behaviour), ``decline`` (nobody to
+    ask), ``auto`` (Auto mode / an owner's remote channel) or ``interactive``."""
+    if approval is None:
+        return "none"
+    if is_decline_all(approval):
+        return "decline"
+    if getattr(approval, "auto_approves", False):
+        return "auto"
+    return "interactive"
 
 
 def channel_approval(level: str, config: dict | None = None):

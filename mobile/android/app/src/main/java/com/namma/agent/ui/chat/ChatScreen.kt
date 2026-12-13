@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -243,6 +244,7 @@ fun ChatScreen(
             QuestionCard(src, vm.questions[qid], enabled = !busy) { text -> vm.send(text) }
         },
         "secret" to { src -> SecretCard(src) { saved -> vm.send("[setup] saved $saved to the vault.") } },
+        "signin" to { src -> com.namma.agent.ui.screens.ChatSigninCard(src) { report -> vm.send(report) } },
         "setup-switch" to { src -> SetupSwitchCard(src) { text -> vm.setMode("setup"); vm.send(text) } },
         "replies" to { _ -> },
     )
@@ -649,10 +651,33 @@ private fun StepsBlock(steps: List<Step>, live: Boolean) {
                             Column(Modifier.weight(1f)) {
                                 Text(pretty(s.title), style = MaterialTheme.typography.labelLarge)
                                 if (s.detail.isNotBlank()) Text(s.detail, style = MaterialTheme.typography.bodySmall, color = t.fgMuted, maxLines = 6, overflow = TextOverflow.Ellipsis)
+                                s.why?.takeIf { it.notable }?.let { WhyLine(it) }
                             }
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/** Phase 17.7: "Why?" under a tool step — the gate's headline, opening to its reasons. */
+@Composable
+internal fun WhyLine(why: com.namma.agent.data.Why) {
+    val t = NammaTheme.tokens
+    var open by rememberSaveable { mutableStateOf(false) }
+    val tone = when (why.outcome) { "block" -> t.danger; "ask" -> t.warning; else -> t.success }
+    Column(Modifier.padding(top = 2.dp)) {
+        Text(
+            if (open) "Hide why" else if (why.outcome == "allow") "Why was this allowed?" else "Why? · ${why.headline}",
+            style = MaterialTheme.typography.bodySmall, color = tone,
+            modifier = Modifier.heightIn(min = TouchTarget).clickable(onClickLabel = if (open) "Hide why" else "Show why") { open = !open }
+                .wrapContentHeight(Alignment.CenterVertically),
+        )
+        AnimatedVisibility(open) {
+            Column {
+                Text(why.headline, style = MaterialTheme.typography.labelMedium, color = tone)
+                if (why.body.isNotBlank()) Text(why.body, style = MaterialTheme.typography.bodySmall, color = t.fgMuted)
             }
         }
     }
@@ -733,10 +758,13 @@ private fun ApprovalCard(a: Approval, onAnswer: (approved: Boolean, forSession: 
             }
             if (a.args.isNotBlank()) Text(a.args, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace), color = t.fgMuted,
                 maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+            if (a.reason.isNotBlank()) Text((if (a.warning) "⚠ " else "") + a.reason, style = MaterialTheme.typography.bodySmall,
+                color = if (a.warning) t.danger else t.fgMuted, modifier = Modifier.padding(top = 6.dp))
             Spacer(Modifier.size(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 DeskButton("Deny", ghost = true) { onAnswer(false, false) }
-                DeskButton("Always here", ghost = true) { onAnswer(true, true) }
+                // A target that came from outside content is asked about every time.
+                if (!a.warning) DeskButton("Always here", ghost = true) { onAnswer(true, true) }
                 DeskButton("Allow") { onAnswer(true, false) }
             }
         }

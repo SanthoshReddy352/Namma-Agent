@@ -36,6 +36,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -46,6 +47,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -119,6 +121,7 @@ private val GROUPS: List<Pair<String, List<Section>>> = listOf(
     "Capabilities" to listOf(
         Section("skills", "Skills", "Procedures it has learned") { T.Sparkles },
         Section("toolsets", "Toolsets", "Turn groups of tools on or off") { T.Tool },
+        Section("connectors", "Connectors", "Google, Microsoft, GitHub, Notion… signed in once") { T.Link },
         Section("mcp", "MCP", "Tool servers, from the catalogue") { T.Plug },
         Section("routines", "Routines & watchers", "Scheduled runs and event triggers") { T.CalendarRepeat },
         Section("packs", "Packs", "Shareable bundles of skills and tools") { T.Package },
@@ -131,6 +134,8 @@ private val GROUPS: List<Pair<String, List<Section>>> = listOf(
     "System" to listOf(
         Section("memory", "Memory", "Recall, consolidation, approvals") { T.Brain },
         Section("security", "Security", "Trust, sandbox and the secrets vault") { T.ShieldCheck },
+        Section("rules", "Rules", "What runs, what asks, what's never done") { T.ListCheck },
+        Section("vault", "Vault", "Logins and cards the agent uses without seeing") { T.Lock },
         Section("checkpoints", "Checkpoints", "Undo file changes the agent made") { T.History },
         Section("learning", "Learning", "Self-review and Learning Room nudges") { T.ChartLine },
         Section("status", "Status", "What's running in the background") { T.Activity },
@@ -143,6 +148,7 @@ private val DEVICE_GROUPS: List<Pair<String, List<Section>>> = listOf(
     "On this phone" to listOf(
         Section("model", "Model", "The provider and API key the phone calls") { T.Cpu },
         Section("tools", "Phone tools", "What the agent can do here, and what asks first") { T.Tool },
+        Section("vault", "Vault", "Logins and one-time codes, sealed on this phone") { T.Lock },
         Section("behavior", "Behavior", "Name, default mode, auto mode") { T.AdjustmentsHorizontal },
         Section("voice", "Voice", "Read-aloud voice, speed and languages") { T.Volume },
         Section("appearance", "Appearance", "Theme and dark mode") { T.Palette },
@@ -248,6 +254,9 @@ fun SettingsSection(section: String, nav: Nav) {
         "servers" -> ServersScreen(nav)
         "memory" -> MemorySettings(nav)
         "security" -> SecuritySettings(nav)
+        "rules" -> RulesSettings(nav)
+        "vault" -> VaultSettings(nav)
+        "connectors" -> ConnectorsSettings(nav)
         "checkpoints" -> CheckpointsSettings(nav)
         "learning" -> LearningSettings(nav)
         "status" -> StatusSettings(nav)
@@ -916,6 +925,220 @@ private fun SecuritySettings(nav: Nav) {
     deleting?.let { n ->
         ConfirmDialog("Delete $n?", "Tools that use it stop working until you add it again.", "Delete", destructive = true,
             onConfirm = { actions.run("Deleted", after = { data.reload() }) { it.delete("/api/secrets/$n") } }, onDismiss = { deleting = null })
+    }
+}
+
+// ── Rules (Phase 17.7): the action gate's standing rules ─────────────────────
+
+@Composable
+private fun RulesSettings(nav: Nav) {
+    val actions = rememberActions()
+    val t = NammaTheme.tokens
+    val data = rememberLoaded { it.get("/api/policy") }
+    var adding by remember { mutableStateOf(false) }
+    var removing by remember { mutableStateOf<String?>(null) }
+    fun save(body: JsonObject, done: String) =
+        actions.run(done, after = { data.reload() }) { api ->
+            val r = api.post("/api/policy", body)
+            if (!r.b("ok")) throw IllegalStateException(r.a("errors").strings().joinToString(" · ").ifBlank { "Couldn't save" })
+        }
+    SubScreen("Rules", nav) {
+        Body(data) { p ->
+            val rules = p.objs("rules")
+            LazyColumn(contentPadding = PaddingValues(bottom = 40.dp)) {
+                item { SectionLabel("Checks") }
+                item {
+                    RowGroup {
+                        ToggleRow("Quote check", p.b("quote_check", true),
+                            "Auto mode runs only what your own words ask for") { save(jsonOf("quote_check" to it), "Saved") }
+                        ToggleRow("Ask when a target came from outside content", p.b("taint", true),
+                            "A recipient, link, amount or path from an email or web page") { save(jsonOf("taint" to it), "Saved") }
+                    }
+                }
+                item { SectionLabel("Your rules") }
+                item {
+                    RowGroup {
+                        if (rules.isEmpty()) ListRow("No rules yet", "The built-in defaults below apply", T.ListCheck)
+                        rules.forEach { r ->
+                            ListRow(com.namma.agent.data.LEVEL_LABEL[r.s("level")] ?: r.s("level"),
+                                com.namma.agent.data.ruleSummary(r) + (if (r.b("enabled", true)) "" else " · off"), T.ListCheck,
+                                trailing = { IconButton(onClick = { removing = r.s("id") }) { Icon(T.Trash, "Remove rule ${r.s("id")}", tint = t.fgSubtle) } })
+                        }
+                    }
+                }
+                item { DeskButton("Add a rule", icon = T.Plus, modifier = Modifier.padding(16.dp)) { adding = true } }
+                item { SectionLabel("Built in · can't be changed") }
+                item {
+                    RowGroup {
+                        p.objs("hard_blocks").forEach { h -> ListRow("Never: " + h.s("label"), "Always handed to you", T.ShieldCheck, iconTint = t.danger) }
+                        p.objs("builtin").forEach { r -> ListRow(com.namma.agent.data.LEVEL_LABEL[r.s("level")] ?: r.s("level"), r.s("note"), T.InfoCircle) }
+                    }
+                }
+            }
+            if (adding) {
+                var tool by remember { mutableStateOf("") }
+                var recipient by remember { mutableStateOf("") }
+                var level by remember { mutableStateOf("ask") }
+                AlertDialog(onDismissRequest = { adding = false }, title = { Text("Add a rule") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(tool, { tool = it.trim() }, label = { Text("Tool (e.g. gmail_send or mcp_github_*)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(recipient, { recipient = it.trim() }, label = { Text("Recipient (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            com.namma.agent.data.LEVEL_LABEL.forEach { (k, label) ->
+                                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(level == k, role = Role.RadioButton) { level = k },
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    RadioButton(selected = level == k, onClick = null)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(label)
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = { TextButton(enabled = tool.isNotBlank(), onClick = {
+                        val rule = jsonOf("id" to "rule-${System.currentTimeMillis().toString(36)}", "level" to level, "tool" to tool,
+                            "recipient" to recipient.ifBlank { null }, "enabled" to true)
+                        save(jsonOf("rules" to kotlinx.serialization.json.JsonArray(rules + rule)), "Rule added")
+                        adding = false
+                    }) { Text("Add") } },
+                    dismissButton = { TextButton(onClick = { adding = false }) { Text("Cancel") } })
+            }
+            removing?.let { id ->
+                ConfirmDialog("Remove rule $id?", "The next matching rule, or the built-in default, applies instead.", "Remove", destructive = true,
+                    onConfirm = { save(jsonOf("rules" to kotlinx.serialization.json.JsonArray(rules.filter { it.s("id") != id })), "Rule removed"); removing = null },
+                    onDismiss = { removing = null })
+            }
+        }
+    }
+}
+
+// ── Vault (Phase 17.5): the linked agent's typed vault ───────────────────────
+// Values typed here go straight to the agent's vault over the paired link; the
+// phone keeps none of them. The agent only ever sees handles (vault://site/login).
+
+private val VAULT_FORMS = mapOf(
+    "login" to listOf(Triple("domain", "Site (e.g. amazon.in)", false), Triple("username", "Username or email", false), Triple("password", "Password", true)),
+    "card" to listOf(Triple("number", "Card number", true), Triple("expiry", "Expiry (MM/YY)", false), Triple("name", "Name on card", false), Triple("domains", "Sites that may use it", false)),
+    "totp" to listOf(Triple("domain", "Site (e.g. github.com)", false), Triple("seed", "Setup key (base32)", true), Triple("label", "Label", false)),
+)
+private val VAULT_TYPE = mapOf("login" to "Login", "card" to "Card", "totp" to "One-time code", "cookies" to "Signed-in session")
+
+@Composable
+private fun VaultSettings(nav: Nav) {
+    val actions = rememberActions()
+    val t = NammaTheme.tokens
+    val data = rememberLoaded { it.get("/api/vault") }
+    var adding by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<String?>(null) }
+    var history by remember { mutableStateOf<JsonObject?>(null) }
+    var editing by remember { mutableStateOf<JsonObject?>(null) }
+    SubScreen("Vault", nav) {
+        Body(data) { v ->
+            val onPhone = v.s("backend") == "Android Keystore"
+            LazyColumn(contentPadding = PaddingValues(bottom = 40.dp)) {
+                item {
+                    Text(if (onPhone) "Sealed on this phone with an Android Keystore key. The assistant never sees these: it can put a username or the current one-time code on your clipboard for you to paste. Passwords and card numbers stay sealed, and a card's security code is never stored."
+                        else "The assistant never sees these. It fills them on their own site only, over HTTPS — never in an embedded frame. A card's security code is never stored.",
+                        style = MaterialTheme.typography.bodySmall, color = t.fgMuted, modifier = Modifier.padding(16.dp))
+                }
+                item { SectionLabel("Saved · ${v.s("backend")}") }
+                item {
+                    RowGroup {
+                        val entries = v.objs("entries")
+                        if (entries.isEmpty()) ListRow("Nothing saved yet", null, T.Lock)
+                        entries.forEach { e ->
+                            val fills = e.objs("fills")
+                            val refused = fills.count { !it.b("ok", true) }
+                            val detail = when (e.s("type")) {
+                                "login" -> e.s("username"); "card" -> "•••• ${e.s("last4")} · ${e.s("expiry")}"
+                                "totp" -> e.s("label"); else -> e.s("identity")
+                            }
+                            ListRow("${VAULT_TYPE[e.s("type")] ?: e.s("type")} · ${e.a("domains").strings().joinToString(", ")}",
+                                listOf(detail, if (fills.isEmpty()) "no fills yet" else "${fills.size} fills" + if (refused > 0) ", $refused refused" else "")
+                                    .filter { it.isNotBlank() }.joinToString(" · "),
+                                T.Key, onClick = { history = e },
+                                trailing = { IconButton(onClick = { deleting = e.s("handle") }) { Icon(T.Trash, "Delete ${e.s("handle")}", tint = t.fgSubtle) } })
+                        }
+                    }
+                }
+                item { DeskButton("Add to vault", icon = T.Plus, modifier = Modifier.padding(16.dp)) { adding = true } }
+            }
+        }
+    }
+    history?.let { e ->
+        AlertDialog(onDismissRequest = { history = null }, title = { Text(e.s("handle")) },
+            text = {
+                val fills = e.objs("fills")
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (fills.isEmpty()) Text("Not used yet.")
+                    fills.forEach { f ->
+                        Text("${relativeTime((f.d("at") ?: 0.0).times(1000).toLong())} · ${f.s("domain").ifBlank { "unknown site" }} · ${f.s("field")} · " +
+                            if (f.b("ok", true)) "filled" else "refused: ${f.s("reason")}",
+                            style = MaterialTheme.typography.bodySmall, color = if (f.b("ok", true)) t.fgMuted else t.danger)
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { history = null }) { Text("Close") } },
+            dismissButton = { TextButton(onClick = { editing = e; history = null }) { Text("Edit") } })
+    }
+    editing?.let { e ->
+        val kind = e.s("type")
+        // Every field starts blank and blank means "keep": a stored value is never shown.
+        val vals = remember(e) { mutableStateMapOf<String, String>().apply {
+            if (kind == "card") put("domains", e.a("domains").strings().joinToString(", "))
+            if (kind == "totp") put("label", e.s("label"))
+        } }
+        AlertDialog(onDismissRequest = { editing = null }, title = { Text("Edit ${e.s("handle")}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    VAULT_FORMS[kind].orEmpty().forEach { (key, label, secret) ->
+                        OutlinedTextField(vals[key].orEmpty(), { vals[key] = it }, label = { Text(label) }, singleLine = true,
+                            placeholder = { Text(if (secret) "unchanged — type to replace" else "unchanged") },
+                            visualTransformation = if (secret) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+                            modifier = Modifier.fillMaxWidth())
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = {
+                val changed = vals.filterValues { it.isNotBlank() }
+                actions.run("Saved", after = { editing = null; data.reload() }) { api ->
+                    val r = api.patch("/api/vault?handle=" + java.net.URLEncoder.encode(e.s("handle"), "UTF-8"),
+                        jsonOf(*changed.map { (k, v) -> k to v }.toTypedArray()))
+                    if (!r.b("ok")) throw IllegalStateException(r.s("error").ifBlank { "Couldn't save it" })
+                }
+            }) { Text("Save") } },
+            dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } })
+    }
+    if (adding) {
+        var kind by remember { mutableStateOf("login") }
+        val vals = remember { mutableStateMapOf<String, String>() }
+        AlertDialog(onDismissRequest = { adding = false }, title = { Text("Add to vault") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        VAULT_FORMS.keys.forEach { k ->
+                            FilterChip(selected = kind == k, onClick = { kind = k; vals.clear() }, label = { Text(VAULT_TYPE[k] ?: k) })
+                        }
+                    }
+                    VAULT_FORMS.getValue(kind).forEach { (key, label, secret) ->
+                        OutlinedTextField(vals[key].orEmpty(), { vals[key] = it }, label = { Text(label) }, singleLine = true,
+                            visualTransformation = if (secret) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+                            modifier = Modifier.fillMaxWidth())
+                    }
+                    if (kind == "card") Text("The security code (CVC) is never stored — you type it at checkout.", style = MaterialTheme.typography.bodySmall, color = t.fgMuted)
+                }
+            },
+            confirmButton = { TextButton(onClick = {
+                actions.run("Saved to the vault", after = { adding = false; data.reload() }) { api ->
+                    val r = api.post("/api/vault", jsonOf("type" to kind, *vals.map { (k, v) -> k to v }.toTypedArray()))
+                    if (!r.b("ok")) throw IllegalStateException(r.s("error").ifBlank { "Couldn't save it" })
+                }
+            }) { Text("Save") } },
+            dismissButton = { TextButton(onClick = { adding = false }) { Text("Cancel") } })
+    }
+    deleting?.let { h ->
+        ConfirmDialog("Delete $h?", "The assistant can no longer fill it. This can't be undone.", "Delete", destructive = true,
+            onConfirm = { actions.run("Deleted", after = { data.reload() }) { it.delete("/api/vault?handle=" + java.net.URLEncoder.encode(h, "UTF-8")) }; deleting = null },
+            onDismiss = { deleting = null })
     }
 }
 

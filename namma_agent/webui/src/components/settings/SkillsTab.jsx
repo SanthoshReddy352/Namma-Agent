@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { SkillsMarketplace } from "../SetupUI.jsx";
+import { PluginsPanel } from "./PluginsPanel.jsx";
 import { deleteSkill, listSkills, toggleSkill } from "../../api.js";
 import { get, Section, Input, SkillBadge, GroupHeader, _box } from "./shared.jsx";
 
@@ -67,6 +68,14 @@ export function SkillsTab() {
                      label="marketplace — get more skills" count={null} />
         {(open.__market ?? false) && (
           <SkillsMarketplace onInstalled={() => listSkills().then((r) => setSkills(r?.skills || []))} />
+        )}
+      </div>
+
+      <div>
+        <GroupHeader open={open.__plugins ?? false} onToggle={() => setOpen((o) => ({ ...o, __plugins: !(o.__plugins ?? false) }))}
+                     label="plugins — skills, connectors and tools in one file" count={null} />
+        {(open.__plugins ?? false) && (
+          <PluginsPanel onChanged={() => listSkills().then((r) => setSkills(r?.skills || []))} />
         )}
       </div>
 

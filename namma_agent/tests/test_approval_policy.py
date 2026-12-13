@@ -35,6 +35,10 @@ def _service(auto_approve: bool, config_extra: dict | None = None):
     reg.register("danger", "d", {"type": "object", "properties": {}}, danger, destructive=True)
     prov = ScriptedProvider([
         LLMResponse(content="", tool_calls=[ToolCall(id="1", name="danger", args={})]),
+        # Phase 17: where a turn may run it without a card (owner channel, Auto
+        # mode), the quote-bound check runs first; this is its reply. Turns that
+        # decline never make the call, so the reply is left over.
+        LLMResponse(content='{"quote": "do danger"}'),
         LLMResponse(content="done"),
     ])
     config = {"persona": "core", "conversation": {"auto_approve": auto_approve}}

@@ -99,6 +99,45 @@ export const setChannelTrust = (channel, level) =>
   j("/api/comms/trust", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ channel, level }) });
 // The Security tab's one payload: trust, sandbox, secrets (names), quarantine, audit.
 export const fetchSecurityOverview = () => j("/api/security/overview");
+// Phase 17.5: the typed vault — handles and metadata only, never values.
+export const fetchVaultEntries = () => j("/api/vault");
+export const addVaultEntry = (body) => j("/api/vault", {
+  method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+});
+export const updateVaultEntry = (handle, body) => j(`/api/vault?handle=${encodeURIComponent(handle)}`, {
+  method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+});
+export const removeVaultEntry = (handle) => j(`/api/vault?handle=${encodeURIComponent(handle)}`, { method: "DELETE" });
+// Phase 18: the Connector Hub — sign-in, accounts, toggles, custom connectors.
+const cjson = (url, body, method = "POST") => j(url, {
+  method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}),
+});
+export const fetchConnectors = () => j("/api/connectors");
+export const connectConnector = (id, body) => cjson(`/api/connectors/${encodeURIComponent(id)}/connect`, body);
+export const pollConnectorDevice = (id, flowId) => cjson(`/api/connectors/${encodeURIComponent(id)}/device/poll`, { flow_id: flowId });
+export const setConnectorCredential = (id, value, label) => cjson(`/api/connectors/${encodeURIComponent(id)}/credential`, { value, label });
+export const updateConnector = (id, body) => cjson(`/api/connectors/${encodeURIComponent(id)}`, body, "PATCH");
+export const testConnector = (id, account) => cjson(`/api/connectors/${encodeURIComponent(id)}/test`, { account });
+export const disconnectConnector = (id, account) => j(`/api/connectors/${encodeURIComponent(id)}?account=${encodeURIComponent(account || "")}`, { method: "DELETE" });
+export const saveCustomConnector = (body) => cjson("/api/connectors/custom", body);
+export const deleteCustomConnector = (id) => j(`/api/connectors/custom/${encodeURIComponent(id)}`, { method: "DELETE" });
+export const exportConnector = (id, asPlugin = false) => j(`/api/connectors/${encodeURIComponent(id)}/export${asPlugin ? "?plugin=true" : ""}`);
+// 18.7 aggregator add-ons (Composio, Pipedream Connect, Nango).
+export const fetchAddons = () => j("/api/connectors/addons");
+export const updateAddon = (id, body) => cjson(`/api/connectors/addons/${encodeURIComponent(id)}`, body, "PATCH");
+// 18.11 plugin bundles: preview (the permission prompt), install with the approved digest.
+export const fetchPlugins = () => j("/api/plugins");
+export const previewPlugin = (src) => cjson("/api/plugins/preview", src);
+export const installPlugin = (src, approvedDigest) => cjson("/api/plugins/install", { ...src, approved_digest: approvedDigest });
+export const uninstallPlugin = (name) => j(`/api/plugins/${encodeURIComponent(name)}`, { method: "DELETE" });
+export const importConnector = (bundle, confirmed) => cjson("/api/connectors/import", { bundle, confirmed });
+export const discoverConnector = (service) => cjson("/api/connectors/discover", { service });
+export const signInMcpServer = (name) => cjson(`/api/mcp/servers/${encodeURIComponent(name)}/sign-in`, {});
+// Phase 17: the action gate's standing rules (Settings → Rules).
+export const fetchPolicy = () => j("/api/policy");
+export const savePolicy = (body) => j("/api/policy", {
+  method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+});
 // Opt-in: move secret-looking .env entries into the OS vault.
 export const migrateSecrets = (scrub = false) =>
   j("/api/secrets/migrate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scrub }) });
@@ -753,6 +792,12 @@ export function useNammaAgent() {
         // Background MCP connects: Settings → MCP listens for these.
         window.dispatchEvent(new CustomEvent("namma-mcp-status", { detail: msg }));
         break;
+      case "connector_connected":
+      case "connector_failed":
+      case "connector_disconnected":
+        // Phase 18: Settings → Connectors and the chat's sign-in cards listen for these.
+        window.dispatchEvent(new CustomEvent("namma-connector", { detail: msg }));
+        break;
       case "automation_run":
         // Phase 16: an automation run started / finished — the History drawer,
         // the Activity view and the routine/watcher rows listen for these.
@@ -880,7 +925,8 @@ export function useNammaAgent() {
             // The finished event carries the authoritative output (it replaces the
             // streamed chunks — same text, plus anything held back mid-stream).
             copy[idx] = { ...copy[idx], state: msg.ok ? "ok" : "fail", summary: msg.summary,
-                          output: msg.output || copy[idx].output, ms: msg.ms };
+                          output: msg.output || copy[idx].output, ms: msg.ms,
+                          ...(msg.decision ? { decision: msg.decision } : {}) };
           }
           return { timeline: copy };
         });
@@ -910,7 +956,8 @@ export function useNammaAgent() {
         // renders in place inside the working block, not as a global modal). It's
         // removed when the user answers (respondApproval).
         patch(key, (cur) => ({
-          timeline: [...cur.timeline, { kind: "approval", id: msg.id, tool: msg.tool, args: msg.args }],
+          timeline: [...cur.timeline, { kind: "approval", id: msg.id, tool: msg.tool, args: msg.args,
+                                        reason: msg.reason || "", warning: !!msg.warning }],
           status: "thinking",
         }));
         playSound("approval");

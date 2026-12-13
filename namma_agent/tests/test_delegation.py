@@ -505,7 +505,10 @@ def test_a_child_can_be_given_a_persona(tmp_path):
     assert "PERSONA: the main agent assigned you the persona Cicero, Orator" in meta["system_prompt"]
     assert "Tone: eloquent" in meta["system_prompt"]
     assert "{name}" not in meta["system_prompt"]
-    assert meta["system_prompt"] == seen_system[-1]           # exactly what the child ran under
+    # Exactly what the child ran under — minus the per-chat canary (Phase 17.6),
+    # which is appended at run time and never shown to the user.
+    assert seen_system[-1].startswith(meta["system_prompt"])
+    assert "SECURITY MARKER" in seen_system[-1] and "SECURITY MARKER" not in meta["system_prompt"]
 
 
 def test_fan_out_children_can_each_have_a_persona(tmp_path):

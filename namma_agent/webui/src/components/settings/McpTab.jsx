@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { McpAddPanel, StateBadge, removeServer } from "../SetupUI.jsx";
-import { saveMcpServers, fetchMcp, reloadMcp, toggleMcpServer, toggleTool } from "../../api.js";
+import { prepareSignIn } from "../../signinWindow.js";
+import { saveMcpServers, fetchMcp, reloadMcp, signInMcpServer, toggleMcpServer, toggleTool } from "../../api.js";
 import { Section, Chevron, CollapsibleSection, _box, _btn, _btnGhost } from "./shared.jsx";
 
 // The "MCP → Config" tab: edit the Model Context Protocol server config as JSON.
@@ -203,6 +204,8 @@ export function McpServersTab() {
                 <div className="text-xs text-fg-subtle">
                   Connecting in the background — first runs download packages or pull images.
                 </div>
+              ) : s.state === "needs_sign_in" ? (
+                <McpSignIn name={s.name} />
               ) : !s.connected ? (
                 <div className="text-xs text-danger">
                   {s.error || "Couldn't connect"} — fix it (or ask setup mode), then Reconnect.
@@ -247,6 +250,34 @@ export function McpTab() {
                           hint="For servers the catalogue doesn't list, or bulk edits. Apply & reconnect relaunches every server.">
         <McpConfigTab />
       </CollapsibleSection>
+    </div>
+  );
+}
+
+// Phase 18.2: a remote server that answered 401 — sign in through the Connector Hub
+// (it finds the server's authorization server, registers a client, opens the sign-in).
+export function McpSignIn({ name }) {
+  const [state, setState] = useState(null);
+  async function go() {
+    const win = prepareSignIn();   // reserve the window while this is still the click
+    setState({ busy: true });
+    const r = await signInMcpServer(name);
+    if (!(r?.ok && r.mode === "redirect")) win.cancel();
+    if (r?.ok && r.mode === "redirect") setState({ opened: r.authorize_url, blocked: !win.go(r.authorize_url) });
+    else if (r?.ok && r.mode === "device") setState({ code: r.user_code, uri: r.verification_uri });
+    else setState({ error: r?.error || "Couldn't start the sign-in." });
+  }
+  return (
+    <div className="text-xs space-y-1">
+      <div className="text-fg-soft">This server needs you to sign in. Its tools load once you approve.</div>
+      {!state?.opened && !state?.code && (
+        <button type="button" onClick={go} disabled={state?.busy} className={_btn}>{state?.busy ? "Starting…" : "Sign in"}</button>
+      )}
+      {state?.opened && (state.blocked
+        ? <div className="text-fg-subtle">Your browser blocked the sign-in window. <a className={_btn} href={state.opened} target="_blank" rel="noreferrer noopener">Continue to sign in ↗</a></div>
+        : <div className="text-fg-subtle">A sign-in window opened. <a className="text-brand hover:underline" href={state.opened} target="_blank" rel="noreferrer noopener">Open it again ↗</a></div>)}
+      {state?.code && <div>Open <a className="text-brand hover:underline" href={state.uri} target="_blank" rel="noreferrer noopener">{state.uri}</a> and enter <code className="font-semibold">{state.code}</code></div>}
+      {state?.error && <div role="alert" className="text-danger">{state.error}</div>}
     </div>
   );
 }

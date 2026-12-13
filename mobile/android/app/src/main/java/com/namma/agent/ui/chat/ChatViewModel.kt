@@ -35,7 +35,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.util.UUID
 
-data class Step(val id: String, val kind: String, val title: String, val detail: String = "", val ok: Boolean? = null, val running: Boolean = false)
+data class Step(val id: String, val kind: String, val title: String, val detail: String = "", val ok: Boolean? = null, val running: Boolean = false,
+                /** Phase 17.7: the action gate's "why" for a tool step, when it has one. */
+                val why: com.namma.agent.data.Why? = null)
 
 data class Msg(
     val id: String,
@@ -85,7 +87,9 @@ internal fun Msg.withLaterUsage(o: JsonObject): Msg = copy(
     subTokens = o.o("by_kind").o("delegate").i("tokens"), estimated = o.b("estimated"),
 )
 
-data class Approval(val id: String, val tool: String, val args: String)
+data class Approval(val id: String, val tool: String, val args: String,
+                    /** Phase 17: why the gate asks; [warning] = a target came from outside content. */
+                    val reason: String = "", val warning: Boolean = false)
 data class Todo(val text: String, val status: String)
 data class ModuleDone(val topicId: String, val moduleTitle: String, val done: Int, val total: Int, val nextId: String?, val nextTitle: String?)
 
@@ -275,6 +279,7 @@ class ChatViewModel(private val app: AppState, initialSession: String?) : ViewMo
                 detail = o.s("summary").ifBlank { o.s("output") }.ifBlank { argsLine(o["args"]) }.take(600),
                 ok = when (state) { "ok" -> true; "fail" -> false; else -> okEl?.content?.toBooleanStrictOrNull() },
                 running = state == "running",
+                why = com.namma.agent.data.decisionWhy(o["decision"] as? JsonObject),
             )
             else -> Step("s$idx", "thinking", "Thinking", o.s("text").ifBlank { o.s("summary") }.take(4000))
         }
@@ -357,10 +362,12 @@ class ChatViewModel(private val app: AppState, initialSession: String?) : ViewMo
                 val cid = e.s("call_id")
                 updateStream { m ->
                     val idx = m.steps.indexOfLast { (cid.isNotBlank() && it.id == cid) || (it.running && it.title == e.s("tool")) }
-                    if (idx < 0) m else m.copy(steps = m.steps.toMutableList().also { it[idx] = it[idx].copy(running = false, ok = e.b("ok", true), detail = e.s("summary").ifBlank { it[idx].detail }) })
+                    if (idx < 0) m else m.copy(steps = m.steps.toMutableList().also { it[idx] = it[idx].copy(running = false, ok = e.b("ok", true), detail = e.s("summary").ifBlank { it[idx].detail },
+                        why = com.namma.agent.data.decisionWhy(e["decision"] as? JsonObject) ?: it[idx].why) })
                 }
             }
-            "approval_request" -> if (mine(e)) approvals.add(Approval(e.s("id"), e.s("tool"), argsLine(e["args"], 400)))
+            "approval_request" -> if (mine(e)) approvals.add(Approval(e.s("id"), e.s("tool"), argsLine(e["args"], 400),
+                reason = e.s("reason"), warning = e.b("warning")))
             "approval_resolved" -> approvals.removeAll { it.id == e.s("id") }
             "password_request" -> if (busy.value) password.value = e.s("id") to e.s("prompt")
             "todo_updated" -> if (mine(e)) {

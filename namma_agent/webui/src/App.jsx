@@ -71,6 +71,7 @@ function Shell() {
   // Which side-panel tab to bring forward (the lesson's "Ask a doubt" button).
   const [paneFocus, setPaneFocus] = useState(null);
   const setRightPane = (open) => { setRightPaneState(open); localStorage.setItem("namma-right-pane", open ? "open" : "closed"); };
+  // Mirrors the sidebar's own state (it owns the pin and the narrow-window rule).
   const [collapsed, setCollapsed] = useState(false);
   // Theme = a named palette (default|slate|classic|mono) × light/dark mode. Migrate
   // the old binary "namma-theme" (light|dark) → mode, defaulting the palette.
@@ -290,11 +291,11 @@ function Shell() {
         onFile={handleFile}
         onConfirm={confirmAction}
         onOpenSettings={() => openSettings()} onManagePersonas={() => openSettings("Persona")}
-        collapsed={collapsed} onToggle={() => setCollapsed((c) => !c)}
+        onCollapsedChange={setCollapsed}
         name={assistantName}
       />
 
-      <div className="relative isolate flex-1 flex flex-col min-w-0">
+      <div className="relative isolate flex-1 flex flex-col min-w-0 overflow-x-clip">
         {/* The painted background runs under the titlebar band too, so the band,
             transcript, composer and page cards all sit on it. Pages get a calmer,
             evenly veiled variant. */}

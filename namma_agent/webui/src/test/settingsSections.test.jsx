@@ -61,3 +61,59 @@ describe("Settings hints use the configured assistant name", () => {
     expect(screen.getByText(/Once a week Aria mines its own sessions/)).toBeTruthy();
   });
 });
+
+describe("narrow windows", () => {
+  it("useNarrow follows the media query", async () => {
+    const { renderHook } = await import("@testing-library/react");
+    const { useNarrow } = await import("../useNarrow.js");
+    const orig = window.matchMedia;
+    window.matchMedia = (q) => ({ matches: q === "(max-width: 639px)", media: q, addEventListener() {}, removeEventListener() {} });
+    try {
+      expect(renderHook(() => useNarrow()).result.current).toBe(true);
+      expect(renderHook(() => useNarrow(400)).result.current).toBe(false);
+    } finally { window.matchMedia = orig; }
+  });
+});
+
+describe("Settings on a narrow window", () => {
+  it("swaps the section list for a picker that changes the section", async () => {
+    const orig = window.matchMedia;
+    window.matchMedia = (q) => ({ matches: q.includes("max-width"), media: q, addEventListener() {}, removeEventListener() {} });
+    vi.spyOn(globalThis, "fetch").mockImplementation((url) => Promise.resolve({
+      ok: true, status: 200, headers: { get: () => "application/json" }, json: async () => reply(url), text: async () => "",
+    }));
+    const onSectionChange = vi.fn();
+    try {
+      await act(async () => {
+        render(<Settings section="connectors" onSectionChange={onSectionChange} onClose={() => {}} theme="light"
+                         themeName="default" onThemeToggle={() => {}} onThemeNameChange={() => {}} />);
+      });
+      expect(screen.queryByRole("navigation", { name: "Settings sections" })).toBeNull();
+      const picker = screen.getByLabelText("Settings section");
+      expect(picker.value).toBe("Connectors");
+      const { fireEvent } = await import("@testing-library/react");
+      fireEvent.change(picker, { target: { value: "Vault" } });
+      expect(onSectionChange).toHaveBeenCalledWith(sectionSlug("Vault"));
+    } finally { window.matchMedia = orig; }
+  });
+});
+
+describe("Sidebar on a narrow window", () => {
+  it("starts collapsed below 768px without changing the saved pin, and still opens", async () => {
+    const orig = window.matchMedia;
+    window.matchMedia = (q) => ({ matches: q.includes("max-width: 767px"), media: q, addEventListener() {}, removeEventListener() {} });
+    localStorage.setItem("namma-sidebar-pinned", "true");
+    const { MemoryRouter } = await import("react-router-dom");
+    const Sidebar = (await import("../components/Sidebar.jsx")).default;
+    const onCollapsedChange = vi.fn();
+    try {
+      const { container } = render(<MemoryRouter><Sidebar sessions={[]} onCollapsedChange={onCollapsedChange} /></MemoryRouter>);
+      const aside = container.querySelector("aside");
+      expect(aside.dataset.expanded).toBe("false");
+      expect(onCollapsedChange).toHaveBeenLastCalledWith(true);
+      await act(async () => { window.dispatchEvent(new Event("namma-toggle-sidebar")); });
+      expect(aside.dataset.expanded).toBe("true");
+      expect(localStorage.getItem("namma-sidebar-pinned")).toBe("true");
+    } finally { window.matchMedia = orig; }
+  });
+});

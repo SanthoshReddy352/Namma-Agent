@@ -30,6 +30,7 @@ from typing import Callable, Optional
 from namma_agent.core.logger import logger
 from namma_agent.core.memory import Database
 from namma_agent.core.persona import Persona, date_line, load_persona
+from namma_agent.core.policy import Decision, Span, extract_facts
 from namma_agent.core.providers.base import USAGE_KEYS, Provider, ProviderError, usage_tokens
 from namma_agent.core.tools import ToolRegistry
 
@@ -549,6 +550,8 @@ def _record_step(steps: list[dict], event_type: str, payload: dict) -> None:
                 st["output"] = payload["output"]
             if payload.get("ms") is not None:
                 st["ms"] = payload["ms"]
+            if payload.get("decision"):
+                st["decision"] = payload["decision"]     # Phase 17.7: "Why?"
     elif event_type == "plan_updated":
         # The plan card: the latest update_todos snapshot replaces the previous one.
         steps[:] = [s for s in steps if s.get("kind") != "plan"]
@@ -898,6 +901,15 @@ class Agent:
         # Phase 15.4: rupees per US dollar for the footer's second currency (0 = off).
         self.inr_per_usd = 0.0
         self.carry_max_chars = CARRY_MAX_CHARS
+        # Phase 17: the action gate. The service replaces these from config
+        # (policy.*, the install's canary key, the quote-check model and the
+        # inbox alert); the defaults reproduce the old destructive-flag gate.
+        from namma_agent.core.canary import CanaryKeeper
+        from namma_agent.core.policy import PolicyEngine
+        self.policy = PolicyEngine(None)
+        self.canaries = CanaryKeeper()
+        self.quote_provider = None          # None → the turn's own model
+        self.on_security_alert = None       # callable(session_id, text) or None
         # Tool search (core/tool_search.py): which tools are always sent and when
         # the rest are deferred behind tool_search/tool_call. The service sets it
         # from config ``tools.search``; bare agents get the defaults (auto, 40).
@@ -1007,8 +1019,12 @@ class Agent:
         # wrapper records first, then forwards to the real sink unchanged.
         steps: list[dict] = []
         _outer_emit = emit
+        canary_box: dict = {"t": ""}   # this chat's canary, set once the session is known
 
         def emit(event_type: str, payload: dict, _sink=_outer_emit) -> None:  # noqa: A001
+            if canary_box["t"]:
+                from namma_agent.core.canary import scrub_obj
+                payload = scrub_obj(payload, canary_box["t"])
             _record_step(steps, event_type, payload)
             _sink(event_type, payload)
 
@@ -1031,20 +1047,32 @@ class Agent:
         # model call went out, and when the first thinking delta came back.
         timing: dict = {"began": now - t_start, "first_call": None, "thinking": None}
 
-        if approval is not None:
+        # Phase 17: what kind of approval this turn has (a person at a card, Auto
+        # mode, nobody) — read before the timing wrapper below hides the markers —
+        # and the callback that really asks a person, if there is one.
+        from namma_agent.core.trust import approval_kind as _approval_kind
+        gate: dict = {"kind": _approval_kind(approval)}
+        _person = approval if gate["kind"] == "interactive" else getattr(approval, "ask_user", None)
+
+        def _timed(fn):
             # Time an approval card waits for the user before the answer begins is
             # the user's, not preparation or model time (live check: 57.7 s of a
             # 60.6 s "TTFT" was an approval card the setup planner raised).
-            _ask_user = approval
+            if fn is None:
+                return None
 
-            def approval(name: str, args: dict) -> bool:  # noqa: F811
+            def timed(name: str, args: dict) -> bool:
                 t_ask = time.monotonic()
                 try:
-                    return _ask_user(name, args)
+                    return fn(name, args)
                 finally:
                     if ttft["t"] is None:
                         key = "approval_prep" if timing["first_call"] is None else "approval_model"
                         timing[key] = timing.get(key, 0.0) + (time.monotonic() - t_ask)
+            return timed
+
+        approval = _timed(approval)
+        ask_person = _timed(_person)
 
         # Owner decision D-8: the headline TTFT leaves out the time approval
         # cards waited for the user; the breakdown lists it as "approval".
@@ -1060,8 +1088,14 @@ class Agent:
             if ttft["visible"] is None and text:
                 ttft["visible"] = max(0.0, time.monotonic() - t_start - _approval_wait(timing))
 
+        # Phase 17.6: this chat's canary never reaches the user, even split
+        # across streamed chunks (the scrubber holds back a possible prefix).
+        canary_token = self.canaries.for_session(session_id)
+        canary_box["t"] = canary_token
+        flush_stream = lambda: None  # noqa: E731
         if on_token is not None:
-            _raw_on_token = on_token
+            from namma_agent.core.canary import scrub_stream
+            _raw_on_token, flush_stream = scrub_stream(on_token, canary_token)
 
             def on_token(text: str, _raw=_raw_on_token) -> None:  # noqa: A001
                 # After Stop, drop tokens immediately — the abandoned generation
@@ -1194,6 +1228,7 @@ class Agent:
             def approval(_name: str, _args: dict) -> bool:  # noqa: F811
                 logger.info("[turn] declined destructive tool %r for untrusted sender", _name)
                 return False
+            gate["kind"], ask_person = "decline", None
         # Tool search (core/tool_search.py): past the threshold only the core
         # tools + tool_search/tool_describe/tool_call are sent; the rest stay
         # callable through tool_call. The sent list depends only on config and
@@ -1237,6 +1272,26 @@ class Agent:
                                         exposed=exposed, provider=provider,
                                         tools_index=tools_index, setup_mode=setup_mode,
                                         room=room, working_set=working_set)
+        # Phase 17 gate context for this turn: the user's own words (for the
+        # quote check and taint), untrusted content seen so far (earlier tool
+        # results replayed into history count too), and this chat's canary.
+        gate["user_texts"] = self._user_texts(session_id, user_input, untrusted)
+        gate["spans"] = [Span(str(m.get("content") or ""), str(m.get("name") or "tool"))
+                         for m in messages
+                         if m.get("role") == "tool" and self._is_untrusted_result(m.get("name"))]
+        # Results of the user's own trusted tools (contacts, calendar, memory): where a
+        # recipient may come from besides the user's words (the quote check's binding).
+        gate["known"] = [str(m.get("content") or "")[:20000] for m in messages
+                         if m.get("role") == "tool"
+                         and not self._is_untrusted_result(m.get("name"))]
+        gate["canary"] = ""
+        if not chat_mode and exposed and messages and messages[0].get("role") == "system":
+            gate["canary"] = canary_token
+            messages[0] = {**messages[0], "content": messages[0]["content"] + "\n\n"
+                           + self.canaries.system_block(gate["canary"])}
+        from namma_agent.core.quote_check import make_checker
+        gate["checker"] = make_checker(lambda: self.quote_provider or provider,
+                                       gate["user_texts"])
         # Everything from here on is this turn's own messages, as sent. They are
         # saved with the reply and replayed verbatim next turn, so the provider's
         # prompt cache covers the earlier tool results instead of billing them
@@ -1555,7 +1610,7 @@ class Agent:
                        if (hit := _working_set_hit(tc.name, tc.args, working_set, carry))}
             prefetched = self._run_parallel(
                 [tc for tc in resp.tool_calls if tc.id not in ws_hits], exposed, emit,
-                session_id, should_cancel)
+                session_id, should_cancel, gate)
             for tc in resp.tool_calls:
                 # Stop pressed while earlier tools in this batch ran: skip the rest.
                 # Each skipped call still gets a tool result so the transcript
@@ -1607,30 +1662,72 @@ class Agent:
                     continue
                 tools_used.append(name)
                 tool = self.registry.get(name)
-                # Gate destructive tools behind the per-turn approval callback.
-                # The approval callback owns any user-facing prompt/round-trip
-                # (e.g. the server emits its own id'd approval_request), so the
-                # agent does not emit a separate approval event here.
-                if tool is not None and tool.destructive and approval is not None:
-                    if not approval(name, args):
-                        from namma_agent.core.tools import ToolResult
-                        declined = ToolResult(ok=False, content="", error="User declined the action.")
-                        # Emit the start too: tool_finished alone matches no running
-                        # step, so the declined confirmation would otherwise vanish
-                        # from the live timeline and the persisted activity.
-                        emit("tool_started", {"session_id": session_id, "tool": name,
-                                              "args": args, "call_id": tc.id})
-                        emit("tool_finished", {
-                            "session_id": session_id, "tool": name, "call_id": tc.id,
-                            "ok": False, "summary": "declined",
-                        })
-                        # Declined attempts belong in the audit trail too — the
-                        # Security tab shows what was ASKED, not just what ran.
-                        self.db.log_audit(session_id, name, args,
-                                          "User declined the action.", False)
-                        messages.append({"role": "tool", "tool_call_id": tc.id,
-                                         "name": tc.name, "content": declined.as_message_content()})
-                        continue
+                # Phase 17 action gate: every call gets a policy decision (canary,
+                # hard blocks, standing rules, taint, quote check) — the destructive
+                # flag is one input. The approval callback owns any user-facing
+                # round-trip (the server emits its own id'd approval_request, with
+                # the gate's reason), so the agent emits no approval event here.
+                if tc.id in ws_hits:
+                    decision = Decision("allow", "auto",
+                                        reason="Answered from a copy already in context.")
+                elif tc.id in prefetched:
+                    # Ran at once with the batch, which the gate allowed up front.
+                    decision = self._decide(name, tool, args, gate, with_quote=False)
+                    decision.outcome = "allow"
+                else:
+                    decision = self._decide(name, tool, args, gate)
+                refusal = ""
+                if decision.outcome == "block":
+                    refusal = decision.reason
+                    if decision.canary:
+                        self._security_alert(
+                            session_id, f"Blocked {name}: a tool call carried this chat's "
+                            "security marker. Content the agent read is probably trying "
+                            "to make it leak data; nothing was sent.", emit)
+                elif decision.outcome == "ask":
+                    kind = gate["kind"]
+                    if kind == "none":
+                        approved = True   # no gate wired (internal calls): old behaviour
+                    else:
+                        asker = ask_person if kind == "auto" else approval
+                        decision.asked = asker is not None and kind != "decline"
+                        from namma_agent.core.policy import ask_reason
+                        with ask_reason(decision.reason, allow_session=not decision.taint):
+                            approved = bool(asker(name, args)) if asker is not None else False
+                        decision.approved = approved if decision.asked else None
+                    if not approved:
+                        # Seen live: told only "declined", a model still reported the
+                        # step as done. Say plainly that nothing happened.
+                        refusal = (f"User declined the action. {name} did NOT run and nothing "
+                                   "changed — don't say it ran; tell the user it was declined."
+                                   if decision.asked else
+                                   f"Declined: {decision.reason} Nobody is here to approve it "
+                                   "now, so tell the user what you wanted to do and let them "
+                                   "confirm in their own words.")
+                if refusal:
+                    from namma_agent.core.tools import ToolResult
+                    declined = ToolResult(ok=False, content="", error=(
+                        f"BLOCKED by the safety gate: {refusal}"
+                        if decision.outcome == "block" else refusal))
+                    # Emit the start too: tool_finished alone matches no running
+                    # step, so the declined confirmation would otherwise vanish
+                    # from the live timeline and the persisted activity.
+                    emit("tool_started", {"session_id": session_id, "tool": name,
+                                          "args": args, "call_id": tc.id})
+                    emit("tool_finished", {
+                        "session_id": session_id, "tool": name, "call_id": tc.id,
+                        "ok": False,
+                        "summary": "blocked" if decision.outcome == "block" else "declined",
+                        "decision": decision.to_dict(),
+                    })
+                    # Declined attempts belong in the audit trail too — the
+                    # Security tab shows what was ASKED, not just what ran.
+                    from namma_agent.core.canary import scrub_obj
+                    self.db.log_audit(session_id, name, scrub_obj(args, canary_token),
+                                      declined.error, False, decision=decision.to_dict())
+                    messages.append({"role": "tool", "tool_call_id": tc.id,
+                                     "name": tc.name, "content": declined.as_message_content()})
+                    continue
                 if tc.id in ws_hits:
                     from namma_agent.core.tools import ToolResult
                     emit("tool_started", {"session_id": session_id, "tool": name,
@@ -1666,7 +1763,17 @@ class Agent:
                         needs_verify = True
                     elif not tool.destructive and needs_verify:
                         needs_verify = False
-                self.db.log_audit(session_id, name, args, result.as_message_content(), result.ok)
+                self.db.log_audit(session_id, name, args, result.as_message_content(), result.ok,
+                                  decision=decision.to_dict())
+                # Phase 17.4: what an untrusted tool returned is a taint source for
+                # every later call of this turn (and of later turns, via history).
+                if not result.provenance:
+                    result.provenance = ("untrusted" if self._is_untrusted_result(name)
+                                         else "trusted")
+                if result.ok and result.provenance == "untrusted":
+                    gate["spans"].append(Span(result.as_message_content(), name))
+                elif result.ok:
+                    gate.setdefault("known", []).append(result.as_message_content()[:20000])
                 # A checkpoint taken for a call that then FAILED protects nothing
                 # — drop it so the Undo list only offers real changes.
                 if checkpoint_id and not result.ok:
@@ -1678,6 +1785,7 @@ class Agent:
                     "output": result.as_message_content()[:_STEP_OUTPUT_CAP],
                     "checkpoint": checkpoint_id,
                     "ms": result.__dict__.get("_ms"),
+                    "decision": decision.to_dict(),
                 })
                 if name == "update_todos" and result.ok:
                     emit("plan_updated", {"session_id": session_id,
@@ -1889,6 +1997,11 @@ class Agent:
         # tacked on after the text has finished).
         if replay_stream and on_token is not None and final_content:
             self._replay_stream(final_content, on_token, should_cancel)
+        flush_stream()
+        if canary_token in (final_content or ""):
+            from namma_agent.core.canary import scrub
+            logger.warning("[policy] the model wrote this chat's canary in its answer")
+            final_content = scrub(final_content, canary_token)
         # Persist per-turn stats alongside the answer so the footer (time-to-first-
         # token + tokens) survives a reload — same shape the live `turn_result` sends.
         # `own_tokens` is this agent's own loop; `tokens`/`cost` come from the turn
@@ -1985,8 +2098,60 @@ class Agent:
 
     # -- parallel read-only tools (Phase 4) ------------------------------------
 
+    # -- the action gate (Phase 17) -----------------------------------------
+
+    def _user_texts(self, session_id: str, user_input: str, untrusted: bool) -> list[str]:
+        """The user's own words in this chat, newest last: what the quote check may
+        cite and what taint is measured against. An untrusted sender's text is not
+        the owner's, so it authorizes nothing."""
+        if untrusted:
+            return []
+        texts: list[str] = []
+        try:
+            for t in self.db.recent_turns(session_id, 40):
+                if t.get("role") == "user" and t.get("content"):
+                    texts.append(str(t["content"]))
+        except Exception:  # noqa: BLE001 — the gate falls back to this turn alone
+            texts = []
+        texts.append(user_input or "")
+        return texts
+
+    def _is_untrusted_result(self, tool_name) -> bool:
+        tool = self.registry.get(str(tool_name or ""))
+        category = getattr(tool, "category", "") if tool is not None else ""
+        if not category and str(tool_name or "").startswith("mcp_"):
+            category = "mcp"
+        return self.policy.is_untrusted_source(str(tool_name or ""), category)
+
+    def _decide(self, name: str, tool, args: dict, gate: dict,
+                with_quote: bool = True) -> Decision:
+        context_url = ""
+        hook = getattr(tool, "gate_context", None)
+        if callable(hook):
+            try:
+                context_url = str(hook() or "")
+            except Exception:  # noqa: BLE001 — the gate decides without it
+                context_url = ""
+        facts = extract_facts(name, args, category=getattr(tool, "category", "") or "",
+                              destructive=bool(getattr(tool, "destructive", False)),
+                              context_url=context_url)
+        return self.policy.decide(
+            facts, approval_kind=gate.get("kind", "interactive"),
+            user_texts=gate.get("user_texts") or [], spans=gate.get("spans") or [],
+            canary=gate.get("canary") or "", known_texts=gate.get("known") or [],
+            quote_checker=gate.get("checker") if with_quote else None)
+
+    def _security_alert(self, session_id: str, text: str, emit: EmitFn) -> None:
+        logger.warning("[policy] security alert (%s): %s", session_id[:8], text)
+        emit("security_alert", {"session_id": session_id, "text": text})
+        if self.on_security_alert is not None:
+            try:
+                self.on_security_alert(session_id, text)
+            except Exception as exc:  # noqa: BLE001 — an alert never breaks a turn
+                logger.warning("[policy] alert delivery failed: %s", exc)
+
     def _run_parallel(self, calls, exposed: set, emit: EmitFn, session_id: str,
-                      should_cancel) -> dict:
+                      should_cancel, gate: Optional[dict] = None) -> dict:
         """Run a step's calls concurrently when there are several and EVERY one is
         in :data:`PARALLEL_SAFE_TOOLS`, or every one is in
         :data:`PARALLEL_DELEGATE_TOOLS` (and callable this turn). Returns
@@ -2000,6 +2165,13 @@ class Agent:
             return {}
         if should_cancel is not None and should_cancel():
             return {}
+        if gate is not None:
+            # Only a batch the gate plainly allows runs at once; anything a rule,
+            # a block or taint touches goes through the one-by-one path below.
+            for tc in calls:
+                if self._decide(tc.name, self.registry.get(tc.name), tc.args, gate,
+                                with_quote=False).outcome != "allow":
+                    return {}
         from concurrent.futures import ThreadPoolExecutor
 
         for tc in calls:

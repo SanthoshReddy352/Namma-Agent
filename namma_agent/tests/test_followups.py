@@ -103,6 +103,9 @@ def test_auto_approve_bypasses_prompt():
                  destructive=True)
     prov = ScriptedProvider([
         LLMResponse(content="", tool_calls=[ToolCall(id="1", name="danger", args={})]),
+        # Phase 17: Auto mode runs it because the user's own words ask for it —
+        # the quote-bound check's reply (a separate, tool-less model call).
+        LLMResponse(content='{"quote": "do danger"}'),
         LLMResponse(content="done"),
     ])
     svc = NammaAgentService(config={"persona": "core", "conversation": {}},

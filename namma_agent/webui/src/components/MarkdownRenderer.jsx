@@ -8,6 +8,7 @@ import SimulationCard from "./SimulationCard.jsx";
 import { ChartBlock, MermaidBlock, VisualBlock } from "./Visuals.jsx";
 import A2uiBlock from "./A2uiBlock.jsx";
 import { SecretCard } from "./SetupUI.jsx";
+import SigninCard from "./SigninCard.jsx";
 import QuestionCard from "./rooms/QuestionCard.jsx";
 import SetupSwitchCard from "./SetupSwitchCard.jsx";
 import { CheatsheetBlock, FlashcardsBlock } from "./rooms/StudyBlocks.jsx";
@@ -16,7 +17,7 @@ import { CheatsheetBlock, FlashcardsBlock } from "./rooms/StudyBlocks.jsx";
 // ```secret is the setup agent's secure key field (Phase 5).
 // ```question / ```flashcards / ```cheatsheet are the Learning Room's artifacts
 // (Phase 12): a real answer card, a flip deck, a one-page sheet.
-const VISUAL_LANGS = new Set(["mermaid", "chart", "visual", "a2ui", "secret", "setup-switch",
+const VISUAL_LANGS = new Set(["mermaid", "chart", "visual", "a2ui", "secret", "signin", "setup-switch",
   "question", "flashcards", "cheatsheet", "replies"]);
 
 function hastText(node) {
@@ -48,6 +49,7 @@ function VisualFence({ lang, text }) {
   if (lang === "chart") return <ChartBlock source={text} />;
   if (lang === "visual") return <VisualBlock source={text} />;
   if (lang === "secret") return <SecretCard source={text} />;
+  if (lang === "signin") return <SigninCard source={text} />;
   if (lang === "question") return <QuestionCard source={text} />;
   if (lang === "setup-switch") return <SetupSwitchCard source={text} />;
   // ```replies = quick-reply buttons; the message renders them (latest reply only).
@@ -240,7 +242,7 @@ function Pre({ node, ...props }) {
   if (fence && VISUAL_LANGS.has(fence.lang)) {
     if (fence.lang === "replies") return null;
     if (!fenceClosed(source, node)) {
-      return <div role="status" className="my-2 h-24 rounded-xl border border-dashed border-border grid place-items-center text-sm text-ink-faint dark:text-night-faint">{fence.lang === "secret" ? "Preparing a secure field…" : fence.lang === "question" ? "Preparing a question…" : `Drawing ${fence.lang === "a2ui" ? "interface" : fence.lang}…`}</div>;
+      return <div role="status" className="my-2 h-24 rounded-xl border border-dashed border-border grid place-items-center text-sm text-ink-faint dark:text-night-faint">{fence.lang === "secret" ? "Preparing a secure field…" : fence.lang === "signin" ? "Preparing a sign-in…" : fence.lang === "question" ? "Preparing a question…" : `Drawing ${fence.lang === "a2ui" ? "interface" : fence.lang}…`}</div>;
     }
     return <VisualFence lang={fence.lang} text={hastText(fence.code).replace(/\n$/, "")} />;
   }

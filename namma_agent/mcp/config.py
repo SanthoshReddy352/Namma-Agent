@@ -36,7 +36,7 @@ _LITERAL_SECRET_RE = re.compile(
     r"^(sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|"
     r"xox[baprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{30,}|Bearer\s+[A-Za-z0-9._-]{20,})$")
 _KNOWN_KEYS = {"name", "command", "args", "env", "cwd", "enabled", "connect_timeout",
-               "call_timeout", "transport", "url", "headers", "preset", "description"}
+               "call_timeout", "transport", "url", "headers", "preset", "description", "auth"}
 _TRANSPORTS = {"stdio", "http"}
 
 

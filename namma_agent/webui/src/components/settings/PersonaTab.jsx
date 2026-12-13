@@ -100,7 +100,7 @@ export function PersonaTab({ onAssistantNameChanged }) {
       <PersonaExplainer name={name || "your assistant"} />
 
       <Section title="Choose a persona" hint="Switching applies immediately, in every chat and mode.">
-        <div role="radiogroup" aria-label="Active persona" className="grid gap-2">
+        <div role="radiogroup" aria-label="Active persona" className="grid grid-cols-[minmax(0,1fr)] gap-2">
           {list.map((p) => (
             <div key={p.id} role="radio" aria-checked={p.id === active} tabIndex={0}
                  onClick={() => choosePersona(p.id)}

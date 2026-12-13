@@ -40,6 +40,15 @@ _CHROME_UA = (
     "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 )
 
+
+def agent_user_agent(base: str) -> str:
+    """Phase 18.10: the browser's user agent plus an honest marker that an AI agent
+    is driving it for its user (``browser.identify_as_agent``)."""
+    from namma_agent.version import __version__
+    base = (base or _CHROME_UA).strip()
+    mark = f"NammaAgent/{__version__} (AI agent acting for its user)"
+    return base if mark in base else f"{base} {mark}"
+
 # Chromium-family browser id → Playwright channel (used only if no real binary).
 _CHANNELS = {"chrome": "chrome", "edge": "msedge"}
 # Chromium-family browser id → candidate executable names on PATH.
@@ -146,7 +155,9 @@ class BrowserController:
         use_system_profile: bool = False,
         profile_dir: str = "~/.namma_agent/browser-profile",
         fullscreen: bool = True,
+        identify_as_agent: bool = False,
     ):
+        self.identify_as_agent = identify_as_agent
         self.headless = headless
         self.preferred = (preferred or "auto").lower()
         self.use_system_profile = use_system_profile
@@ -367,7 +378,7 @@ class BrowserController:
                 args=self._chromium_args(), ignore_default_args=["--enable-automation"], **opts,
             )
             self.active_browser = f"{browser_id}{' (real)' if exe else ''}"
-            self._harden(ctx)
+            self._finish_context(ctx)
             return ctx
         except Exception as exc:  # noqa: BLE001
             logger.warning("[browser] %s launch failed (%s); falling back to bundled Chromium",
@@ -390,8 +401,24 @@ class BrowserController:
             fallback, headless=self.headless, no_viewport=True, user_agent=_CHROME_UA,
             args=self._chromium_args(), ignore_default_args=["--enable-automation"],
         )
-        self._harden(ctx)
+        self._finish_context(ctx)
         return ctx
+
+    def _finish_context(self, ctx) -> None:
+        """Either identify as an agent (18.10: the user agent says so and the
+        automation flag stays visible) or mask the automation tells for playback."""
+        if not self.identify_as_agent:
+            self._harden(ctx)
+            return
+        try:
+            page = ctx.pages[0] if ctx.pages else ctx.new_page()
+            base = page.evaluate("navigator.userAgent")
+        except Exception:  # noqa: BLE001
+            base = _CHROME_UA
+        try:
+            ctx.set_extra_http_headers({"User-Agent": agent_user_agent(base)})
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("[browser] couldn't set the agent user agent: %s", exc)
 
     @staticmethod
     def _harden(ctx) -> None:
@@ -491,10 +518,67 @@ class BrowserController:
     def status(self) -> dict:
         return self._call(lambda page: page.evaluate(_STATUS_JS))
 
+    # -- Phase 17.5: pages the agent works in (read, click, fill) ----------------
+
+    def running(self) -> bool:
+        return bool(self._thread and self._thread.is_alive() and self._ready.is_set()
+                    and not self._start_error)
+
+    def current_url(self) -> str:
+        """The open page's address, or "" — never starts the browser."""
+        if not self.running():
+            return ""
+        try:
+            return str(self._call(lambda page: page.url, timeout=5) or "")
+        except Exception:  # noqa: BLE001
+            return ""
+
+    def read(self, max_chars: int = 8000) -> dict:
+        def _do(page):
+            text = page.evaluate("() => document.body ? document.body.innerText : ''") or ""
+            fields = page.evaluate(_FIELDS_JS) or []
+            return {"title": page.title(), "url": page.url, "text": text[:max_chars],
+                    "truncated": len(text) > max_chars, "fields": fields[:60]}
+        return self._call(_do)
+
+    def click(self, selector: str = "", text: str = "") -> dict:
+        def _do(page):
+            frame = page.main_frame
+            loc = frame.locator(selector) if selector else frame.get_by_text(text, exact=False)
+            if loc.count() == 0:
+                raise LookupError(f"nothing matches {selector or text!r} on this page")
+            loc.first.click(timeout=10_000)
+            try:
+                page.wait_for_load_state("domcontentloaded", timeout=8_000)
+            except Exception:  # noqa: BLE001 — a click that doesn't navigate is fine
+                pass
+            return {"title": page.title(), "url": page.url}
+        return self._call(_do)
+
+    def fill(self, selector: str, value: str) -> dict:
+        from namma_agent.core.vault import secure_fill
+        return self._call(lambda page: secure_fill(page, selector, value))
+
+    def add_cookies(self, cookies: list) -> dict:
+        def _do(page):
+            page.context.add_cookies(cookies)
+            return {"added": len(cookies)}
+        return self._call(_do)
+
     def close(self) -> None:
         with self._lock:
             if self._thread and self._thread.is_alive():
                 self._cmd_q.put(None)
+
+
+# The page's form fields, so the model can pick a selector without the values.
+_FIELDS_JS = """() => Array.from(document.querySelectorAll('input,textarea,select,button'))
+  .filter(e => e.offsetParent !== null && e.type !== 'hidden')
+  .map(e => ({tag: e.tagName.toLowerCase(), type: e.type || '', name: e.name || '',
+              id: e.id || '', label: (e.labels && e.labels[0] ? e.labels[0].innerText :
+              (e.getAttribute('aria-label') || e.placeholder || e.innerText || '')).trim().slice(0, 60),
+              selector: e.id ? '#' + CSS.escape(e.id) : (e.name ? e.tagName.toLowerCase() +
+              '[name="' + e.name + '"]' : '')}))"""
 
 
 def _go_fullscreen(page) -> None:

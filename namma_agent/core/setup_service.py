@@ -273,5 +273,6 @@ class SetupMixin:
                              "error": s.get("error", ""), "tools": len(s.get("tools") or [])}
                             for s in mcp.get("servers", [])],
             "integrations": self.setup_integrations(check_gws=check_gws),
+            "connectors": self.hub.status() if getattr(self, "hub", None) is not None else [],
             "secrets_set": sorted(self.secret_names()),
         }

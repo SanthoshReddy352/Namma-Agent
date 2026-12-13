@@ -120,6 +120,7 @@ export function BrowserTab({ form }) {
       <Toggle label="Reuse my real browser profile (sign-ins)" checked={!!cur("browser.use_system_profile", true)} onChange={(v) => setC("browser.use_system_profile", v)} />
       <Toggle label="Open videos fullscreen" checked={!!cur("browser.fullscreen", true)} onChange={(v) => setC("browser.fullscreen", v)} />
       <Toggle label="Headless (no visible window)" checked={!!cur("browser.headless", false)} onChange={(v) => setC("browser.headless", v)} />
+      <Toggle label="Identify as an AI agent to websites (some sites block agents; videos may not play)" checked={!!cur("browser.identify_as_agent", false)} onChange={(v) => setC("browser.identify_as_agent", v)} />
     </Section>
   );
 }

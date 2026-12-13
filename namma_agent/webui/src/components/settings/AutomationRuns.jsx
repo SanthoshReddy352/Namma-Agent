@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { getAutomationRun, listAutomationRuns, retryAutomationRun } from "../../api.js";
 import Dialog from "../ui/Dialog.jsx";
+import DecisionWhy, { decisionHeadline } from "../DecisionWhy.jsx";
 import { Section } from "./shared.jsx";
 
 export const STATUS_STYLE = {
@@ -160,7 +161,9 @@ export function RunItem({ run, showName = false, onRetried }) {
               {detail?.reply || d.summary}
             </div>
           )}
-          {tools.length > 0 && (
+          {(detail?.gated || []).length > 0 ? (
+            <GatedCalls calls={detail.gated} />
+          ) : tools.length > 0 && (
             <div className="text-xs text-fg-muted">Tools: {tools.map((s) => s.name || s.tool).filter(Boolean).join(", ")}</div>
           )}
           <DeliveryList delivery={d.delivery} />
@@ -188,6 +191,31 @@ export function RunItem({ run, showName = false, onRetried }) {
         </div>
       )}
     </li>
+  );
+}
+
+// Phase 17.7: the run's tool calls with the action gate's decision for each.
+function GatedCalls({ calls }) {
+  const [open, setOpen] = useState(null);
+  return (
+    <ul className="text-xs space-y-1" aria-label="Tool calls">
+      {calls.map((c) => (
+        <li key={c.id}>
+          <div className="flex items-center gap-2">
+            <span className={`h-1.5 w-1.5 rounded-full ${c.ok ? "bg-emerald-500" : "bg-red-400"}`} />
+            <span className="font-mono text-fg-soft">{c.tool}</span>
+            {c.decision && <span className="text-fg-subtle">{decisionHeadline(c.decision)}</span>}
+            {c.decision && (
+              <button type="button" onClick={() => setOpen(open === c.id ? null : c.id)}
+                      aria-expanded={open === c.id} className="ml-auto underline text-fg-subtle hover:text-fg">
+                {open === c.id ? "Hide" : "Why?"}
+              </button>
+            )}
+          </div>
+          {open === c.id && <div className="mt-1"><DecisionWhy decision={c.decision} /></div>}
+        </li>
+      ))}
+    </ul>
   );
 }
 

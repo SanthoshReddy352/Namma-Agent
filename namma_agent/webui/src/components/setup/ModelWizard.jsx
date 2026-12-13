@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { IconArrowLeft, IconCheck, IconCircleCheck, IconCloud, IconCreditCard, IconExternalLink, IconKey, IconLogin2, IconSearch, IconServer2, IconStack2, IconStar, IconWorld } from "@tabler/icons-react";
 import { SecretField } from "../SetupUI.jsx";
 import { PROVIDER_GROUPS, connectProvider, listModels, loadCatalog, startOAuth } from "../../providerContract.js";
+import { prepareSignIn } from "../../signinWindow.js";
 
 // Phase 9 W1: the model wizard — first-run onboarding AND Settings → Model use
 // this one component (plan: "the same component is reused in Settings → Model").
@@ -35,6 +36,7 @@ export default function ModelWizard({ variant = "onboarding", onDone, onCancel }
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);
   const [oauthMsg, setOauthMsg] = useState("");
+  const [oauthUrl, setOauthUrl] = useState("");
   const [baseUrl, setBaseUrl] = useState("");
 
   useEffect(() => { loadCatalog().then((c) => { setProviders(c.providers); setGroupList(c.groups); }); }, []);
@@ -65,10 +67,11 @@ export default function ModelWizard({ variant = "onboarding", onDone, onCancel }
   }, [provider, authed, step >= 2]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function signIn() {
-    setOauthMsg("");
+    const win = prepareSignIn();   // reserve the window while this is still the click
+    setOauthMsg(""); setOauthUrl("");
     const url = await startOAuth(provider.id);
-    if (url) window.open(url, "_blank", "noopener");
-    else setOauthMsg("Sign-in isn't available on this server yet. Paste a key instead.");
+    if (!url) { win.cancel(); setOauthMsg("Sign-in isn't available on this server yet. Paste a key instead."); return; }
+    if (!win.go(url)) { setOauthUrl(url); setOauthMsg("Your browser blocked the sign-in window."); }
   }
 
   async function test() {
@@ -134,7 +137,7 @@ export default function ModelWizard({ variant = "onboarding", onDone, onCancel }
                 <IconLogin2 size={16} stroke={1.8} aria-hidden="true" />Sign in with {provider.short}
               </button>
               <p className="text-xs text-fg-muted">Opens {provider.short} in your browser. You approve access there; no key to copy.</p>
-              {oauthMsg && <p role="status" className="text-xs text-warning">{oauthMsg}</p>}
+              {oauthMsg && <p role="status" className="text-xs text-warning">{oauthMsg}{oauthUrl && <> <a className="text-brand underline" href={oauthUrl} target="_blank" rel="noreferrer noopener">Continue to sign in ↗</a></>}</p>}
             </div>
           )}
           {needsEndpoint && (

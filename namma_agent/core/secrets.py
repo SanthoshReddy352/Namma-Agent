@@ -441,6 +441,24 @@ def set_store(store: Optional[SecretStore]) -> None:
 
 # ── boot bridge + opt-in migration ───────────────────────────────────────────
 
+#: Typed-vault entries (core/vault.py) share the store as NAMMA_VAULT_<24 hex>. They
+#: are not environment secrets: never bridged into os.environ, never listed as names.
+#: The exact shape matters — a user's own ``VAULT_TOKEN`` (HashiCorp Vault) is an
+#: ordinary secret.
+VAULT_PREFIX = "NAMMA_VAULT_"
+_VAULT_NAME = re.compile(r"^NAMMA_VAULT_[0-9A-F]{24}$")
+#: Connector tokens (Phase 18, core/connectors/tokens.py) share the store the same
+#: way, as NAMMA_CONN_<24 hex>: sealed, never bridged, never listed, masked by name.
+CONN_PREFIX = "NAMMA_CONN_"
+_CONN_NAME = re.compile(r"^NAMMA_CONN_[0-9A-F]{24}$")
+
+
+def is_vault_entry(name: str) -> bool:
+    """A typed-vault entry or a connector token: internal blobs, not env secrets."""
+    name = str(name or "")
+    return bool(_VAULT_NAME.match(name) or _CONN_NAME.match(name))
+
+
 def bridge_env() -> list[str]:
     """Load vault values into ``os.environ`` (only where unset/blank), so
     providers and channels keep reading env vars unchanged. Returns the names
@@ -448,6 +466,8 @@ def bridge_env() -> list[str]:
     store = get_store()
     bridged = []
     for name in store.names():
+        if is_vault_entry(name):
+            continue  # typed-vault entries never enter the environment (17.5)
         if os.environ.get(name, "").strip():
             continue  # a live env var wins — never silently overridden
         value = store.get(name)
@@ -593,9 +613,30 @@ def _build_redaction_map() -> list[tuple[str, str]]:
     store = _STORE  # only consult an already-built vault — no I/O storms
     if store is not None:
         for name in store.names():
+            if is_vault_entry(name):
+                continue  # masked per field below, as their handles
             value = store.get(name) or ""
             if len(value) >= _MIN_SECRET_LEN:
                 found.setdefault(value, name)
+    # Phase 17.5: typed-vault values (passwords, card numbers, code seeds,
+    # cookies) are masked as their handle — page text, OCR, tool results, logs.
+    try:
+        from namma_agent.core.vault import current_vault
+        vault = current_vault()
+        if vault is not None:
+            for value, handle in vault.redaction_pairs():
+                found[value] = handle
+    except Exception:  # noqa: BLE001 — masking must never break a tool call
+        pass
+    # Phase 18: connector access and refresh tokens, masked as connector:<id>/<account>.
+    try:
+        from namma_agent.core.connectors.tokens import current_tokens
+        tokens = current_tokens()
+        if tokens is not None:
+            for value, label in tokens.redaction_pairs():
+                found[value] = label
+    except Exception:  # noqa: BLE001
+        pass
     # Longest values first, so a secret containing another masks cleanly.
     return sorted(found.items(), key=lambda kv: -len(kv[0]))
 

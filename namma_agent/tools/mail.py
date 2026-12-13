@@ -239,6 +239,53 @@ def _mail_read(args: dict) -> ToolResult:
     return ToolResult(ok=True, content=head + re.sub(r"\n{3,}", "\n\n", body).strip()[:8000])
 
 
+def _plain_body(m) -> str:
+    for part in (m.walk() if m.is_multipart() else [m]):
+        if part.get_content_type() == "text/plain" and not part.get_filename():
+            return (part.get_payload(decode=True) or b"").decode(
+                part.get_content_charset() or "utf-8", errors="replace")
+    for part in (m.walk() if m.is_multipart() else [m]):
+        if part.get_content_type() == "text/html":
+            html = (part.get_payload(decode=True) or b"").decode(
+                part.get_content_charset() or "utf-8", errors="replace")
+            return re.sub(r"<[^>]+>", " ", html)
+    return ""
+
+
+def recent_messages(account: str = "", since_ts: float = 0, sender: str = "",
+                    limit: int = 5) -> list[dict]:
+    """The newest messages since ``since_ts`` as {from, subject, body, ts}, for the
+    one-time-code reader (core/otp.py; never shown to the model). LookupError when
+    no account is set up."""
+    import time as _time
+    a, err = _pick(account)
+    if a is None:
+        raise LookupError(err)
+    since = _time.strftime("%d-%b-%Y", _time.gmtime(since_ts or _time.time() - 86400))
+    conn = _imap(a)
+    out: list[dict] = []
+    try:
+        conn.select('"INBOX"', readonly=True)
+        criteria = ["SINCE", since] + (["FROM", f'"{sender}"'] if sender else [])
+        _typ, data = conn.uid("search", None, *criteria)
+        for uid in (data[0] or b"").split()[-limit:][::-1]:
+            _typ, msg = conn.uid("fetch", uid, "(BODY.PEEK[])")
+            if not msg or not msg[0]:
+                continue
+            m = email.message_from_bytes(msg[0][1])
+            try:
+                ts = email.utils.parsedate_to_datetime(m.get("Date", "")).timestamp()
+            except (TypeError, ValueError):
+                ts = 0.0
+            if ts and ts < since_ts:
+                continue
+            out.append({"from": _decode(m.get("From", "")), "subject": _decode(m.get("Subject", "")),
+                        "body": _plain_body(m)[:8000], "ts": ts})
+    finally:
+        conn.logout()
+    return out
+
+
 def _mail_send(args: dict) -> ToolResult:
     a, err = _pick(args.get("account") or "")
     if err:

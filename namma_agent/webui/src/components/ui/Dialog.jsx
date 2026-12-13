@@ -77,7 +77,7 @@ export default function Dialog({
   if (!open) return null;
   const width = size === "sm" ? "w-[400px]" : size === "lg" ? "w-[880px]" : size === "xl" ? "w-[1120px]" : "w-[480px]";
   return (
-    <div className="fixed inset-0 z-modal grid place-items-center bg-black/40 p-4"
+    <div className="fixed inset-0 z-modal grid grid-cols-[minmax(0,1fr)] place-items-center bg-black/40 p-2 sm:p-4"
          onMouseDown={(e) => { if (dismissOnBackdrop && e.target === e.currentTarget) onClose?.(); }}>
       <div ref={panelRef} role="dialog" aria-modal="true"
            aria-labelledby={title != null || labelledBy ? titleId : undefined}

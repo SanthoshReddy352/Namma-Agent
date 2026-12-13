@@ -152,8 +152,20 @@ fun AutomationRunScreen(runId: String, nav: Nav) {
                 if (reply.isNotBlank()) Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = MaterialTheme.shapes.medium) {
                     Column(Modifier.padding(12.dp).fillMaxWidth()) { com.namma.agent.ui.components.Markdown(reply) }
                 }
+                val gated = r.objs("gated")
                 val tools = r.objs("steps").map { it.s("name").ifBlank { it.s("tool") } }.filter { it.isNotBlank() }
-                if (tools.isNotEmpty()) Text("Tools: " + tools.joinToString(", "), style = MaterialTheme.typography.bodyMedium)
+                if (gated.isNotEmpty()) {
+                    // Phase 17.7: each tool call of the run, with the gate's "why".
+                    Text("Tool calls", style = MaterialTheme.typography.titleSmall)
+                    gated.forEach { c ->
+                        Column {
+                            Text(c.s("tool"), style = MaterialTheme.typography.bodyMedium.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace))
+                            com.namma.agent.data.decisionWhy(c["decision"] as? kotlinx.serialization.json.JsonObject)?.let {
+                                com.namma.agent.ui.chat.WhyLine(it)
+                            }
+                        }
+                    }
+                } else if (tools.isNotEmpty()) Text("Tools: " + tools.joinToString(", "), style = MaterialTheme.typography.bodyMedium)
                 val delivery = AutomationRuns.deliveries(r)
                 if (delivery.isNotEmpty()) {
                     Text("Delivery", style = MaterialTheme.typography.titleSmall)

@@ -78,6 +78,33 @@ class DeviceAgent(
     private val sessionLocks = ConcurrentHashMap<String, Mutex>()
     private val approvals = ConcurrentHashMap<String, CompletableDeferred<Pair<Boolean, String>>>()
     private val allowedForSession = ConcurrentHashMap<String, MutableSet<String>>()
+
+    // ── Phase 17 on the phone: the gate's per-turn state, the canary, the vault ──
+    private class TurnGate(val userTexts: List<String>, val canary: String) {
+        val untrusted: MutableList<Pair<String, String>> = Collections.synchronizedList(mutableListOf())
+        val decisions = ConcurrentHashMap<String, Map<String, Any?>>()
+    }
+    private val gates = ConcurrentHashMap<String, TurnGate>()
+
+    private val installKey: String by lazy {
+        db.get("canary_key")?.takeIf { it.length >= 32 } ?: run {
+            val bytes = ByteArray(32).also { java.security.SecureRandom().nextBytes(it) }
+            bytes.joinToString("") { "%02x".format(it) }.also { db.put("canary_key", it) }
+        }
+    }
+
+    fun canaryFor(sessionId: String): String = PhoneGate.canaryFor(installKey, sessionId)
+
+    /** The phone's own vault, sealed with the Keystore key ([TokenVault]). */
+    val vault: DeviceVault by lazy {
+        DeviceVault(object : DeviceVault.Kv {
+            override fun get(key: String) = db.get(key)
+            override fun put(key: String, value: String) = db.put(key, value)
+        }, object : DeviceVault.Sealer {
+            override fun seal(plain: String) = TokenVault.seal(plain)
+            override fun open(sealed: String) = TokenVault.open(sealed)
+        })
+    }
     /** Stop flags for live sub-agents (checked between steps; stopping one never aborts the parent turn). */
     private val runStops = ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicBoolean>()
     private val todos = ConcurrentHashMap<String, List<JsonObject>>()
@@ -143,7 +170,42 @@ class DeviceAgent(
     }
 
     /** Every tool this agent can offer (phone tools + delegation), with on/off state. */
-    fun toolCatalog(): List<PhoneTool> = tools.all() + delegateTool
+    fun toolCatalog(): List<PhoneTool> = tools.all() + delegateTool + vaultTools
+
+    /** Phase 17.5 on the phone: handles only; a username or one-time code goes to the clipboard, never to the model. */
+    private val vaultTools by lazy { listOf(
+        PhoneTool("vault_list", "List the logins and one-time codes saved in the vault on this phone, as handles like " +
+            "vault://github.com/totp — never the secrets. Never ask the user to type a password or code into the chat.",
+            jsonOf("type" to "object", "properties" to jsonOf()), readOnly = true, group = "vault") {
+            val items = vault.handles()
+            if (items.isEmpty()) "No saved entries. The user can add a login or one-time code in Settings → Vault."
+            else JsonArray(items).toString()
+        },
+        PhoneTool("vault_copy", "Put a saved username or the current one-time code on the clipboard for the user to paste " +
+            "(e.g. handle 'vault://github.com/totp#code'). You never see the value. Passwords and card numbers can't be copied.",
+            jsonOf("type" to "object", "properties" to jsonOf("handle" to jsonOf("type" to "string",
+                "description" to "vault://site/type#field")), "required" to listOf("handle")), group = "vault") { a ->
+            val (value, site) = try { vault.copyValue(a.s("handle")) } catch (e: DeviceVault.VaultError) { throw ToolError(e.message ?: "refused") }
+            kotlinx.coroutines.withContext(Dispatchers.Main) {
+                val cm = context.getSystemService(android.content.ClipboardManager::class.java)
+                val clip = android.content.ClipData.newPlainText("vault", value)
+                // Android 13+: don't show the value in the clipboard preview.
+                clip.description.extras = android.os.PersistableBundle().apply {
+                    putBoolean(if (Build.VERSION.SDK_INT >= 33) android.content.ClipDescription.EXTRA_IS_SENSITIVE else "android.content.extra.IS_SENSITIVE", true)
+                }
+                cm?.setPrimaryClip(clip)
+                // Clear it after a minute, if it's still ours.
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                    runCatching {
+                        if (cm?.primaryClip?.getItemAt(0)?.text?.toString() == value) {
+                            if (Build.VERSION.SDK_INT >= 28) cm.clearPrimaryClip() else cm.setPrimaryClip(android.content.ClipData.newPlainText("", ""))
+                        }
+                    }
+                }, 60_000L)
+            }
+            "Copied${if (site.isNotBlank()) " for $site" else ""} to the clipboard (cleared in a minute). The value isn't shown to you."
+        },
+    ) }
 
     private val delegateTool = PhoneTool(
         "delegate_task",
@@ -205,6 +267,11 @@ class DeviceAgent(
         var tokens = 0
         val msgs = history.takeLast(20).map { ChatMsg(it.s("role"), it.s("content")) }.toMutableList()
         msgs += ChatMsg("user", turnContext(text, chat = mode == "chat", sessionId = sid))
+        val marker = if (mode == "chat") "" else canaryFor(sid)
+        val gate = TurnGate(history.filter { it.s("role") == "user" }.map { it.s("content") } + text, marker)
+        gates[sid] = gate
+        val system = systemPrompt(mode) + if (marker.isNotEmpty()) "\n\n" + PhoneGate.systemBlock(marker) else ""
+        val tokenOut = PhoneGate.StreamScrubber(marker) { emit("token", *ids, "text" to it) }
         var latestPlan: List<JsonObject>? = null
         val toolset = if (mode == "chat") emptyList() else toolCatalog().filter { it.name !in disabledTools() }
         tools.onTodos = { list, _ ->
@@ -221,11 +288,11 @@ class DeviceAgent(
             while (true) {
                 step++
                 val thinking = StringBuilder()
-                val result = callModel(profile, key, systemPrompt(mode), msgs, toolset.map { it.spec },
+                val result = callModel(profile, key, system, msgs, toolset.map { it.spec },
                     onWait = { secs -> emit("preamble", *ids, "text" to "The model provider asked to slow down — trying again in %.0fs.".format(secs)) },
                     onThinking = { thinking.append(it) }) { tok ->
                     if (ttft == null) ttft = (System.currentTimeMillis() - started) / 1000.0
-                    emit("token", *ids, "text" to tok)
+                    tokenOut.push(tok)
                 }
                 tokens += result.inputTokens + result.outputTokens
                 // Reasoning goes to the Thinking section (like the desktop), never into the answer.
@@ -241,22 +308,27 @@ class DeviceAgent(
                 }
                 if (step >= maxSteps) {
                     msgs += ChatMsg("assistant", result.text, emptyList())
-                    final = wrapUp(profile, key, systemPrompt(mode), msgs, toolset.map { it.spec },
-                        "(Step limit reached. Don't call more tools — answer now with what you have, and say what's left.)") { tok -> emit("token", *ids, "text" to tok) }
+                    final = wrapUp(profile, key, system, msgs, toolset.map { it.spec },
+                        "(Step limit reached. Don't call more tools — answer now with what you have, and say what's left.)") { tok -> tokenOut.push(tok) }
                         .ifBlank { "I stopped after $maxSteps steps — tell me to continue if you want more." }
                     break
                 }
                 // Text before tool calls is a progress note, not the answer.
-                if (result.text.isNotBlank()) emit("preamble", *ids, "text" to result.text, "visible" to "")
+                if (result.text.isNotBlank()) emit("preamble", *ids, "text" to PhoneGate.scrub(result.text, marker), "visible" to "")
                 msgs += ChatMsg("assistant", result.text, result.toolCalls)
                 val outputs = runTools(result.toolCalls, toolset, sid, profile, key, ids)
                 result.toolCalls.forEachIndexed { i, call ->
                     val (ok, out) = outputs[i]
-                    steps += jsonOf("kind" to "tool", "tool" to call.name, "ok" to ok, "summary" to out.take(240))
+                    // What an outsider can write is a taint source for every later call this turn.
+                    if (ok && call.name in PhoneGate.UNTRUSTED_TOOLS) gate.untrusted += call.name to out
+                    val decision = gate.decisions.remove(call.id)
+                    steps += jsonOf("kind" to "tool", "tool" to call.name, "ok" to ok, "summary" to PhoneGate.scrub(out.take(240), marker),
+                        "decision" to decision)
                     msgs += ChatMsg("tool", out.take(MAX_TOOL_CHARS), toolCallId = call.id, toolName = call.name)
                 }
             }
-            val content = final.ifBlank { "(no answer)" }
+            tokenOut.flush()
+            val content = PhoneGate.scrub(final, marker).ifBlank { "(no answer)" }
             // The plan this turn ended with is saved with its steps, like the desktop (a "plan" step).
             latestPlan?.let { steps += jsonOf("kind" to "plan", "plan" to it) }
             db.addTurn(sid, "assistant", content, jsonOf("steps" to steps, "tokens" to tokens, "ttft" to ttft, "model" to profile.model))
@@ -388,7 +460,8 @@ class DeviceAgent(
             if (delegated.any { it.index == i }) continue
             emit("tool_started", *ids, "tool" to call.name, "args" to call.args, "call_id" to call.id)
             val r = execute(call, toolset, sid)
-            emit("tool_finished", *ids, "tool" to call.name, "call_id" to call.id, "ok" to r.first, "summary" to r.second.take(200))
+            emit("tool_finished", *ids, "tool" to call.name, "call_id" to call.id, "ok" to r.first, "summary" to r.second.take(200),
+                "decision" to gates[sid]?.decisions?.get(call.id))
             results[i] = r
         }
         parallel.awaitAll()
@@ -398,16 +471,33 @@ class DeviceAgent(
     /** One tool call, behind the approval gate for destructive tools. */
     private suspend fun execute(call: ToolCall, toolset: List<PhoneTool>, sid: String): Pair<Boolean, String> {
         val tool = toolset.firstOrNull { it.name == call.name } ?: return false to "Unknown tool ${call.name}. Available: ${toolset.joinToString { it.name }}"
-        if (tool.destructive && !autoApprove() && tool.name !in allowedForSession[sid].orEmpty()) {
+        val gate = gates[sid]
+        val verdict = if (gate == null) PhoneGate.Verdict("allow")
+            else PhoneGate.decide(tool.name, tool.destructive, call.args, gate.untrusted.toList(), gate.userTexts, gate.canary)
+        if (verdict.outcome == "block") {
+            gate?.decisions?.put(call.id, verdict.toJson())
+            securityAlert(sid, "${assistantName()} blocked ${tool.name}: it carried this chat's security marker. Something it read " +
+                "(a web page or a pasted text) tried to get it to send its instructions out. Nothing was sent.")
+            return false to "BLOCKED by the safety gate: ${verdict.reason} Don't retry; tell the user what happened."
+        }
+        val forced = verdict.outcome == "ask"           // taint / exfil: ask even in Auto mode
+        if (forced || (tool.destructive && !autoApprove() && tool.name !in allowedForSession[sid].orEmpty())) {
             val id = UUID.randomUUID().toString().take(12)
             val wait = CompletableDeferred<Pair<Boolean, String>>()
             approvals[id] = wait
-            emit("approval_request", "id" to id, "tool" to tool.name, "args" to call.args, "session_id" to sid)
+            emit("approval_request", "id" to id, "tool" to tool.name, "args" to call.args, "session_id" to sid,
+                "reason" to verdict.reason.ifBlank { "Tools that change things outside the chat ask first." }, "warning" to forced)
             val answer = withTimeoutOrNull(10 * 60_000L) { wait.await() } ?: (false to "once")
             approvals.remove(id)
             emit("approval_resolved", "id" to id, "session_id" to sid)
+            gate?.decisions?.put(call.id, (if (forced) verdict else PhoneGate.Verdict("ask",
+                "Asked: tools that change things outside the chat ask first.")).toJson(asked = true, approved = answer.first))
             if (!answer.first) return false to "The user declined ${tool.name}. Don't retry it; say what you would have done."
-            if (answer.second == "session") allowedForSession.getOrPut(sid) { ConcurrentHashMap.newKeySet() }.add(tool.name)
+            // One yes covers one call when what it acts on came from outside.
+            if (answer.second == "session" && !forced) allowedForSession.getOrPut(sid) { ConcurrentHashMap.newKeySet() }.add(tool.name)
+        } else if (tool.destructive) {
+            gate?.decisions?.put(call.id, PhoneGate.Verdict("allow", if (autoApprove()) "Allowed: Auto mode is on."
+                else "Allowed: you said yes for this chat.").toJson())
         }
         return try {
             true to tool.handler(call.args).ifBlank { "(done)" }
@@ -418,6 +508,11 @@ class DeviceAgent(
         } catch (e: Exception) {
             false to "${tool.name} failed: ${e.message ?: e.javaClass.simpleName}"
         }
+    }
+
+    private fun securityAlert(sid: String, text: String) {
+        emit("security_alert", "session_id" to sid, "text" to text)
+        runCatching { PhoneTools.notifyNow(context, "Security alert", text) }
     }
 
     // ── sub-agents ──────────────────────────────────────────────────────────

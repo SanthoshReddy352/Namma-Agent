@@ -1426,6 +1426,28 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
         return service.skills_market_install(str(body.get("url") or ""),
                                              overwrite=bool(body.get("overwrite")))
 
+    # Phase 18.11: plugin bundles — preview (the permission prompt) then install
+    # with the digest the user approved.
+    @app.get("/api/plugins")
+    def plugins_list():
+        return service.plugins_list()
+
+    @app.post("/api/plugins/preview")
+    def plugins_preview(body: dict):
+        return service.plugins_preview(body.get("bundle"), str(body.get("url") or ""))
+
+    @app.post("/api/plugins/install")
+    def plugins_install(request: Request, body: dict):
+        refused = _same_origin(request)
+        if refused is not None:
+            return refused
+        return service.plugins_install(body.get("bundle"), str(body.get("url") or ""),
+                                       str(body.get("approved_digest") or ""))
+
+    @app.delete("/api/plugins/{name}")
+    def plugins_uninstall(name: str):
+        return service.plugins_uninstall(name)
+
     @app.post("/api/skills/delete")
     def delete_skill(body: SkillNameBody):
         """Discard a learned skill (the review queue's "no thanks"). Bundled
@@ -1655,6 +1677,19 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
         secrets inventory (names only), quarantine log, audit trail."""
         return service.security_overview()
 
+    # -- the action gate's rules (Phase 17.7) ----------------------------------
+
+    @app.get("/api/policy")
+    def policy_get():
+        return service.policy_overview()
+
+    @app.put("/api/policy")
+    @app.post("/api/policy")    # the Android client has no PUT
+    def policy_put(body: dict):
+        """Replace the standing rules / gate switches. Invalid rules → 400-free
+        ``{ok: false, errors}`` and nothing written."""
+        return service.save_policy(body)
+
     # -- checkpoints (Phase 7b): undo a turn's file changes -------------------
 
     @app.get("/api/checkpoints")
@@ -1685,6 +1720,29 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
     @app.delete("/api/secrets/{name}")
     def secret_delete(name: str):
         return service.secret_delete(name)
+
+    # -- typed vault (Phase 17.5): handles + metadata only, never values -------
+
+    @app.get("/api/vault")
+    def vault_list():
+        return service.vault_overview()
+
+    @app.post("/api/vault")
+    def vault_add(body: dict):
+        """Add a login / card / totp / cookies entry. The values go straight to the
+        secret store; the response never echoes them."""
+        body = dict(body or {})
+        kind = str(body.pop("type", "") or "")
+        return service.vault_add(kind, body)
+
+    @app.patch("/api/vault")
+    def vault_update(handle: str, body: dict):
+        """Change an entry; blank secret fields keep the stored value."""
+        return service.vault_update(handle, dict(body or {}))
+
+    @app.delete("/api/vault")
+    def vault_delete(handle: str):
+        return service.vault_delete(handle)
 
     @app.post("/api/secrets/migrate")
     def secrets_migrate(body: SecretsMigrateBody):
@@ -1964,6 +2022,18 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
 
         from fastapi.responses import RedirectResponse
 
+        if not oauth.supports(provider_id):
+            # Phase 18: every other provider is a connector in the hub.
+            if getattr(service, "hub", None) is None:
+                return RedirectResponse("/settings/connectors?oauth_error="
+                                        + quote("Connectors aren't available."), status_code=303)
+            res = service.connector_finish(provider_id, state, code, error)
+            if res.get("ok"):
+                return RedirectResponse(f"/settings/connectors?connected={quote(provider_id)}",
+                                        status_code=303)
+            logger.warning("[connectors] %s sign-in failed: %s", provider_id, res.get("error"))
+            return RedirectResponse(f"/settings/connectors?oauth_error={quote(res.get('error') or '')}"
+                                    f"&connector={quote(provider_id)}", status_code=303)
         if error:
             msg = f"Sign-in was cancelled or refused ({error})."
         else:
@@ -1992,6 +2062,100 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
                                 error: str = ""):
         """Contract path; the nonce comes as ``?state=``."""
         return _oauth_finish(provider_id, state, code, error)
+
+    # -- Connector Hub (Phase 18) -------------------------------------------
+
+    def _same_origin(request: Request):
+        """Starting a sign-in is limited to this app's own pages (CORS is open, so a
+        third-party page could otherwise start one and feed back its own code)."""
+        from fastapi.responses import JSONResponse
+        base = str(request.base_url).rstrip("/")
+        origin = (request.headers.get("origin") or "").rstrip("/")
+        loopback = bool(re.match(r"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$", origin))
+        if origin and origin != base and not loopback:
+            return JSONResponse({"ok": False, "error": "cross-origin sign-in refused"}, status_code=403)
+        return None
+
+    @app.get("/api/connectors")
+    def connectors_list(request: Request):
+        return service.connectors_overview(str(request.base_url))
+
+    @app.post("/api/connectors/custom")
+    def connectors_save_custom(body: dict):
+        return service.connector_save_custom(body.get("definition") or {},
+                                             from_docs=bool(body.get("from_docs")),
+                                             confirmed=bool(body.get("confirmed")),
+                                             service=str(body.get("service") or ""))
+
+    @app.delete("/api/connectors/custom/{cid}")
+    def connectors_delete_custom(cid: str):
+        return service.connector_delete_custom(cid)
+
+    @app.post("/api/connectors/import")
+    def connectors_import(body: dict):
+        return service.connector_import(body.get("bundle") or {}, bool(body.get("confirmed")))
+
+    @app.post("/api/connectors/discover")
+    def connectors_discover(body: dict):
+        return service.connector_discover(str(body.get("service") or ""))
+
+    @app.post("/api/connectors/{cid}/connect")
+    def connectors_connect(cid: str, request: Request, body: Optional[dict] = None):
+        refused = _same_origin(request)
+        if refused is not None:
+            return refused
+        body = body or {}
+        return service.connector_connect(cid, str(body.get("label") or ""), str(request.base_url),
+                                         device=bool(body.get("device")))
+
+    @app.post("/api/connectors/{cid}/device/poll")
+    def connectors_device_poll(cid: str, body: dict):
+        return service.connector_device_poll(cid, str(body.get("flow_id") or ""))
+
+    @app.post("/api/connectors/{cid}/credential")
+    def connectors_credential(cid: str, body: dict):
+        """An API key / token for a non-OAuth connector: straight to the store."""
+        return service.connector_set_credential(cid, str(body.get("value") or ""),
+                                                str(body.get("label") or ""))
+
+    @app.patch("/api/connectors/{cid}")
+    def connectors_update(cid: str, body: dict):
+        def flag(k):
+            return None if body.get(k) is None else bool(body.get(k))
+        return service.connector_update(cid, flag("read"), flag("write"),
+                                        str(body.get("default_account") or ""),
+                                        str(body.get("client_id") or ""))
+
+    @app.post("/api/connectors/{cid}/test")
+    def connectors_test(cid: str, body: Optional[dict] = None):
+        return service.connector_test(cid, str((body or {}).get("account") or ""))
+
+    @app.delete("/api/connectors/{cid}")
+    def connectors_disconnect(cid: str, account: str = ""):
+        return service.connector_disconnect(cid, account)
+
+    @app.get("/api/connectors/addons")
+    def connectors_addons():
+        return service.connector_addons()
+
+    @app.patch("/api/connectors/addons/{aid}")
+    def connectors_addon_update(aid: str, body: dict):
+        def flag(k):
+            return None if body.get(k) is None else bool(body.get(k))
+        pid = body.get("project_id")
+        return service.connector_addon_update(aid, flag("enabled"), flag("read"), flag("write"),
+                                              None if pid is None else str(pid))
+
+    @app.get("/api/connectors/{cid}/export")
+    def connectors_export(cid: str, plugin: bool = False):
+        return service.connector_export(cid, as_plugin=plugin)
+
+    @app.post("/api/mcp/servers/{name}/sign-in")
+    def mcp_server_sign_in(name: str, request: Request):
+        refused = _same_origin(request)
+        if refused is not None:
+            return refused
+        return service.mcp_sign_in(name, str(request.base_url))
 
     # -- the default model (Phase 9 W2: explicit active_model) ---------------
 
@@ -2196,14 +2360,18 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
 
     def make_approval(session_id: str):
         def approval(tool: str, args: dict) -> bool:
-            # Already approved for the whole session? Run it without prompting.
-            if tool in session_allow.get(session_id, set()):
+            from namma_agent.core.policy import current_ask_reason, session_allow_ok
+            # Already approved for the whole session? Run it without prompting —
+            # unless the gate asks because a target came from untrusted content.
+            if tool in session_allow.get(session_id, set()) and session_allow_ok():
                 return True
             aid = str(next(counter))
             resp_q: queue.Queue = queue.Queue()
             approvals[aid] = resp_q
             publish({"type": "approval_request", "id": aid, "tool": tool,
-                     "args": args, "session_id": session_id})
+                     "args": args, "session_id": session_id,
+                     "reason": current_ask_reason(),
+                     "warning": not session_allow_ok()})
             # Wait for the answer in short slices so Stop also releases a turn
             # parked on an approval card (it used to block for up to 300 s).
             resp = None
