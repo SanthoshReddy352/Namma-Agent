@@ -29,8 +29,11 @@ DEFAULT_FRACTION = 0.6
 KEEP_TOOL_RESULTS = 4
 #: Tool results shorter than this aren't worth clearing.
 _MIN_CLEAR_CHARS = 400
-CLEARED = ("[Output cleared to save context — it was read earlier in this turn. "
-           "Re-run the tool if you need it again.]")
+# The model must not fill a cleared result in from memory: on 2026-12-13 a
+# calendar list was cleared and the answer named an event, place and times that
+# weren't in it.
+CLEARED = ("[Output cleared to save context. Do NOT quote names, dates, times or "
+           "numbers from it from memory: call the tool again if your answer needs them.]")
 
 _SUMMARY_TEMPLATE = (
     "Condense the EARLIER part of a conversation between a user and their "
@@ -51,8 +54,16 @@ _WINDOWS: tuple[tuple[str, int], ...] = (
     ("gpt-5", 400_000),
     ("claude", 200_000), ("o1", 200_000), ("o3", 200_000), ("o4", 200_000),
     ("gpt-4o", 128_000), ("deepseek", 128_000), ("grok", 128_000),
-    ("kimi", 128_000), ("glm", 128_000), ("qwen", 32_768), ("llama", 32_768),
-    ("mistral", 32_768), ("gemma", 32_768), ("phi", 16_384),
+    ("kimi", 128_000), ("glm", 128_000), ("gpt-oss", 128_000),
+    # Current open models take 128k+. Only the old small ones keep 32k: a 32k
+    # guess for Mistral Large (2026-12-13) cleared results mid-turn and stalled
+    # the turn on a history summary.
+    ("mistral-7b", 32_768), ("mixtral", 32_768), ("mistral", 128_000),
+    ("magistral", 128_000), ("devstral", 128_000), ("codestral", 256_000),
+    ("qwen3", 128_000), ("qwen2.5", 128_000), ("qwen", 32_768),
+    ("llama-3", 128_000), ("llama3", 128_000), ("llama-4", 128_000), ("llama4", 128_000),
+    ("llama", 32_768), ("gemma-3", 128_000), ("gemma3", 128_000), ("gemma", 32_768),
+    ("phi-4", 16_384), ("phi", 16_384),
 )
 DEFAULT_WINDOW = 128_000
 

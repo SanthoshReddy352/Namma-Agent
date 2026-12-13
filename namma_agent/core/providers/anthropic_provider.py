@@ -54,6 +54,12 @@ class AnthropicProvider(Provider):
                     "tool_use_id": m.get("tool_call_id", ""),
                     "content": m.get("content", ""),
                 }
+                if m.get("images"):
+                    # A screenshot a tool took (core/images.tool_image): the model sees it.
+                    block["content"] = ([{"type": "text", "text": m.get("content") or ""}]
+                                        + [{"type": "image", "source": {
+                                            "type": "base64", "media_type": img["media_type"],
+                                            "data": img["data"]}} for img in m["images"]])
                 if out and out[-1]["role"] == "user" and isinstance(out[-1]["content"], list):
                     out[-1]["content"].append(block)
                 else:
@@ -65,6 +71,17 @@ class AnthropicProvider(Provider):
                 for tc in m["tool_calls"]:
                     blocks.append({"type": "tool_use", "id": tc.id, "name": tc.name, "input": tc.args})
                 out.append({"role": "assistant", "content": blocks})
+            elif role == "user" and m.get("images"):
+                # Attached pictures (core/images.py) go first, then the text.
+                blocks = [{"type": "image", "source": {"type": "base64",
+                           "media_type": img["media_type"], "data": img["data"]}}
+                          for img in m["images"]]
+                if m.get("content"):
+                    blocks.append({"type": "text", "text": m["content"]})
+                if out and out[-1]["role"] == "user" and isinstance(out[-1]["content"], list):
+                    out[-1]["content"].extend(blocks)
+                else:
+                    out.append({"role": "user", "content": blocks})
             else:
                 out.append({"role": role, "content": m.get("content", "")})
             if m.get("cache_breakpoint"):

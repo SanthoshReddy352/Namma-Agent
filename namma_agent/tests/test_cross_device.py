@@ -133,3 +133,17 @@ def test_the_chat_endpoint_returns_the_live_turn():
     app.state.live_turns.feed({"type": "thinking", "session_id": sid, "text": "planning"})
     live = client.get(f"/api/sessions/{sid}").json()["live"]
     assert live["running"] and live["steps"] == [{"kind": "thinking", "text": "planning"}]
+
+
+def test_live_turn_keeps_the_running_question():
+    """Quick Ask's "Open in full chat" can load the chat before the agent saves the
+    question; the live snapshot carries it so the window still shows it."""
+    from namma_agent.server.live_turns import LiveTurns
+
+    lt = LiveTurns()
+    lt.set_prompt("s1", "ignored: no turn yet")
+    lt.feed({"type": "session_started", "session_id": "s1", "turn_ref": "t1"})
+    lt.set_prompt("s1", "History of Mysuru Palace?")
+    assert lt.get("s1")["prompt"] == "History of Mysuru Palace?"
+    lt.feed({"type": "turn_result", "session_id": "s1"})
+    assert lt.get("s1") is None

@@ -65,7 +65,7 @@ if "--setup" in sys.argv:
 _CLI_SUBCOMMANDS = {
     "chat", "gateway", "serve", "sessions", "model", "config", "skills",
     "tools", "mcp", "memory", "status", "doctor", "logs", "setup", "version",
-    "devices",
+    "devices", "connectors",
 }
 _CLI_FLAGS = {
     "--tui", "--cli", "--chat", "-z", "--oneshot", "-c", "--continue",

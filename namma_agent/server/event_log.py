@@ -73,6 +73,9 @@ EVENT_SCHEMA: dict[str, tuple[str, ...]] = {
     "automation_run": ("event", "run"),
     # Phase 16.4: a failed automation run (or one whose result reached no channel).
     "automation_notice": ("run_id", "kind", "text"),
+    # Phase 20: a nudge was scored (sent now, held for the brief, or dropped) — the
+    # shell toasts the sent ones; Settings → Proactivity refreshes its history.
+    "nudge": ("nudge",),
     "speak": ("text",),
     "quiz": (),
     "learn_suggestion": (),

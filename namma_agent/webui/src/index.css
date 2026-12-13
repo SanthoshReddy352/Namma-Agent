@@ -431,3 +431,6 @@ button, svg, [role="button"], nav, [data-chrome] { -webkit-user-select: none; us
   display: inline-block; width: 5px; height: 5px; border-radius: 999px;
   background: currentColor; animation: nammaThinkingDot 1.25s infinite ease-in-out;
 }
+
+/* Phase 19.1: the Quick Ask overlay window is transparent around its card. */
+html.quick-ask, html.quick-ask body, html.quick-ask #root { background: transparent !important; }

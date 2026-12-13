@@ -96,10 +96,8 @@ if [ ! -x "$INSTALL_DIR/.venv/bin/python" ]; then
 fi
 # Core + comms only — no pywebview/pystray/playwright on a headless box.
 run "$INSTALL_DIR/.venv/bin/pip" install --no-cache-dir -q --upgrade pip
-run "$INSTALL_DIR/.venv/bin/pip" install --no-cache-dir -q \
-  fastapi "uvicorn[standard]" websockets pydantic PyYAML \
-  anthropic openai google-genai \
-  ddgs requests python-multipart
+# The list is shared with the in-app self-update (deploy/server-requirements.txt).
+run "$INSTALL_DIR/.venv/bin/pip" install --no-cache-dir -q -r "$INSTALL_DIR/deploy/server-requirements.txt"
 
 say "5/10 Memory embeddings (Ollama + all-minilm)"
 # Semantic memory recall. Without it, memory search is keyword-only and misses

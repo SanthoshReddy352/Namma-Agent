@@ -20,6 +20,7 @@ import { MessagingTab } from "./settings/MessagingTab.jsx";
 import { DevicesTab } from "./settings/DevicesTab.jsx";
 import { SecurityTab } from "./settings/SecurityTab.jsx";
 import { RulesTab } from "./settings/RulesTab.jsx";
+import { ProactivityTab } from "./settings/ProactivityTab.jsx";
 import { VaultTab } from "./settings/VaultTab.jsx";
 import { ConnectorsTab } from "./settings/ConnectorsTab.jsx";
 import { NotificationsTab } from "./settings/NotificationsTab.jsx";
@@ -189,6 +190,7 @@ export default function Settings({ onClose, section, onSectionChange, theme, onT
                 {tab === "Learning" && <LearningTab assistantName={get(data, "config.assistant.name", "Namma Agent")} />}
 
                 {tab === "Activity" && <ActivityTab />}
+                {tab === "Proactivity" && <ProactivityTab />}
                 {tab === "Status" && <StatusTab onOpenTab={setTab} />}
 
                 {tab === "About" && <AboutTab />}

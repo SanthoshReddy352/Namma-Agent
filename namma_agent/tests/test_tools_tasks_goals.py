@@ -1,4 +1,4 @@
-"""Wave 5b — task + goal CRUD tools (persisted JSON stores)."""
+"""Wave 5b — task + goal CRUD tools. Tasks moved to the Tasks inbox (Phase 20.4)."""
 from __future__ import annotations
 
 import pytest
@@ -11,9 +11,12 @@ from namma_agent.tools import tasks as taskmod
 
 @pytest.fixture
 def reg(monkeypatch, tmp_path):
+    from namma_agent.core.memory import Database
     monkeypatch.setattr(taskmod, "_path", lambda: tmp_path / "tasks.json")
     monkeypatch.setattr(goalmod, "_path", lambda: tmp_path / "goals.json")
-    return load_tools(ToolRegistry())
+    taskmod.bind(Database(":memory:"))
+    yield load_tools(ToolRegistry())
+    taskmod.bind(None)
 
 
 def test_registered(reg):
@@ -53,5 +56,6 @@ def test_update_missing_goal(reg):
 
 def test_destructive_flags(reg):
     assert reg.get("remove_task").destructive
+    assert reg.get("complete_task").destructive          # the approval is the user's "done"
     assert reg.get("remove_goal").destructive
     assert reg.get("add_task").destructive is False

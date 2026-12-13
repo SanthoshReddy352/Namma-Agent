@@ -324,8 +324,11 @@ def test_oauth_callback_passes_the_access_token_guard(monkeypatch):
     url = c.post("/api/providers/openrouter/oauth/start",
                  headers={"X-Namma-Token": "t0ken-t0ken-t0ken"}).json()["authorize_url"]
     cb = urllib.parse.urlparse(urllib.parse.parse_qs(urllib.parse.urlparse(url).query)["callback_url"][0])
-    resp = c.get(f"{cb.path}?code=abc", follow_redirects=False)       # no token: a redirect
-    assert resp.status_code == 303 and "connected=openrouter" in resp.headers["location"]
+    # No token needed on the callback. On a token-protected server the browser that
+    # signed in has no access key, so it gets a result page, not the app (which
+    # would only show the access-key screen).
+    resp = c.get(f"{cb.path}?code=abc", follow_redirects=False)
+    assert resp.status_code == 200 and "Signed in" in resp.text
 
 
 # ── active_model ─────────────────────────────────────────────────────────────

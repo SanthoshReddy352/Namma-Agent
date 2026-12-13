@@ -207,6 +207,35 @@ answers **by itself**, because the service auto-starts. Done.
 shape's rule) — it just runs. The free network allowance (10 TB/month) is
 thousands of times more than a chat workload uses.
 
+## Part 8 — Updating the server
+
+**From the app (normal way).** When a new release is out, the desktop app, web
+page or phone linked to this server shows **Update available**. Click
+**Update now**. The server updates itself, with no root and no SSH:
+
+1. `deploy/self-update.sh` runs as the `namma` service user. It fetches the
+   release tag, downloads the matching prebuilt web UI and checks its SHA-256,
+   switches the code, installs the server packages and checks the result can
+   start.
+2. The agent then exits with code 75 and systemd's `Restart=on-failure` starts the
+   new version. The app says the server is updating and reconnects by itself.
+3. If any step fails, the script puts the old code and UI back and the app shows
+   the error. The log is in `/opt/namma-agent/data/logs/update.log`.
+
+Set `NAMMA_MANAGED_UPDATE=off` in the unit to turn this off.
+
+**One time only, for servers installed before this existed (version 2.4.5 or
+earlier):** the old code can't update itself, so run the installer once more.
+It keeps your `.env`, data and linked devices:
+
+```bash
+sudo bash /opt/namma-agent/deploy/install.sh
+```
+
+After that, **Update now** works for every later release.
+
+**By hand (any time):** the same installer command updates to the latest `main`.
+
 ## Troubleshooting
 
 | Symptom | Likely cause → fix |

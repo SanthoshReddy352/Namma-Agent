@@ -27,6 +27,8 @@ data class PairRequest(val url: String, val code: String)
 
 class MainActivity : ComponentActivity() {
     private val pending = mutableStateOf<PairRequest?>(null)
+    /** A chat to open (a notification, or "Open in app" from the assistant sheet); state, so a running app follows it too. */
+    private val openSession = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splash = installSplashScreen()
@@ -47,7 +49,7 @@ class MainActivity : ComponentActivity() {
             CompositionLocalProvider(LocalApp provides app) {
                 NammaTheme(theme, dark) {
                     NammaRoot(pairRequest = pending.value, onPairConsumed = { pending.value = null },
-                        openSession = intent?.getStringExtra(EXTRA_SESSION))
+                        openSession = openSession.value)
                 }
             }
         }
@@ -60,6 +62,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIntent(intent: Intent?) {
+        intent?.getStringExtra(EXTRA_SESSION)?.takeIf { it.isNotBlank() }?.let { openSession.value = it }
         val data: Uri = intent?.data ?: return
         com.namma.agent.data.parsePairingLink(data.toString())?.let { pending.value = it }
     }

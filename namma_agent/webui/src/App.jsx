@@ -1,6 +1,6 @@
 import { createContext, lazy, Suspense, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { BrowserRouter, Routes, Route, Outlet, matchPath, useLocation, useNavigate } from "react-router-dom";
-import { fetchConfig, fetchOnboarding, fetchVersion, fileChat, getAuthToken, listProjects, renameSession, setAuthToken, useNammaAgent } from "./api.js";
+import { fetchConfig, fetchOnboarding, fetchVersion, fileChat, getAuthToken, listProjects, looksLikePairingCode, pairThisBrowser, renameSession, setAuthToken, useNammaAgent } from "./api.js";
 import Logo from "./components/Logo.jsx";
 import Sidebar from "./components/Sidebar.jsx";
 import PasswordPrompt from "./components/PasswordPrompt.jsx";
@@ -31,6 +31,7 @@ const ProjectDetailView = lazy(() => import("./views/ProjectDetailView.jsx"));
 const LearningView = lazy(() => import("./views/LearningView.jsx"));
 const LearningDetailView = lazy(() => import("./views/LearningDetailView.jsx"));
 const MemoryView = lazy(() => import("./views/MemoryView.jsx"));
+const TasksView = lazy(() => import("./views/TasksView.jsx"));
 
 const RouteFallback = () => (
   <div className="p-8 max-w-3xl mx-auto w-full"><Skeleton lines={5} className="h-5 w-full" /></div>
@@ -135,11 +136,25 @@ function Shell() {
       tone: "danger", duration: 10000,
       action: { label: "See activity", onClick: () => openSettingsRef.current("Activity") },
     });
+    // Phase 20: a nudge sent now shows here too, with a way to see why.
+    const onNudge = (e) => {
+      const n = e.detail?.nudge;
+      if (!n || !["now", "explicit"].includes(n.decision) || n.source === "reminder") return;
+      const first = String(n.body || "").split("\n").find((l) => l.trim()) || "";
+      toast(`${n.title}${first ? ` — ${first.slice(0, 140)}` : ""}`, {
+        duration: n.source === "brief" ? 15000 : 8000,
+        action: n.task_id
+          ? { label: "Open Tasks", onClick: () => navigate("/tasks") }
+          : { label: "Why?", onClick: () => openSettingsRef.current("Proactivity") },
+      });
+    };
     window.addEventListener("namma-open-session", onOpen);
     window.addEventListener("namma-automation-notice", onNotice);
+    window.addEventListener("namma-nudge", onNudge);
     return () => {
       window.removeEventListener("namma-open-session", onOpen);
       window.removeEventListener("namma-automation-notice", onNotice);
+      window.removeEventListener("namma-nudge", onNudge);
     };
   }, []);
   // "Ask a doubt" in a lesson: open the side panel on its Doubts tab.
@@ -375,35 +390,49 @@ function Shell() {
 // raises "namma-auth-required" (api.js) and this gate takes over the screen.
 // Submitting stores the token and reloads so every fetch + the websocket
 // reconnect carry it. Local no-token instances never see this.
-function AuthGate() {
+export function AuthGate() {
   const [needed, setNeeded] = useState(false);
   const [value, setValue] = useState("");
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
   useEffect(() => {
     const on = () => setNeeded(true);
     window.addEventListener("namma-auth-required", on);
     return () => window.removeEventListener("namma-auth-required", on);
   }, []);
   if (!needed) return null;
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault();
-    if (!value.trim()) return;
-    setAuthToken(value.trim());
+    const v = value.trim();
+    if (!v) return;
+    if (looksLikePairingCode(v)) {
+      // A sign-in code from Settings → Devices links this browser with its own key,
+      // so nobody needs the server's master token to get in.
+      setBusy(true); setErr("");
+      try { setAuthToken(await pairThisBrowser(v)); location.reload(); }
+      catch (x) { setErr(x.message); setBusy(false); }
+      return;
+    }
+    setAuthToken(v);
     location.reload();
   };
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-bg">
       <form onSubmit={submit} className="w-[360px] max-w-[90vw] rounded-2xl border border-border bg-white dark:bg-night-soft p-6 shadow-xl">
-        <div className="text-lg font-semibold mb-1">Access token required</div>
-        <p className="text-sm text-fg-subtle mb-4">
-          This server is protected. Paste the access token from your deployment
-          (printed by the installer, or <code>NAMMA_AUTH_TOKEN</code> in its .env).
-          {getAuthToken() ? " The saved token was rejected — it may have changed." : ""}
+        <div className="text-lg font-semibold mb-1">Sign in to this agent</div>
+        <p className="text-sm text-fg-subtle mb-3">
+          This server is protected. Enter a <b>sign-in code</b>: in the app you already use
+          (desktop or phone), open Settings → Devices → Link a device and type the code
+          shown there. Or paste the access key (Settings → Devices → Access key, or
+          <code> NAMMA_AUTH_TOKEN</code> in the server's .env).
+          {getAuthToken() ? " The saved key was rejected — it may have changed or been revoked." : ""}
         </p>
         <input autoFocus type="password" value={value} onChange={(e) => setValue(e.target.value)}
-               placeholder="paste token"
+               placeholder="sign-in code or access key" aria-label="Sign-in code or access key"
                className="w-full rounded-lg border border-border bg-bg px-3 py-2 outline-none focus:border-brand mb-3" />
-        <button type="submit" className="w-full rounded-lg bg-brand text-white py-2 font-medium hover:bg-brand-deep">
-          Unlock
+        {err && <p role="alert" className="text-sm text-danger mb-3">{err}</p>}
+        <button type="submit" disabled={busy} className="w-full rounded-lg bg-brand text-white py-2 font-medium hover:bg-brand-deep">
+          {busy ? "Signing in…" : "Sign in"}
         </button>
       </form>
     </div>
@@ -431,6 +460,7 @@ function AppRoutes() {
           <Route path="learning" element={routed(<LearningView />)} />
           <Route path="learning/:id" element={routed(<LearningDetailView />)} />
           <Route path="memory" element={routed(<MemoryView />)} />
+          <Route path="tasks" element={routed(<TasksView />)} />
           <Route path="settings/:section?" element={<ChatView />} />
         </Route>
       </Routes>

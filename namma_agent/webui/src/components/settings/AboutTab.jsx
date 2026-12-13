@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Dialog } from "../ui/index.js";
 import { applyUpdate, checkUpdate, fetchVersion, uninstallApp } from "../../api.js";
 import { Section } from "./shared.jsx";
-import { UPDATE_ACTIVE, describeUpdate, followUpdate } from "../../updateProgress.js";
+import { describeUpdate, followUpdate, isFollowable } from "../../updateProgress.js";
 
 // About / Updates / Danger-zone (uninstall) — mirrors Hermes' Settings → About.
 export function AboutTab() {
@@ -28,7 +28,7 @@ export function AboutTab() {
     fetchVersion().then((r) => setVersion(r?.version || "")).catch(() => {});
     checkUpdate().then((r) => {
       setUpd(r);
-      if (r?.managed_by === "desktop" && UPDATE_ACTIVE.includes(r.status)) follow();
+      if (isFollowable(r)) follow();
     }).catch(() => {});
     return () => stopRef.current?.();
   }, []);
@@ -36,7 +36,7 @@ export function AboutTab() {
   const doUpdate = async () => {
     setUpdating(true);
     const r = await applyUpdate().catch(() => null);
-    if (r?.managed_by === "desktop" && r.started) { follow(); return; }
+    if ((r?.managed_by === "desktop" || r?.managed_by === "server") && r.started) { follow(); return; }
     setMsg(r?.started === false ? `Couldn't start the update: ${r.error || "unknown error"}` : "Updating… the app will relaunch shortly.");
   };
   const progress = following && upd ? describeUpdate(upd) : null;

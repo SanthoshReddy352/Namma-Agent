@@ -33,6 +33,16 @@ _THINK_CLOSE = "</think>"
 _THINK_BLOCK_RE = re.compile(r"<think>.*?</think>\s*", re.DOTALL)
 
 
+def _strip_think(text: str) -> str:
+    """The answer without inline reasoning. Qwen-style chat templates put the
+    opening <think> in the PROMPT, so the reply holds only the closing tag:
+    everything before an unopened </think> is reasoning too."""
+    close = text.find(_THINK_CLOSE)
+    if close >= 0 and _THINK_OPEN not in text[:close]:
+        text = text[close + len(_THINK_CLOSE):]
+    return _THINK_BLOCK_RE.sub("", text).strip()
+
+
 def _partial_tag_tail(buf: str, tag: str) -> int:
     """Length of the longest strict prefix of ``tag`` that ``buf`` ends with —
     i.e. how many trailing chars might still grow into the tag."""
@@ -47,15 +57,32 @@ class _ThinkTagSplitter:
     everything else onto the text channel. Tags can arrive split across stream
     chunks, so a possibly-partial tag tail is held back until it resolves."""
 
-    def __init__(self, emit_text: Callable[[str], None], emit_think: Callable[[str], None]):
+    def __init__(self, emit_text: Callable[[str], None], emit_think: Callable[[str], None],
+                 retract: Optional[Callable[[], None]] = None):
         self._text = emit_text
         self._think = emit_think
+        # Called when an unopened </think> shows the text so far was reasoning
+        # (the template opened the tag in the prompt): the caller moves it over.
+        self._retract = retract
         self._buf = ""
         self._in_think = False
+        self._seen_tag = False
 
     def feed(self, chunk: str) -> None:
         self._buf += chunk
         while self._buf:
+            if not self._in_think and not self._seen_tag:
+                close, open_ = self._buf.find(_THINK_CLOSE), self._buf.find(_THINK_OPEN)
+                if close >= 0 and (open_ < 0 or close < open_):
+                    if close:
+                        self._text(self._buf[:close])
+                    self._buf = self._buf[close + len(_THINK_CLOSE):].lstrip()
+                    self._seen_tag = True
+                    if self._retract:
+                        self._retract()
+                    continue
+                if open_ >= 0:
+                    self._seen_tag = True
             tag = _THINK_CLOSE if self._in_think else _THINK_OPEN
             emit = self._think if self._in_think else self._text
             i = self._buf.find(tag)
@@ -66,6 +93,8 @@ class _ThinkTagSplitter:
                 self._in_think = not self._in_think
                 continue
             keep = _partial_tag_tail(self._buf, tag)
+            if not self._in_think and not self._seen_tag:
+                keep = max(keep, _partial_tag_tail(self._buf, _THINK_CLOSE))
             if len(self._buf) > keep:
                 emit(self._buf[: len(self._buf) - keep])
                 self._buf = self._buf[len(self._buf) - keep:]
@@ -143,8 +172,23 @@ class OpenAICompatProvider(Provider):
             for m in messages
         )
         out: list[dict] = []
+        # Tool messages carry text only here, so a screenshot a tool took goes in a
+        # user message right after that step's tool results (never between them).
+        tool_images: list[dict] = []
+
+        def _flush_tool_images() -> None:
+            if tool_images:
+                out.append({"role": "user", "content": [
+                    {"type": "text", "text": "[The screenshot(s) the tool just took]"}]
+                    + [{"type": "image_url", "image_url": {
+                        "url": f"data:{img['media_type']};base64,{img['data']}"}}
+                       for img in tool_images]})
+                tool_images.clear()
+
         for m in messages:
             role = m.get("role")
+            if role != "tool":
+                _flush_tool_images()
             if role == "tool":
                 out.append(
                     {
@@ -153,6 +197,7 @@ class OpenAICompatProvider(Provider):
                         "content": m.get("content", ""),
                     }
                 )
+                tool_images.extend(m.get("images") or [])
             elif role == "assistant":
                 # content is never null here — endpoints reject an assistant
                 # message where neither content nor tool_calls is set.
@@ -174,8 +219,16 @@ class OpenAICompatProvider(Provider):
                         for tc in m["tool_calls"]
                     ]
                 out.append(wire)
+            elif role == "user" and m.get("images"):
+                # Attached pictures (core/images.py) as data-URL image parts.
+                parts: list[dict] = [{"type": "text", "text": m.get("content") or ""}]
+                parts += [{"type": "image_url", "image_url": {
+                    "url": f"data:{img['media_type']};base64,{img['data']}"}}
+                    for img in m["images"]]
+                out.append({"role": "user", "content": parts})
             else:
                 out.append({"role": role, "content": m.get("content", "")})
+        _flush_tool_images()
         return out
 
     @staticmethod
@@ -399,7 +452,7 @@ class OpenAICompatProvider(Provider):
         usage = getattr(resp, "usage", None)
         # Inline <think>…</think> reasoning never belongs in the answer. The
         # non-streamed path has no thinking channel, so it's simply stripped.
-        content = _THINK_BLOCK_RE.sub("", msg.content or "").strip()
+        content = _strip_think(msg.content or "")
         # Separate-field reasoning (DeepSeek-R1 & friends) is kept so the agent
         # can echo it back on the next loop step — the API requires it.
         reasoning = getattr(msg, "reasoning_content", None)
@@ -443,7 +496,13 @@ class OpenAICompatProvider(Provider):
             if on_thinking:
                 on_thinking(s)
 
-        splitter = _ThinkTagSplitter(_emit_text, _emit_think)
+        def _retract() -> None:
+            moved = "".join(content_parts)
+            content_parts.clear()
+            if moved and on_thinking:
+                on_thinking(moved)
+
+        splitter = _ThinkTagSplitter(_emit_text, _emit_think, _retract)
 
         try:
             stream = client.chat.completions.create(**body)

@@ -39,6 +39,18 @@ contextBridge.exposeInMainWorld("nammaDesktop", {
     set: (on, port) => ipcRenderer.invoke("relay:set", !!on, Number(port) || 0),
     pairing: () => ipcRenderer.invoke("relay:pairing"),
   },
+  // Quick Ask overlay (Phase 19): only its own window may use these; the shell checks.
+  quick: {
+    hide: () => ipcRenderer.invoke("quick:hide"),
+    resize: (h) => ipcRenderer.invoke("quick:resize", Number(h) || 0),
+    compose: (ticked) => ipcRenderer.invoke("quick:compose", { window: !!ticked?.window, selection: !!ticked?.selection }),
+    screenshot: () => ipcRenderer.invoke("quick:screenshot"),
+    openFull: (sessionId) => ipcRenderer.invoke("quick:open-full", String(sessionId || "")),
+    settings: () => ipcRenderer.invoke("quick:settings"),
+    set: (opts) => ipcRenderer.invoke("quick:set", {
+      ...(typeof opts?.shortcut === "string" ? { shortcut: opts.shortcut } : {}),
+      ...(typeof opts?.selection === "boolean" ? { selection: opts.selection } : {}) }),
+  },
   onEvent: (cb) => {
     if (typeof cb !== "function") return () => {};
     listeners.add(cb);

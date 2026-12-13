@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:gravity="center_vertical" android:orientation="horizontal" android:padding="6dp">
+    <LinearLayout android:id="@+id/widget_ask"
+        android:layout_width="0dp" android:layout_height="56dp" android:layout_weight="1"
+        android:background="@drawable/widget_pill" android:gravity="center_vertical"
+        android:orientation="horizontal" android:paddingStart="14dp" android:paddingEnd="6dp"
+        android:contentDescription="@string/quick_ask">
+        <ImageView android:layout_width="28dp" android:layout_height="28dp"
+            android:src="@mipmap/ic_launcher" android:importantForAccessibility="no" />
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:layout_marginStart="10dp" android:text="@string/quick_ask_hint"
+            android:textColor="#99000000" android:textSize="15sp" android:maxLines="1" android:ellipsize="end" />
+        <ImageView android:id="@+id/widget_mic" android:layout_width="44dp" android:layout_height="44dp"
+            android:padding="10dp" android:src="@drawable/ic_widget_mic"
+            android:contentDescription="@string/quick_ask_mic" />
+    </LinearLayout>
+</LinearLayout>

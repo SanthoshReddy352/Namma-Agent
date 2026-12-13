@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="quick_ask">Quick Ask</string>
+    <string name="quick_ask_hint">Ask your agent…</string>
+    <string name="quick_ask_bubble_text">Tap to ask</string>
+    <string name="quick_ask_mic">Speak</string>
+    <string name="assist_service_label">Namma Agent assistant</string>
+    <string name="widget_description">Ask your agent from the home screen</string>
+</resources>

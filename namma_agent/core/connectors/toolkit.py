@@ -24,11 +24,43 @@ _ACCOUNT = {"type": "string", "description": "Which linked account to use (label
                                              "Omit for the default account."}
 
 
+#: API bookkeeping that tells the model nothing (Google/Microsoft/most REST APIs).
+_NOISE_KEYS = frozenset({
+    "etag", "kind", "iCalUID", "sequence", "htmlLink", "reminders", "defaultReminders",
+    "accessRole", "nextSyncToken", "nextPageToken", "selfLink", "eventType",
+    "@odata.etag", "@odata.context", "@odata.nextLink", "conferenceSolution", "signature",
+})
+
+
+def slim(value, _depth: int = 0):
+    """``value`` without bookkeeping keys and empty values, and without the user's
+    own creator/organizer stamps: two calendar events were 3.7k characters of
+    this, which pushed real results out of the model's context (2026-12-13)."""
+    if _depth > 12:
+        return value
+    if isinstance(value, dict):
+        out = {}
+        for k, v in value.items():
+            if k in _NOISE_KEYS:
+                continue
+            if k in ("creator", "organizer") and isinstance(v, dict) and v.get("self"):
+                continue
+            v = slim(v, _depth + 1)
+            if v in (None, "", [], {}):
+                continue
+            out[k] = v
+        return out
+    if isinstance(value, list):
+        return [slim(v, _depth + 1) for v in value]
+    return value
+
+
 def _render(spec: AuthSpec, res: dict, hub: ConnectorHub, named: str) -> ToolResult:
     acct = hub.tokens.account(spec.id, res.get("account", "")) or {}
     who = acct.get("label") or res.get("account") or "default"
     head = f"[{spec.title} · account: {who}{'' if named else ' (default)'} · HTTP {res['status']}]"
-    body = json.dumps(res["json"], ensure_ascii=False, indent=1)[:12_000] if res["json"] is not None \
+    body = json.dumps(slim(res["json"]), ensure_ascii=False,
+                      separators=(",", ":"))[:12_000] if res["json"] is not None \
         else res["text"]
     if res.get("truncated"):
         body += "\n…(truncated)"

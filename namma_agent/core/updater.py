@@ -74,6 +74,98 @@ def latest_release(repo: str = DEFAULT_REPO, timeout: float = 6.0) -> dict | Non
     return None
 
 
+# ── server installs (deploy/install.sh + systemd) ───────────────────────────
+#
+# The service user owns the checkout and the venv, so "Update now" (also from a
+# desktop app or phone linked to the server) runs deploy/self-update.sh as that
+# user: fetch the release tag, reinstall packages, swap in the prebuilt UI. When it
+# succeeds the agent exits with RESTART_EXIT, which the unit's Restart=on-failure
+# turns into a restart on the new code. Nothing runs as root.
+
+RESTART_EXIT = 75
+_TAG_RE = re.compile(r"^v?\d+\.\d+\.\d+$")
+_STATUS_ACTIVE = ("running",)
+
+
+def _self_update_script() -> Path:
+    return _REPO_ROOT / "deploy" / "self-update.sh"
+
+
+def _posix() -> bool:
+    return os.name != "nt"
+
+
+def server_managed() -> bool:
+    """True for a deploy/install.sh server: running under systemd (or told so by
+    ``NAMMA_MANAGED_UPDATE=systemd``) from a git checkout that has the self-update."""
+    if not _posix():
+        return False
+    flag = os.environ.get("NAMMA_MANAGED_UPDATE", "").strip().lower()
+    if flag in ("off", "no", "0"):
+        return False
+    # INVOCATION_ID alone isn't enough: a shell started from a systemd-managed
+    # terminal inherits it. A system service's ExecStart process has PID 1 as parent.
+    under_systemd = flag == "systemd" or (bool(os.environ.get("INVOCATION_ID"))
+                                          and os.getppid() == 1)
+    return under_systemd and (_REPO_ROOT / ".git").exists() and _self_update_script().exists()
+
+
+def _status_path() -> Path:
+    from namma_agent.config import data_dir
+    return Path(os.environ.get("NAMMA_UPDATE_STATUS") or (data_dir() / "update-status.json"))
+
+
+def server_update_status() -> dict:
+    try:
+        return json.loads(_status_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+_server_proc: dict = {}
+
+
+def _apply_server_update(repo: str, timeout: float) -> dict:
+    proc = _server_proc.get("p")
+    if proc is not None and proc.poll() is None:
+        return {"started": True, "managed_by": "server", "status": "running"}
+    latest = latest_release(repo, timeout)
+    if not latest or not latest.get("version"):
+        return {"started": False, "managed_by": "server", "error": "could not reach the update server"}
+    tag = str(latest.get("tag") or "")
+    if not _TAG_RE.match(tag):
+        return {"started": False, "managed_by": "server", "error": f"unexpected release tag {tag!r}"}
+    if parse_version(latest["version"]) <= parse_version(current_version()):
+        return {"started": False, "managed_by": "server", "error": "already up to date"}
+    from namma_agent.config import data_dir
+    log_dir = data_dir() / "logs"
+    log_dir.mkdir(parents=True, exist_ok=True)
+    log = open(log_dir / "update.log", "ab")  # noqa: SIM115 — handed to the child
+    try:
+        proc = subprocess.Popen(["bash", str(_self_update_script()), tag], cwd=str(_REPO_ROOT),
+                                stdout=log, stderr=subprocess.STDOUT, start_new_session=True,
+                                env={**os.environ, "NAMMA_UPDATE_STATUS": str(_status_path())})
+    except Exception as exc:  # noqa: BLE001
+        log.close()
+        return {"started": False, "managed_by": "server", "error": str(exc)}
+    _server_proc["p"] = proc
+    import threading
+
+    def _wait():
+        rc = proc.wait()
+        log.close()
+        if rc == 0:
+            logger.info("[updater] updated to %s; restarting the service", tag)
+            # Give the status page a moment, then let systemd restart us on the new code.
+            threading.Timer(1.5, lambda: os._exit(RESTART_EXIT)).start()
+        else:
+            logger.warning("[updater] self-update to %s failed (exit %s); see data/logs/update.log",
+                           tag, rc)
+    threading.Thread(target=_wait, name="self-update", daemon=True).start()
+    logger.info("[updater] self-update to %s started", tag)
+    return {"started": True, "managed_by": "server", "status": "running", "latest": latest["version"]}
+
+
 def check_for_update(repo: str = DEFAULT_REPO, timeout: float = 6.0) -> dict:
     """Compare the installed version to the latest published one.
 
@@ -85,6 +177,8 @@ def check_for_update(repo: str = DEFAULT_REPO, timeout: float = 6.0) -> dict:
 
     if desktop.enabled():
         return _desktop_check(repo, timeout)
+    if server_managed():
+        return _server_check(repo, timeout)
     cur = current_version()
     latest = latest_release(repo, timeout)
     if not latest or not latest.get("version"):
@@ -97,6 +191,25 @@ def check_for_update(repo: str = DEFAULT_REPO, timeout: float = 6.0) -> dict:
 
 
 _ACTIVE = ("available", "downloading", "ready", "installing")
+
+
+def _server_check(repo: str, timeout: float) -> dict:
+    """A server install: the version comparison plus the self-update's progress."""
+    cur = current_version()
+    st = server_update_status()
+    proc = _server_proc.get("p")
+    running = proc is not None and proc.poll() is None
+    latest = latest_release(repo, timeout)
+    newer = bool(latest and latest.get("version")
+                 and parse_version(latest["version"]) > parse_version(cur))
+    status = ("running" if running else
+              "error" if st.get("status") == "failed" and newer else
+              "done" if st.get("status") == "done" and not newer else "idle")
+    return {"current": cur, "latest": (latest or {}).get("version") or cur,
+            "update_available": newer or running, "managed_by": "server", "status": status,
+            "error": st.get("error") if status == "error" else None,
+            "html_url": (latest or {}).get("html_url"), "notes": (latest or {}).get("notes", ""),
+            "published_at": (latest or {}).get("published_at")}
 
 
 def _desktop_check(repo: str, timeout: float) -> dict:
@@ -138,6 +251,8 @@ def apply_update() -> dict:
     which downloads and installs the new NSIS build with electron-updater."""
     from namma_agent.core import desktop
 
+    if server_managed() and not desktop.enabled():
+        return _apply_server_update(DEFAULT_REPO, 6.0)
     if desktop.enabled():
         if desktop.command("update_apply"):
             return {"started": True, "managed_by": "desktop"}

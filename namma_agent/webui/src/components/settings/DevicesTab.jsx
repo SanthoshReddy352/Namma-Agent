@@ -12,7 +12,7 @@
 import { useEffect, useMemo, useState } from "react";
 import qrcode from "qrcode-generator";
 import {
-  createPairing, fetchDevices, fetchGatewaySettings, revokeDevice, renameDevice, saveGatewaySettings,
+  createPairing, fetchAccessKey, fetchDevices, fetchGatewaySettings, revokeDevice, renameDevice, saveGatewaySettings,
   setLanAccess, setTunnel,
 } from "../../api.js";
 import { agoTs, Section, _box, _btn, _btnGhost, _pinput } from "./shared.jsx";
@@ -143,6 +143,8 @@ export function DevicesTab() {
         </Section>
       )}
 
+      <AccessKey />
+
       <Section title="Link a device"
                hint={hosted
                  ? "Link the Android app to your hosted agent. The phone gets its own key on the server; at home it connects through this computer."
@@ -251,5 +253,44 @@ export function DevicesTab() {
         </ul>
       </Section>
     </>
+  );
+}
+
+// The key this app uses to reach the agent, viewable again any time (the owner may
+// not have kept the one the installer printed). A linked device sees only its own key.
+export function AccessKey() {
+  const [info, setInfo] = useState(null);
+  const [shown, setShown] = useState(false);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => { fetchAccessKey().then(setInfo).catch(() => setInfo(null)); }, []);
+  if (info?.kind === "desktop") {
+    return (
+      <Section title="Access key"
+               hint="This app runs the agent on this computer and needs no access key: it uses a private one made fresh each time it starts. Phones, browsers and other computers each get their own key when you link them below, and you can revoke any of them.">
+        <span />
+      </Section>
+    );
+  }
+  if (!info?.key) return null;
+  const owner = info.kind === "owner";
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(info.key); setCopied(true); setTimeout(() => setCopied(false), 1500); }
+    catch { setShown(true); }
+  };
+  return (
+    <Section title="Access key"
+             hint={owner
+               ? "The server's master access key. Anyone with it has full control of this agent: keep it private."
+               : `This app's own key${info.device?.name ? ` (${info.device.name})` : ""}. Revoking this device below turns it off. To open the agent in a browser, link it with a sign-in code instead of sharing this key.`}>
+      <div className={_box}>
+        <div className="flex flex-wrap items-center gap-2">
+          <code className="flex-1 min-w-0 truncate rounded-lg border border-border bg-bg px-3 py-2 text-sm" data-testid="access-key">
+            {shown ? info.key : "•".repeat(Math.min(32, info.key.length))}
+          </code>
+          <button type="button" className={_btnGhost} onClick={() => setShown((v) => !v)}>{shown ? "Hide" : "Show"}</button>
+          <button type="button" className={_btn} onClick={copy}>{copied ? "Copied" : "Copy"}</button>
+        </div>
+      </div>
+    </Section>
   );
 }

@@ -114,6 +114,7 @@ private val GROUPS: List<Pair<String, List<Section>>> = listOf(
         Section("appearance", "Appearance", "Theme and dark mode") { T.Palette },
         Section("voice", "Voice", "Read-aloud voice, speed and languages") { T.Volume },
         Section("notifications", "Notifications", "Messages from your agent on this phone") { T.Bell },
+        Section("assistant", "Assistant", "Default assistant, Quick Settings tile, widget, bubble") { T.Sparkles },
     ),
     "Intelligence" to listOf(
         Section("model", "Model", "Providers, API keys and your models") { T.Cpu },
@@ -152,6 +153,7 @@ private val DEVICE_GROUPS: List<Pair<String, List<Section>>> = listOf(
         Section("behavior", "Behavior", "Name, default mode, auto mode") { T.AdjustmentsHorizontal },
         Section("voice", "Voice", "Read-aloud voice, speed and languages") { T.Volume },
         Section("appearance", "Appearance", "Theme and dark mode") { T.Palette },
+        Section("assistant", "Assistant", "Default assistant, Quick Settings tile, widget, bubble") { T.Sparkles },
     ),
     "Agents" to listOf(
         Section("servers", "Agents", "This phone, your computer, your server: switch any time") { T.Server },
@@ -230,6 +232,7 @@ fun SettingsSection(section: String, nav: Nav) {
             "appearance" -> AppearanceScreen(nav)
             "voice" -> VoiceSettings(nav)
             "servers" -> ServersScreen(nav)
+            "assistant" -> AssistantSettings(nav)
             "about" -> AboutSettings(nav)
             else -> SubScreen("Settings", nav) {
                 EmptyState(T.Server, "Not on the phone", "This setting belongs to an agent on your computer or server. Switch to it in Settings, Agents.")
@@ -243,6 +246,7 @@ fun SettingsSection(section: String, nav: Nav) {
         "appearance" -> AppearanceScreen(nav)
         "voice" -> VoiceSettings(nav)
         "notifications" -> NotificationSettings(nav)
+        "assistant" -> AssistantSettings(nav)
         "model" -> ModelSettings(nav)
         "skills" -> SkillsScreen(nav)
         "toolsets" -> ToolsScreen(nav)

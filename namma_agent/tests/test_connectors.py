@@ -391,7 +391,7 @@ def test_write_tools_need_the_write_toggle_and_are_destructive(env):
     hub.set_toggles("acme", write=True)
     assert reg.get("acme_make_thing").destructive and not reg.get("acme_list_things").destructive
     out = reg.execute("acme_make_thing", {"name": "box"})
-    assert out.ok and '"body": {\n  "name": "box"' in out.content
+    assert out.ok and '"body":{"name":"box"}' in out.content       # compact JSON (2026-12-13)
     hub.set_toggles("acme", read=False)
     assert "acme_list_things" not in reg and "acme_get_thing" not in reg
     assert not reg.execute("connector_get", {"connector": "acme", "path": "/things"}).ok
@@ -949,3 +949,83 @@ def test_device_watch_polls_until_approved(env, monkeypatch):
         if t.name == "connector-device-acme":
             t.join(2)
     assert polls == ["f1", "f1", "f1"]
+
+
+def _api(env, monkeypatch, token=""):
+    from fastapi.testclient import TestClient
+
+    from namma_agent.core.memory import Database
+    from namma_agent.server.api import create_app
+    from namma_agent.service import NammaAgentService
+    from namma_agent.tests.test_server import ScriptedProvider
+    if token:
+        monkeypatch.setenv("NAMMA_AUTH_TOKEN", token)
+    else:
+        monkeypatch.delenv("NAMMA_AUTH_TOKEN", raising=False)
+    svc = NammaAgentService(config={"persona": "core", "conversation": {}},
+                            provider=ScriptedProvider([]), registry=ToolRegistry(), db=Database(":memory:"))
+    svc.hub = env["hub"]
+    set_tokens(env["tokens"])
+    hdr = {"Authorization": f"Bearer {token}"} if token else {}
+    return TestClient(create_app(svc), headers=hdr), svc
+
+
+def test_on_a_protected_server_the_callback_shows_a_page_not_the_app(env, monkeypatch):
+    """The browser that finishes the sign-in has no access key: opening the app there
+    would show the token screen, so it gets a plain result page instead."""
+    client, _svc = _api(env, monkeypatch, token="master-secret")
+    start = client.post("/api/connectors/acme/connect", json={"label": "Work"}).json()
+    code, _ = env["prov"].issue_code(start["authorize_url"])
+    bare = client.__class__(client.app)                     # no token, like the system browser
+    r = bare.get(f"/api/oauth/acme/callback?code={code}&state={start['state']}", follow_redirects=False)
+    assert r.status_code == 200 and "Signed in" in r.text and "close this tab" in r.text
+    again = bare.get(f"/api/oauth/acme/callback?code={code}&state={start['state']}", follow_redirects=False)
+    assert again.status_code == 400 and "Sign-in failed" in again.text and "expired or was already used" in again.text
+
+
+def test_a_crash_while_saving_is_a_readable_failure_not_a_500(env, monkeypatch):
+    client, svc = _api(env, monkeypatch)
+    start = client.post("/api/connectors/acme/connect", json={"label": "Work"}).json()
+    code, _ = env["prov"].issue_code(start["authorize_url"])
+
+    def boom(*a, **k):
+        raise RuntimeError("the secret store refused the token")
+    monkeypatch.setattr(env["tokens"], "save", boom)
+    r = client.get(f"/api/oauth/acme/callback?code={code}&state={start['state']}", follow_redirects=False)
+    assert r.status_code == 303 and "oauth_error=" in r.headers["location"]
+    assert "secret%20store%20refused" in r.headers["location"]
+
+
+def test_cli_signs_in_on_a_running_agent(env, monkeypatch, capsys):
+    """`namma connectors connect acme`: drives the running agent's API; the browser's
+    return to the callback (here: the tunnel case) completes it."""
+    import threading
+    from urllib.parse import parse_qs, urlparse
+
+    from namma_agent.tui import cli
+    client, _svc = _api(env, monkeypatch, token="master-secret")
+
+    def call(self, method, path, body=None):
+        r = client.request(method, path, json=body) if body is not None else client.request(method, path)
+        return r.json()
+    monkeypatch.setattr(cli._AgentApi, "call", call)
+
+    def browser():
+        import time
+        for _ in range(100):
+            out = capsys.readouterr().out
+            browser.seen += out
+            m = [ln.strip() for ln in browser.seen.splitlines() if ln.strip().startswith("http")]
+            if m:
+                code, _ = env["prov"].issue_code(m[0])
+                state = parse_qs(urlparse(m[0]).query)["state"][0]
+                client.__class__(client.app).get(f"/api/oauth/acme/callback?code={code}&state={state}")
+                return
+            time.sleep(0.05)
+    browser.seen = ""
+    t = threading.Thread(target=browser, daemon=True)
+    t.start()
+    args = cli.build_parser().parse_args(["connectors", "connect", "acme", "--label", "Work"])
+    assert cli.cmd_connectors(args) == 0
+    t.join(5)
+    assert [a["label"] for a in env["tokens"].accounts("acme")] == ["Work"]

@@ -12,6 +12,9 @@ import okhttp3.mockwebserver.RecordedRequest
 class FakeAgent {
     val server = MockWebServer()
     val requests = mutableListOf<String>()
+    /** Phase 19: when set, a `user_input` on the socket is answered with this reply. */
+    @Volatile var answerWith: String? = null
+    val sentTexts = mutableListOf<String>()
 
     private val question = """{"id":"q7f3a91","qtype":"single","prompt":"Which part of attention decides **how much** each word matters?","options":["The value vectors","The softmax of query·key scores","The positional encoding"]}"""
 
@@ -138,8 +141,21 @@ class FakeAgent {
                         override fun onOpen(webSocket: WebSocket, response: Response) {
                             webSocket.send("""{"type":"hello","boot":"b1","seq":0}""")
                         }
+                        override fun onMessage(webSocket: WebSocket, text: String) {
+                            val reply = answerWith ?: return
+                            val msg = com.namma.agent.data.JsonCodec.parseToJsonElement(text) as? kotlinx.serialization.json.JsonObject ?: return
+                            if (msg["type"]?.toString()?.trim('"') != "user_input") return
+                            synchronized(sentTexts) { sentTexts += (msg["text"] as kotlinx.serialization.json.JsonPrimitive).content }
+                            val ref = (msg["client_ref"] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content
+                            val sid = (msg["session_id"] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content ?: "qs1"
+                            webSocket.send("""{"type":"session_started","session_id":"$sid","client_ref":${if (ref == null) "null" else "\"$ref\""}}""")
+                            webSocket.send("""{"type":"token","session_id":"$sid","text":"${reply.take(5)}"}""")
+                            webSocket.send("""{"type":"turn_result","session_id":"$sid","content":"$reply"}""")
+                        }
                     })
                 }
+                if (path == "/api/upload") return MockResponse().setHeader("Content-Type", "application/json")
+                    .setBody("""{"path":"C:/uploads/screen.jpg"}""")
                 val body = routes[path] ?: "{}"
                 return MockResponse().setHeader("Content-Type", "application/json").setBody(body)
             }

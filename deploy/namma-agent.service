@@ -17,6 +17,9 @@ WorkingDirectory=__INSTALL_DIR__
 # Secrets (API keys, tokens) live in .env — loaded here so the process sees
 # them without putting them in this world-readable unit file.
 EnvironmentFile=-__INSTALL_DIR__/.env
+# "Update now" in the app updates this install in place (deploy/self-update.sh, as
+# this user), then exits 75 so Restart=on-failure brings it back on the new code.
+Environment=NAMMA_MANAGED_UPDATE=systemd
 ExecStart=__INSTALL_DIR__/.venv/bin/python -m namma_agent --server
 Restart=on-failure
 RestartSec=5

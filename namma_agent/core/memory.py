@@ -24,6 +24,7 @@ from typing import Optional
 # one strictly-increasing clock for every table (see memory_rooms._now)
 from namma_agent.core.automation_store import AUTOMATION_SCHEMA, AutomationRunsMixin
 from namma_agent.core.memory_rooms import ROOMS_MIGRATIONS, ROOMS_SCHEMA, RoomsStoreMixin, _now
+from namma_agent.core.proactive_store import PROACTIVE_SCHEMA, ProactiveStoreMixin
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS sessions (
@@ -417,7 +418,7 @@ def study_block(notes: list) -> str:
 # Sidebar label for a chat that has started but has no reply (or title) yet.
 UNTITLED_SESSION = "Untitled session"
 
-class Database(RoomsStoreMixin, AutomationRunsMixin):
+class Database(RoomsStoreMixin, AutomationRunsMixin, ProactiveStoreMixin):
     """Thread-safe single-connection SQLite store."""
 
     def __init__(self, path: str = "data/namma_agent.db"):
@@ -431,6 +432,7 @@ class Database(RoomsStoreMixin, AutomationRunsMixin):
             self.conn.executescript(_SCHEMA)
             self.conn.executescript(ROOMS_SCHEMA)
             self.conn.executescript(AUTOMATION_SCHEMA)
+            self.conn.executescript(PROACTIVE_SCHEMA)
             self.conn.commit()
             self._migrate_sessions()
             self._backfill_turns_fts()

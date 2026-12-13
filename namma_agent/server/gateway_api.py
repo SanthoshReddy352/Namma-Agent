@@ -38,7 +38,9 @@ PUBLIC_PATHS = ("/api/health", "/api/gateway/info", "/api/devices/pair")
 # What a linked device may NOT do even with a valid key: stop, update or
 # uninstall the instance (a phone can't restart an OCI VM's service), or drive
 # the desktop shell's window hooks.
-DEVICE_DENIED_PREFIXES = ("/api/shutdown", "/api/uninstall", "/api/update/apply",
+# Updating is allowed from a linked device: it is how the desktop app (linked to a
+# hosted agent) updates that agent, and it only ever installs an official release.
+DEVICE_DENIED_PREFIXES = ("/api/shutdown", "/api/uninstall",
                           "/api/desktop/", "/api/autostart")
 _LOCAL_HOSTS = {"127.0.0.1", "::1", "localhost", "testclient"}
 _FORWARD_HEADERS = ("x-forwarded-for", "forwarded", "x-real-ip", "cf-connecting-ip")
@@ -260,6 +262,27 @@ def register_gateway_routes(app: FastAPI, service, master_token) -> None:
         did = principal.get("device_id")
         return {"kind": principal.get("kind", "local"),
                 "device": store().get(did) if did else None}
+
+    @app.get("/api/devices/access-key")
+    def access_key(request: Request):
+        """The key THIS caller is using, so the owner can see it again later (Settings
+        → Devices → Access key). It only echoes the key the request itself carried:
+        the server's master token to a caller that sent it, a device its own key —
+        a linked device never learns the master token. Local no-token callers get none."""
+        from namma_agent.core import desktop
+        principal = getattr(request.state, "principal", None) or {}
+        kind = principal.get("kind") or "local"
+        key = supplied_token(request.headers, request.query_params) if kind in ("owner", "device") else ""
+        if kind == "owner" and desktop.enabled():
+            # The standalone desktop app's engine: its key is a random one made fresh
+            # at every launch, private to the app. It is not an access key and is
+            # never shown; other devices link with their own keys.
+            kind, key = "desktop", ""
+        return JSONResponse({"kind": kind, "key": key or "",
+                             "master_token": bool(master_token()),
+                             "device": store().get(principal["device_id"])
+                             if principal.get("device_id") else None},
+                            headers={"Cache-Control": "no-store"})
 
     @app.patch("/api/devices/{device_id}")
     def rename_device(device_id: str, body: RenameDeviceBody):

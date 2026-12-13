@@ -1,7 +1,7 @@
 // Settings nav icons: Tabler, one per section, drawn in currentColor
 // (Phase 9 W1 — replaces the hand-drawn path table).
 import {
-  IconActivity, IconAdjustmentsHorizontal, IconBell, IconBrain, IconCalendarRepeat, IconChartLine,
+  IconActivity, IconAdjustmentsHorizontal, IconBell, IconBellRinging, IconBrain, IconCalendarRepeat, IconChartLine,
   IconCpu, IconDevices, IconEye, IconGavel, IconHistory, IconLock, IconInfoCircle, IconMessages, IconPackage, IconPalette,
   IconPlug, IconPlugConnected, IconShieldCheck, IconSparkles, IconTimeline, IconTool, IconUserCircle, IconWorld,
 } from "@tabler/icons-react";
@@ -11,6 +11,7 @@ export const TAB_ICONS = {
   Persona: IconUserCircle,
   Appearance: IconPalette,
   Notifications: IconBell,
+  Proactivity: IconBellRinging,
   Model: IconCpu,
   Skills: IconSparkles,
   Toolsets: IconTool,

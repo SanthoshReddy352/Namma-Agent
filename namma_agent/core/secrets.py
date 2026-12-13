@@ -77,6 +77,14 @@ def _credman():
     return ctypes, CREDENTIALW, adv
 
 
+# Credential Manager holds at most 2,560 bytes per credential (CRED_MAX_CREDENTIAL_
+# BLOB_SIZE) and values are stored as UTF-16, so ~1,280 characters. An OAuth token
+# bundle (access + refresh + id token + scopes) is often longer, so a longer value is
+# split across ``<NAME>__P1..N`` and the main entry holds only a marker.
+_CREDMAN_CHUNK = 1200
+_CHUNK_MARK = "\x00namma-chunks:"
+
+
 class CredManBackend:
     """Generic credentials named ``NammaAgent/<NAME>`` (type=1, per-user)."""
 
@@ -87,6 +95,43 @@ class CredManBackend:
         return IS_WINDOWS and _credman() is not None
 
     def set(self, key: str, value: str) -> bool:
+        old = self._parts(key)
+        if len(value) <= _CREDMAN_CHUNK:
+            ok = self._write(key, value)
+        else:
+            parts = [value[i:i + _CREDMAN_CHUNK] for i in range(0, len(value), _CREDMAN_CHUNK)]
+            ok = all(self._write(f"{key}__P{n}", p) for n, p in enumerate(parts, 1))
+            ok = ok and self._write(key, f"{_CHUNK_MARK}{len(parts)}")
+            old = old if old > len(parts) else 0
+            for n in range(len(parts) + 1, old + 1):
+                self._delete(f"{key}__P{n}")
+            return ok
+        for n in range(1, old + 1):            # was split before, isn't now
+            self._delete(f"{key}__P{n}")
+        return ok
+
+    def get(self, key: str) -> Optional[str]:
+        head = self._read(key)
+        if head is None or not head.startswith(_CHUNK_MARK):
+            return head
+        parts = [self._read(f"{key}__P{n}") for n in range(1, int(head[len(_CHUNK_MARK):] or 0) + 1)]
+        return None if any(p is None for p in parts) else "".join(parts)
+
+    def delete(self, key: str) -> bool:
+        for n in range(1, self._parts(key) + 1):
+            self._delete(f"{key}__P{n}")
+        return self._delete(key)
+
+    def _parts(self, key: str) -> int:
+        head = self._read(key)
+        if head and head.startswith(_CHUNK_MARK):
+            try:
+                return int(head[len(_CHUNK_MARK):])
+            except ValueError:
+                return 0
+        return 0
+
+    def _write(self, key: str, value: str) -> bool:
         ctypes, CREDENTIALW, adv = _credman()
         blob = value.encode("utf-16-le")
         buf = (ctypes.c_ubyte * len(blob)).from_buffer_copy(blob)
@@ -100,7 +145,7 @@ class CredManBackend:
         cred.UserName = "namma-agent"
         return bool(adv.CredWriteW(ctypes.byref(cred), 0))
 
-    def get(self, key: str) -> Optional[str]:
+    def _read(self, key: str) -> Optional[str]:
         ctypes, CREDENTIALW, adv = _credman()
         pcred = ctypes.POINTER(CREDENTIALW)()
         if not adv.CredReadW(_PREFIX + key, 1, 0, ctypes.byref(pcred)):
@@ -112,7 +157,7 @@ class CredManBackend:
         finally:
             adv.CredFree(pcred)
 
-    def delete(self, key: str) -> bool:
+    def _delete(self, key: str) -> bool:
         ctypes, _CREDENTIALW, adv = _credman()
         return bool(adv.CredDeleteW(_PREFIX + key, 1, 0))
 

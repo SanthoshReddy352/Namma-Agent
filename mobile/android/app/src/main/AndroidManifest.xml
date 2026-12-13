@@ -51,6 +51,77 @@
             </intent-filter>
         </activity>
 
+        <!-- Phase 19.4: default digital assistant (long-press home / assist gesture). -->
+        <service
+            android:name=".assist.NammaAssistService"
+            android:exported="true"
+            android:label="@string/assist_service_label"
+            android:permission="android.permission.BIND_VOICE_INTERACTION">
+            <meta-data android:name="android.voice_interaction" android:resource="@xml/assist_service" />
+            <intent-filter>
+                <action android:name="android.service.voice.VoiceInteractionService" />
+            </intent-filter>
+        </service>
+        <service
+            android:name=".assist.NammaAssistSessionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_VOICE_INTERACTION" />
+        <!-- Required of an assistant; passes dictation through to the phone's own recogniser. -->
+        <service
+            android:name=".assist.PassThroughRecognitionService"
+            android:exported="true"
+            android:label="@string/assist_service_label">
+            <intent-filter>
+                <action android:name="android.speech.RecognitionService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <meta-data android:name="android.speech" android:resource="@xml/recognition_service" />
+        </service>
+
+        <!-- Phase 19.5: the ask sheet for the tile, widget, bubble and share sheet. -->
+        <activity
+            android:name=".assist.QuickAskActivity"
+            android:exported="true"
+            android:label="@string/quick_ask"
+            android:theme="@style/Theme.Namma.Sheet"
+            android:excludeFromRecents="true"
+            android:documentLaunchMode="always"
+            android:resizeableActivity="true"
+            android:allowEmbedded="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter android:label="Ask Namma Agent">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <intent-filter android:label="Ask Namma Agent">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="application/pdf" />
+            </intent-filter>
+        </activity>
+        <service
+            android:name=".assist.AskTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_quick_ask"
+            android:label="@string/quick_ask"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="false" />
+        </service>
+        <receiver
+            android:name=".assist.AskWidget"
+            android:exported="true"
+            android:label="@string/quick_ask">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_ask_info" />
+        </receiver>
+
         <activity
             android:name="com.journeyapps.barcodescanner.CaptureActivity"
             android:screenOrientation="fullSensor"

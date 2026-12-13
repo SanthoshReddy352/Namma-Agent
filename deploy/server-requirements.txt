@@ -1,0 +1,14 @@
+# Python packages for a headless server install (deploy/install.sh and the in-app
+# self-update, deploy/self-update.sh). Core + comms only: no pywebview/pystray/
+# playwright on a headless box.
+fastapi
+uvicorn[standard]
+websockets
+pydantic
+PyYAML
+anthropic
+openai
+google-genai
+ddgs
+requests
+python-multipart

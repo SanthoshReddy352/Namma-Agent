@@ -4,14 +4,14 @@ import { downloadChat, searchChats } from "../api.js";
 import Logo from "./Logo.jsx";
 import { isDesktop } from "../desktop.js";
 import { useNarrow } from "../useNarrow.js";
-import { IconAffiliate, IconChevronRight, IconDots, IconDownload, IconEdit, IconFolder, IconPencil, IconSchool, IconSearch, IconSettings, IconTrash, IconX } from "@tabler/icons-react";
+import { IconAffiliate, IconChecklist, IconChevronRight, IconDots, IconDownload, IconEdit, IconFolder, IconPencil, IconSchool, IconSearch, IconSettings, IconTrash, IconX } from "@tabler/icons-react";
 import ProfileRail from "./shell/ProfileRail.jsx";
 
 // The sidebar (Phase 9, Hermes layout). Open or a slim rail — only the
 // titlebar's sidebar button changes it (no expand-on-hover, no collapse when
 // the pointer leaves). The titlebar band holds just that button; the brand
 // (highlighted medallion + name) sits on its own row below, so nothing
-// squeezes the toggle. Nav: New chat · Projects · Learning Room · Memory, then
+// squeezes the toggle. Nav: New chat · Projects · Learning Room · Memory · Tasks, then
 // search + Recent chats, the profile rail, and Settings.
 export default function Sidebar({ sessions, projects = [], busySessions = [], onNew, onOpen, onDelete, onRename, onFile, onConfirm, onOpenSettings, onManagePersonas, onCollapsedChange, name = "Namma Agent" }) {
   const [pinned, setPinned] = useState(() => localStorage.getItem("namma-sidebar-pinned") !== "false");
@@ -103,6 +103,7 @@ export default function Sidebar({ sessions, projects = [], busySessions = [], on
           {navItem("/projects", <FolderIcon />, "Projects", pathname.startsWith("/projects"))}
           {navItem("/learning", <CapIcon />, "Learning Room", pathname.startsWith("/learning"))}
           {navItem("/memory", <MemoryIcon />, "Memory", pathname.startsWith("/memory"))}
+          {navItem("/tasks", <TasksIcon />, "Tasks", pathname.startsWith("/tasks"))}
         </nav>
 
         {/* Search + Recent chats (only when expanded) */}
@@ -293,6 +294,7 @@ const ChevronRight = () => (<IconChevronRight size={14} stroke={1.7} aria-hidden
 const CapIcon = () => (<IconSchool size={18} stroke={1.7} aria-hidden="true" />);
 // Memory = a small knowledge-graph mark (nodes + links).
 const MemoryIcon = () => (<IconAffiliate size={18} stroke={1.7} aria-hidden="true" />);
+const TasksIcon = () => (<IconChecklist size={18} stroke={1.7} aria-hidden="true" />);
 const TrashIcon = () => (<IconTrash size={14} stroke={1.7} aria-hidden="true" />);
 const DownloadIcon = () => (<IconDownload size={15} stroke={1.7} aria-hidden="true" />);
 const SearchIcon = () => (<IconSearch size={15} stroke={1.7} aria-hidden="true" />);

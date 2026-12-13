@@ -1,6 +1,7 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App.jsx";
+import QuickAsk from "./components/QuickAsk.jsx";
 import { Agentation } from "agentation";
 import { installClickSounds } from "./sounds.js";
 import "highlight.js/styles/github.css";
@@ -17,9 +18,13 @@ import "./index.css";
 // Hermes-style: a soft tick on every button press (Settings → Notifications).
 installClickSounds();
 
+// Phase 19.1: the desktop's Quick Ask overlay window loads /quick — just the ask
+// box, no app shell.
+const quick = window.location.pathname === "/quick";
+
 createRoot(document.getElementById("root")).render(
   <React.StrictMode>
-    <App />
-    {__NAMMA_AGENTATION__ && <Agentation />}
+    {quick ? <QuickAsk /> : <App />}
+    {!quick && __NAMMA_AGENTATION__ && <Agentation />}
   </React.StrictMode>
 );

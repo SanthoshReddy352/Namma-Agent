@@ -81,4 +81,18 @@ describe("restoreLiveTurn (open a chat mid-turn)", () => {
   it("does nothing for a finished chat", () => {
     expect(restoreLiveTurn(messages, null, () => "x")).toBe(null);
   });
+  it("shows the running question when the chat opened before it was saved (Quick Ask hand-off)", () => {
+    let n = 0;
+    const live = { running: true, text: "", prompt: "History of Mysuru Palace?", started_at: 1000 };
+    const r = restoreLiveTurn(messages, live, () => `s${++n}`);
+    expect(r.messages.map((m) => m.role)).toEqual(["user", "user", "assistant"]);
+    expect(r.messages[1]).toMatchObject({ role: "user", content: "History of Mysuru Palace?", at: 1000000 });
+  });
+  it("doesn't repeat a question that's already saved", () => {
+    const live = { running: true, text: "", prompt: "BGMI news?", started_at: 1000 };
+    expect(restoreLiveTurn(messages, live, () => "x").messages.map((m) => m.role)).toEqual(["user", "assistant"]);
+    const savedAfterStart = [{ id: "u2", role: "user", content: "[ctx]\n\nBGMI news?", at: 1000500 }];
+    expect(restoreLiveTurn(savedAfterStart, live, () => "x").messages.map((m) => m.role))
+      .toEqual(["user", "assistant"]);
+  });
 });

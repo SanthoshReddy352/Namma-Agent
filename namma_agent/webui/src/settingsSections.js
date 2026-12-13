@@ -2,7 +2,7 @@
 // (/settings/:section) and the command palette — kept out of Settings.jsx so the
 // palette doesn't pull the whole Settings chunk into the core bundle.
 export const SETTINGS_GROUPS = [
-  { label: "General", tabs: ["Behavior", "Persona", "Appearance", "Notifications"] },
+  { label: "General", tabs: ["Behavior", "Persona", "Appearance", "Notifications", "Proactivity"] },
   { label: "Intelligence", tabs: ["Model"] },
   { label: "Capabilities", tabs: ["Skills", "Toolsets", "Connectors", "MCP", "Routines", "Watchers", "Packs", "Browser"] },
   { label: "Channels", tabs: ["Messaging", "Devices"] },

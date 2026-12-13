@@ -74,16 +74,27 @@ def gmail_list(query: str, maxn: int = 10, account: str = "", hub=None) -> tuple
     hub = route(hub=hub)
     res = _call(hub, "GET", "/gmail/v1/users/me/messages",
                 query={"q": query, "maxResults": max(1, min(int(maxn), 50))}, account=account)
+    ids = [str(m.get("id") or "") for m in ((res.get("json") or {}).get("messages") or [])[:maxn]]
+    ids = [i for i in ids if i]
+
+    def meta_of(mid: str) -> dict:
+        return _call(hub, "GET", f"/gmail/v1/users/me/messages/{mid}",
+                     query={"format": "metadata"},
+                     account=account).get("json") or {}
+
+    # In parallel: one at a time, 50 messages took 15–22 s (2026-12-13). The first
+    # goes alone so an expired token is refreshed once, not by every worker.
+    from concurrent.futures import ThreadPoolExecutor
+    metas = [meta_of(ids[0])] if ids else []
+    if len(ids) > 1:
+        with ThreadPoolExecutor(max_workers=min(8, len(ids) - 1)) as pool:
+            metas += list(pool.map(meta_of, ids[1:]))
     out = []
-    for m in ((res.get("json") or {}).get("messages") or [])[:maxn]:
-        mid = str(m.get("id") or "")
-        if not mid:
-            continue
-        meta = _call(hub, "GET", f"/gmail/v1/users/me/messages/{mid}",
-                     query={"format": "metadata"}, account=account).get("json") or {}
+    for mid, meta in zip(ids, metas):
         h = _headers(meta.get("payload") or {})
         out.append({"id": mid, "from": h.get("from", ""), "subject": h.get("subject", "(no subject)"),
-                    "date": h.get("date", ""), "snippet": str(meta.get("snippet") or "")})
+                    "date": h.get("date", ""), "snippet": clean_text(str(meta.get("snippet") or "")),
+                    "unread": "UNREAD" in (meta.get("labelIds") or [])})
     return out, res.get("account", "")
 
 
@@ -111,8 +122,48 @@ def _body_text(payload: dict) -> str:
 
     walk(payload or {})
     if plain:
-        return "\n".join(plain)
-    return re.sub(r"<[^>]+>", " ", "\n".join(html))
+        return clean_text("\n".join(plain))
+    return clean_text(html_to_text("\n".join(html)))
+
+
+_BLOCKS_RE = re.compile(r"<(style|script|head|title)\b.*?</\1\s*>", re.IGNORECASE | re.DOTALL)
+_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
+_BREAK_RE = re.compile(r"<\s*(br|/p|/div|/tr|/li|/h[1-6])\b[^>]*>", re.IGNORECASE)
+_TAG_RE = re.compile(r"<[^>]+>")
+_INVISIBLE_RE = re.compile("[\u200b\u200c\u200d\u2060\ufeff\u034f\u00ad]")
+_LONG_URL_RE = re.compile(r"<?(https?://([^/\s>]+)[^\s>]{60,})>?")
+
+
+def html_to_text(html: str) -> str:
+    """HTML mail as plain text: no style/script blocks, conditional comments or tags."""
+    text = _BLOCKS_RE.sub(" ", html or "")
+    text = _COMMENT_RE.sub(" ", text)
+    text = _BREAK_RE.sub("\n", text)
+    return _TAG_RE.sub(" ", text)
+
+
+def clean_text(text: str) -> str:
+    """Mail text the model can use: entities decoded, invisible padding (the
+    ``&nbsp;&zwnj;`` preheader runs newsletters add) and stray CSS removed, long
+    tracking links cut to their site, blank runs collapsed. On 2026-12-13 two
+    newsletter reads were ~4.6k characters each of padding and CSS."""
+    import html as _html
+    text = _html.unescape(_html.unescape(text or ""))
+    text = _INVISIBLE_RE.sub("", text).replace("\xa0", " ")
+    # CSS rule blocks left in plain-text parts ("p, span { font-size: 13px; }").
+    text = re.sub(r"[^{}\n]{0,200}\{[^{}]*:[^{}]*\}", " ", text)
+    text = _LONG_URL_RE.sub(lambda m: f"<{m.group(2)} link>", text)
+    lines = [re.sub(r"[ \t]+", " ", ln).strip() for ln in text.splitlines()]
+    out, blank = [], 0
+    for ln in lines:
+        if not ln:
+            blank += 1
+            if blank == 1 and out:
+                out.append("")
+            continue
+        blank = 0
+        out.append(ln)
+    return "\n".join(out).strip()
 
 
 def gmail_read(mid: str, account: str = "", hub=None) -> tuple[dict, str]:
@@ -127,6 +178,59 @@ def gmail_read(mid: str, account: str = "", hub=None) -> tuple[dict, str]:
     return ({"id": mid, "from": h.get("from", ""), "to": h.get("to", ""),
              "subject": h.get("subject", ""), "date": h.get("date", ""),
              "body_text": _body_text(payload)[:_MAX_BODY]}, res.get("account", ""))
+
+
+def sent_without_reply(min_days: int = 3, max_days: int = 14, account: str = "",
+                       hub=None, limit: int = 30) -> tuple[list[dict], str]:
+    """Threads where the user's own message is still the last one, sent between
+    ``min_days`` and ``max_days`` ago (Phase 20.5). Each: thread_id, to, subject,
+    date, snippet."""
+    hub = route(hub=hub)
+    res = _call(hub, "GET", "/gmail/v1/users/me/messages",
+                query={"q": f"in:sent newer_than:{int(max_days)}d older_than:{int(min_days)}d",
+                       "maxResults": max(1, min(int(limit), 50))}, account=account)
+    seen, out = set(), []
+    for m in (res.get("json") or {}).get("messages") or []:
+        tid = str(m.get("threadId") or "")
+        if not tid or tid in seen:
+            continue
+        seen.add(tid)
+        th = _call(hub, "GET", f"/gmail/v1/users/me/threads/{tid}",
+                   query={"format": "metadata"}, account=account).get("json") or {}
+        msgs = th.get("messages") or []
+        if not msgs or "SENT" not in (msgs[-1].get("labelIds") or []):
+            continue                                   # someone replied after you
+        h = _headers(msgs[-1].get("payload") or {})
+        to = h.get("to", "")
+        if not to or "noreply" in to.lower() or "no-reply" in to.lower():
+            continue
+        out.append({"thread_id": tid, "to": to, "subject": h.get("subject", "(no subject)"),
+                    "date": h.get("date", ""), "snippet": clean_text(str(msgs[-1].get("snippet") or ""))})
+    return out, res.get("account", "")
+
+
+def recent_mail(days: int = 1, account: str = "", hub=None, limit: int = 25) -> tuple[list[dict], str]:
+    """Inbox and sent mail from the last ``days`` (Phase 20.6), each with a cleaned
+    body excerpt: id, from, to, subject, date, sent, text."""
+    hub = route(hub=hub)
+    res = _call(hub, "GET", "/gmail/v1/users/me/messages",
+                query={"q": f"newer_than:{int(days)}d (in:inbox OR in:sent) -category:promotions "
+                            "-category:social", "maxResults": max(1, min(int(limit), 50))},
+                account=account)
+    out = []
+    for m in (res.get("json") or {}).get("messages") or []:
+        mid = str(m.get("id") or "")
+        if not mid:
+            continue
+        msg = _call(hub, "GET", f"/gmail/v1/users/me/messages/{mid}", query={"format": "full"},
+                    account=account).get("json") or {}
+        payload = msg.get("payload") or {}
+        h = _headers(payload)
+        out.append({"id": mid, "from": h.get("from", ""), "to": h.get("to", ""),
+                    "subject": h.get("subject", ""), "date": h.get("date", ""),
+                    "sent": "SENT" in (msg.get("labelIds") or []),
+                    "text": _body_text(payload)[:1500]})
+    return out, res.get("account", "")
 
 
 def gmail_send(to: str, subject: str, body: str, account: str = "", hub=None) -> tuple[dict, str]:
@@ -164,7 +268,9 @@ def calendar_agenda(span: str = "today", account: str = "", hub=None,
         if not isinstance(e, dict) or e.get("status") == "cancelled":
             continue
         st = e.get("start") or {}
+        en = e.get("end") or {}
         events.append({"start": st.get("dateTime") or st.get("date") or "",
+                       "end": en.get("dateTime") or en.get("date") or "",
                        "summary": e.get("summary") or "(busy)",
                        "location": e.get("location") or "", "id": e.get("id") or ""})
     return events, res.get("account", "")

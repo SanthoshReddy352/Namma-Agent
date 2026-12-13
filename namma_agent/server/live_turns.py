@@ -65,6 +65,15 @@ class LiveTurns:
             except Exception:  # noqa: BLE001 — a display snapshot must never break publishing
                 pass
 
+    def set_prompt(self, session_id: str, text: str) -> None:
+        """The running turn's question. The agent saves it to the chat only after
+        building the turn's context, so a window that opens the chat in that gap
+        (Quick Ask's "Open in full chat", another device) gets it from here."""
+        with self._lock:
+            st = self._turns.get(session_id)
+            if st is not None:
+                st["prompt"] = str(text or "")
+
     def get(self, session_id: str) -> Optional[dict]:
         with self._lock:
             st = self._turns.get(session_id)

@@ -48,17 +48,14 @@ class GoogleProvider(Provider):
         for m in messages:
             role = m.get("role")
             if role == "tool":
-                contents.append(
-                    types.Content(
-                        role="user",
-                        parts=[
-                            types.Part.from_function_response(
-                                name=m.get("name", "tool"),
-                                response={"result": m.get("content", "")},
-                            )
-                        ],
-                    )
-                )
+                parts = [types.Part.from_function_response(
+                    name=m.get("name", "tool"), response={"result": m.get("content", "")})]
+                if m.get("images"):
+                    import base64
+                    parts += [types.Part.from_bytes(data=base64.b64decode(img["data"]),
+                                                    mime_type=img["media_type"])
+                              for img in m["images"]]
+                contents.append(types.Content(role="user", parts=parts))
             elif role == "assistant" and m.get("tool_calls"):
                 parts = []
                 if m.get("content"):
@@ -68,6 +65,13 @@ class GoogleProvider(Provider):
                         types.Part(function_call=types.FunctionCall(name=tc.name, args=tc.args))
                     )
                 contents.append(types.Content(role="model", parts=parts))
+            elif role == "user" and m.get("images"):
+                import base64
+                parts = [types.Part.from_bytes(data=base64.b64decode(img["data"]),
+                                               mime_type=img["media_type"])
+                         for img in m["images"]]
+                parts.append(types.Part(text=m.get("content", "") or " "))
+                contents.append(types.Content(role="user", parts=parts))
             else:
                 wire_role = "model" if role == "assistant" else "user"
                 contents.append(

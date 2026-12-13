@@ -367,6 +367,18 @@ class NammaAgentService(SetupMixin, ConnectorsMixin):
                 and self.comms.any_available):
             self.start_comms()
 
+        # Phase 20.1: every proactive message goes through the attention budget —
+        # scored, then sent now, held for the next brief, or dropped, with a "why".
+        from namma_agent.core.attention import Attention
+
+        self.attention = Attention(self.db, self._deliver_nudge, lambda: self.config,
+                                   context=self._attention_context)
+        self.attention.on_logged = lambda row: self.broadcast.publish("nudge", {"nudge": row})
+        # Phase 20.4: the task tools work on the Tasks inbox in this database.
+        from namma_agent.tools import tasks as _task_tools
+
+        _task_tools.bind(self.db, on_draft=self._on_draft)
+
         # Proactive routines: scheduled agent runs delivered over comms ("morning
         # brief", news/inbox watches). The poll thread starts LAZILY — only when
         # an enabled routine exists (creating one is the opt-in, so there's no
@@ -465,9 +477,20 @@ class NammaAgentService(SetupMixin, ConnectorsMixin):
             from namma_agent.core.learning_nudge import LearningNudger
 
             self.learning_nudger = LearningNudger(
-                self.db, self.comms.send,
+                self.db, self._submit_learning_nudge,
                 after_days=float(learn_cfg.get("nudge_after_days", 3)))
             self.learning_nudger.start()
+
+        # Phase 20.3/20.5/20.6: the morning/evening brief, quiet-thread follow-ups and
+        # the commitment tracker. Settings → Proactivity turns each off; the mail
+        # scans only do anything with the Google connector signed in.
+        from namma_agent.core.proactive import ProactiveEngine
+
+        self.proactive = ProactiveEngine(self.db, self.attention, self._proactive_sources(),
+                                         interval=60.0)
+        self._proactive_threads = registry is None     # never in bare test services
+        if self._proactive_threads and self.attention.settings().get("enabled", True):
+            self.proactive.start()
 
     # -- skills ------------------------------------------------------------
 
@@ -1376,8 +1399,322 @@ class NammaAgentService(SetupMixin, ConnectorsMixin):
             results.append({"channel": "desktop", "ok": False, "error": str(exc)[:300]})
         return results
 
+    def _deliver_nudge(self, cand) -> list[dict]:
+        """How the attention budget sends a nudge it decided to send now."""
+        if cand.source == "reminder":
+            results = []
+            try:
+                self._speak(cand.body)
+                results.append({"channel": "voice", "ok": True, "error": ""})
+            except Exception as exc:  # noqa: BLE001
+                results.append({"channel": "voice", "ok": False, "error": str(exc)[:300]})
+            if self.comms is not None and self.comms.any_available:
+                results += self.comms.send_results(cand.body)
+            return results
+        return self._deliver(cand.icon, cand.title, cand.body)
+
+    def _attention_context(self) -> dict:
+        """What the user is doing, for the interruption cost: in a meeting (the
+        Google calendar, cached 5 min) and in a focus session (the focus timer)."""
+        import time as _time
+        ctx: dict = {"in_meeting": False, "focus": False}
+        try:
+            from namma_agent.tools import _jsonstore as store
+            focus = store.load(store.store_path("focus", "focus.json")) or {}
+            if isinstance(focus, dict) and float(focus.get("ends_at") or 0) > _time.time():
+                ctx["focus"] = True
+        except Exception:  # noqa: BLE001
+            pass
+        cache = getattr(self, "_meeting_cache", None)
+        if cache and _time.time() - cache[0] < 300:
+            ctx["in_meeting"] = cache[1]
+            return ctx
+        busy = False
+        try:
+            from datetime import datetime
+
+            from namma_agent.core.connectors import google
+            events, _ = google.calendar_agenda("today", now=datetime.now().astimezone()
+                                               .replace(hour=0, minute=0, second=0))
+            now = datetime.now().astimezone()
+            for e in events:
+                start = str(e.get("start") or "")
+                end = str(e.get("end") or "")
+                if "T" not in start or "T" not in end:
+                    continue                      # all-day events don't make you busy
+                if datetime.fromisoformat(start) <= now < datetime.fromisoformat(end):
+                    busy = True
+                    break
+        except Exception:  # noqa: BLE001 — not signed in / offline: treated as free
+            busy = False
+        self._meeting_cache = (_time.time(), busy)
+        ctx["in_meeting"] = busy
+        return ctx
+
+    def submit_nudge(self, source: str, category: str, title: str, body: str, *,
+                     urgency: float, relevance: float, confidence: float,
+                     why: str = "", icon: str = "🔔", explicit: bool = False,
+                     dedupe: str = "", task_id=None) -> dict:
+        from namma_agent.core.attention import Candidate
+
+        return self.attention.submit(Candidate(
+            source=source, category=category, title=title, body=body, urgency=urgency,
+            relevance=relevance, confidence=confidence, why=why, icon=icon,
+            explicit=explicit, dedupe=dedupe, task_id=task_id))
+
+    # -- Phase 20.4 / 20.8: tasks and draft-first actions ---------------------
+
+    def _on_draft(self, task: dict) -> dict:
+        """A drafted action was proposed. A category the user set to run on its own
+        runs now (still through the gate); otherwise it waits in Tasks, and a draft
+        made outside a chat is announced through the attention budget."""
+        cats = {str(c).lower() for c in self.attention.settings().get("auto_categories") or []}
+        if task.get("category") and task["category"].lower() in cats:
+            out = self.approve_task(int(task["id"]), auto=True)
+            return {"ran": out.get("ok", False),
+                    "result": out.get("result") or out.get("error", "")}
+        # Announce it unless a person is watching the chat it was drafted in: a
+        # draft from a routine or watcher run (which has its own session too) or
+        # from outside any turn goes through the budget.
+        from namma_agent.core.automation_runs import current_run
+        from namma_agent.core.interactive import get_current_session
+        if current_run() is not None or not get_current_session():
+            self.submit_nudge("task", task.get("category") or "draft",
+                              f"Draft ready: {task['title']}",
+                              (task.get("draft") or task.get("detail") or "")[:1500]
+                              + "\n\nApprove or dismiss it in Tasks.",
+                              urgency=0.5, relevance=0.8, confidence=0.8, icon="✍️",
+                              why="A drafted action is waiting for your approval",
+                              dedupe=f"draft:{task['id']}", task_id=int(task["id"]))
+        return {}
+
+    def approve_task(self, task_id: int, auto: bool = False) -> dict:
+        """Run a draft's action — the user's one-tap approve (or a category they set
+        to ``auto``). The Phase 17 gate still decides: a block (hard block, rule,
+        taint, canary) stops it; an "ask" is satisfied by the tap itself."""
+        from namma_agent.core.policy import extract_facts
+
+        task = self.db.get_task(task_id)
+        if task is None:
+            return {"ok": False, "error": f"no task {task_id}"}
+        action = task.get("action") or {}
+        name = str(action.get("tool") or "")
+        args = action.get("args") if isinstance(action.get("args"), dict) else {}
+        tool = self.registry.get(name) if name else None
+        if tool is None:
+            return {"ok": False, "error": f"this draft has no runnable action ({name or 'none'})"}
+        facts = extract_facts(name, args, category=getattr(tool, "category", "") or "",
+                              destructive=bool(getattr(tool, "destructive", False)))
+        decision = self.agent.policy.decide(facts, approval_kind="interactive")
+        decision.asked, decision.approved = (not auto), True
+        if decision.outcome == "block":
+            self.db.log_audit("tasks", name, args, decision.reason, False,
+                              decision=decision.to_dict())
+            self.db.update_task(task_id, by_user=False, result=f"Blocked: {decision.reason}")
+            return {"ok": False, "error": f"Blocked: {decision.reason}", "decision": decision.to_dict()}
+        res = self.registry.execute(name, args)
+        content = res.as_message_content()
+        self.db.log_audit("tasks", name, args, content, res.ok, decision=decision.to_dict())
+        if res.ok and not auto:
+            self.db.update_task(task_id, by_user=True, status="done", result=content[:2000])
+        else:
+            self.db.update_task(task_id, by_user=False, result=content[:2000],
+                                status="in_progress" if res.ok else "waiting")
+        return {"ok": res.ok, "result": content[:2000], "error": res.error or "",
+                "task": self.db.get_task(task_id), "decision": decision.to_dict()}
+
+    def _proactive_sources(self) -> dict:
+        """What the brief and the daily scans read: the Google connector, the
+        weather tool and the model. Each raises when unavailable; the engine
+        leaves that part out."""
+        from namma_agent.core.connectors import google
+
+        def weather(location: str) -> str:
+            res = self.registry.execute("get_weather", {"location": location})
+            return res.content if res.ok else ""
+
+        def generate(messages: list) -> str:
+            resp = _labeled(self.provider_for(None), "proactive").generate(
+                messages, tools=None, stream=False)
+            return resp.content or ""
+
+        return {
+            "events": lambda span: google.calendar_agenda(span)[0],
+            "mail": lambda: google.gmail_list("is:unread category:primary", 10)[0],
+            "weather": weather,
+            "quiet_threads": lambda days: google.sent_without_reply(min_days=days)[0],
+            "recent_mail": lambda: google.recent_mail(days=1)[0],
+            "generate": generate,
+        }
+
+    # -- Settings → Proactivity and the Tasks view (Phase 20) -----------------
+
+    def proactivity_overview(self) -> dict:
+        st = self.attention.status()
+        return {**st, "nudges": self.db.list_nudges(limit=60),
+                "engine_running": bool(self.proactive and self.proactive.running)}
+
+    def save_proactivity(self, body: dict) -> dict:
+        """Validate and store Settings → Proactivity. Nothing is written when a
+        value is invalid."""
+        import re as _re
+
+        from namma_agent.config import replace_config_key
+        from namma_agent.core.attention import settings as _settings
+        body = body or {}
+        cur = _settings(self.config)
+        errors: list[str] = []
+        hhmm = _re.compile(r"^([01]?\d|2[0-3]):[0-5]\d$")
+        out = dict(self.config.get("proactivity") or {})
+        for key in ("enabled", "follow_ups", "commitments"):
+            if key in body:
+                out[key] = bool(body[key])
+        if "daily_budget" in body:
+            try:
+                out["daily_budget"] = max(0, min(50, int(body["daily_budget"])))
+            except (TypeError, ValueError):
+                errors.append("daily_budget must be a whole number")
+        if "follow_up_days" in body:
+            try:
+                out["follow_up_days"] = max(1, min(30, int(body["follow_up_days"])))
+            except (TypeError, ValueError):
+                errors.append("follow_up_days must be a whole number")
+        if "quiet_hours" in body:
+            q = body.get("quiet_hours") or {}
+            if not all(hhmm.match(str(q.get(k) or "")) for k in ("start", "end")):
+                errors.append("quiet hours need start and end as HH:MM")
+            else:
+                out["quiet_hours"] = {"start": q["start"], "end": q["end"]}
+        if "brief" in body:
+            b = {**cur["brief"], **(body.get("brief") or {})}
+            for slot in ("morning", "evening"):
+                if b.get(slot) and not hhmm.match(str(b[slot])):
+                    errors.append(f"brief {slot} time must be HH:MM (or empty for off)")
+            out["brief"] = {"enabled": bool(b.get("enabled", True)),
+                            "morning": str(b.get("morning") or ""),
+                            "evening": str(b.get("evening") or ""),
+                            "location": str(b.get("location") or "").strip()[:80]}
+        if "weights" in body:
+            w = {}
+            for k, v in (body.get("weights") or {}).items():
+                try:
+                    w[str(k)[:40]] = max(0.0, min(3.0, float(v)))
+                except (TypeError, ValueError):
+                    errors.append(f"weight for {k} must be a number")
+            out["weights"] = w
+        if "auto_categories" in body:
+            cats = body.get("auto_categories") or []
+            if not isinstance(cats, list):
+                errors.append("auto_categories must be a list")
+            else:
+                out["auto_categories"] = sorted({str(c).strip().lower()[:40]
+                                                 for c in cats if str(c).strip()})
+        if errors:
+            return {"ok": False, "errors": errors}
+        self._replace_config(replace_config_key("proactivity", out))
+        if self.proactive is not None:
+            on = self.attention.settings().get("enabled", True)
+            if on and not self.proactive.running and self._proactive_threads:
+                self.proactive.start()
+            elif not on:
+                self.proactive.stop()
+        return {"ok": True, **self.proactivity_overview()}
+
+    def nudge_feedback(self, nudge_id: str, outcome: str) -> dict:
+        from namma_agent.core.proactive_store import FEEDBACK
+        if outcome not in FEEDBACK:
+            return {"ok": False, "error": f"outcome must be one of {', '.join(FEEDBACK)}"}
+        try:
+            return {"ok": True, **self.attention.feedback(nudge_id, outcome)}
+        except LookupError as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def set_focus(self, on: bool, minutes: float = 0) -> dict:
+        import time as _time
+        until = _time.time() + float(minutes) * 60 if on and minutes else None
+        self.attention.set_focus(bool(on), until)
+        return {"ok": True, "focus": self.attention.focus_active()}
+
+    def reset_attention_weights(self, category: str = "") -> dict:
+        self.db.reset_weights(category or None)
+        return {"ok": True, "weights": self.attention.weights()}
+
+    def run_brief_now(self, slot: str = "morning") -> dict:
+        if slot not in ("morning", "evening"):
+            return {"ok": False, "error": "slot must be morning or evening"}
+        return {"ok": True, **self.proactive.run_brief(slot)}
+
+    def tasks_overview(self, status: str = "", kind: str = "") -> dict:
+        if status == "all":
+            tasks = self.db.list_tasks(kind=kind or None, limit=500)
+        elif status:
+            tasks = self.db.list_tasks(status=status, kind=kind or None)
+        else:
+            tasks = self.db.list_tasks(open_only=True, kind=kind or None)
+        recent = [t for t in self.db.list_tasks(status="done", limit=20)] if not status else []
+        return {"tasks": tasks, "recently_done": recent}
+
+    def user_add_task(self, body: dict) -> dict:
+        from namma_agent.tools.tasks import parse_due
+        try:
+            t = self.db.add_task(str(body.get("title") or ""), detail=str(body.get("detail") or ""),
+                                 status="in_progress", source="user",
+                                 due_at=parse_due(body.get("due")))
+        except ValueError as exc:
+            return {"ok": False, "error": str(exc)}
+        return {"ok": True, "task": t}
+
+    def user_update_task(self, task_id: int, **fields) -> dict:
+        """The user changing a task (the Tasks view): only here can one be marked
+        done. Confirming a commitment writes it into memory as an Engram node with
+        its due date and source; dismissing it takes the node back out."""
+        before = self.db.get_task(task_id)
+        if before is None:
+            raise LookupError(f"no task {task_id}")
+        task = self.db.update_task(task_id, by_user=True, **fields)
+        if task["kind"] == "commitment":
+            action = dict(task.get("action") or {})
+            if before["status"] == "proposed" and task["status"] in ("in_progress", "waiting") \
+                    and not action.get("engram_id"):
+                action["engram_id"] = self._remember_commitment(task)
+                task = self.db.update_task(task_id, by_user=True, action=action)
+            elif task["status"] == "dismissed" and action.get("engram_id"):
+                try:
+                    self.engram.store.invalidate(action["engram_id"])
+                except Exception:  # noqa: BLE001
+                    pass
+        return task
+
+    def _remember_commitment(self, task: dict) -> str:
+        from datetime import datetime
+
+        due = ""
+        if task.get("due_at"):
+            due = " by " + datetime.fromtimestamp(task["due_at"]).astimezone().strftime("%a %d %b %Y")
+        who = task.get("who") or "someone"
+        if task.get("direction") == "mine":
+            text, subj, pred, obj = (f"I promised {who} to {task['title']}{due}", "user",
+                                     "promised", task["title"])
+        else:
+            text, subj, pred, obj = (f"{who} promised me: {task['title']}{due}", who,
+                                     "promised user", task["title"])
+        try:
+            return self.engram.store.add_item(
+                text, kind="event", subject=subj, predicate=pred, object=obj, importance=0.7,
+                source=f"commitment:{task.get('source_ref') or task['id']}")
+        except Exception:  # noqa: BLE001 — the task stays; memory just misses it
+            return ""
+
+    def _submit_learning_nudge(self, text: str) -> bool:
+        out = self.submit_nudge("learning", "learning", "Learning Room", text,
+                                urgency=0.4, relevance=0.7, confidence=0.9, icon="🎓",
+                                why="A Learning Room topic has been idle")
+        return out["decision"] != "drop" and any(d.get("ok") for d in out["delivery"])
+
     def _deliver_routine(self, name: str, content: str) -> list[dict]:
-        return self._deliver("📋", name, content)
+        return self.submit_nudge("routine", "routine", name, content, urgency=0.8,
+                                 relevance=0.9, confidence=0.9, icon="📋",
+                                 why=f"Routine “{name}” you scheduled")["delivery"]
 
     def _automations_for_history(self) -> list[dict]:
         """Routines and watchers, with their run stats, for automation_history."""
@@ -1437,8 +1774,10 @@ class NammaAgentService(SetupMixin, ConnectorsMixin):
     # -- watchers ------------------------------------------------------------
 
     def _deliver_watcher(self, name: str, content: str) -> list[dict]:
-        """Watcher pings ride the same delivery path as routines."""
-        return self._deliver("🔔", name, content)
+        """Watcher pings go through the attention budget like routines."""
+        return self.submit_nudge("watcher", "watcher", name, content, urgency=0.7,
+                                 relevance=0.8, confidence=0.8, icon="🔔",
+                                 why=f"Watcher “{name}” fired")["delivery"]
 
     def _watcher_gate(self, name: str, intent: str, summary: str) -> tuple[str, str]:
         """The 'only if it matters' pass: one cheap no-tools model call deciding
@@ -1692,16 +2031,13 @@ class NammaAgentService(SetupMixin, ConnectorsMixin):
             from namma_agent.core.reminder_runner import ReminderRunner
 
             def on_fire(reminder: dict) -> list[dict]:
+                # Phase 20.2: a reminder the user set is explicit — always sent now,
+                # never counted against the budget, but logged with the rest.
                 msg = f"Reminder: {reminder.get('text', '')}"
-                results = []
-                try:
-                    self._speak(msg)
-                    results.append({"channel": "voice", "ok": True, "error": ""})
-                except Exception as exc:  # noqa: BLE001
-                    results.append({"channel": "voice", "ok": False, "error": str(exc)[:300]})
-                if self.comms is not None and self.comms.any_available:
-                    results += self.comms.send_results(msg)
-                return results
+                return self.submit_nudge("reminder", "reminder", "Reminder", msg,
+                                         urgency=1.0, relevance=1.0, confidence=1.0,
+                                         explicit=True, icon="⏰",
+                                         why="A reminder you set")["delivery"]
 
             interval = float((self.config.get("scheduler") or {}).get("poll_seconds", 30))
             return ReminderRunner(on_fire, interval=interval, recorder=self.run_recorder)
@@ -2212,6 +2548,7 @@ class NammaAgentService(SetupMixin, ConnectorsMixin):
             for fn in (
                 lambda: self.reminders and self.reminders.stop(),
                 lambda: self.learning_nudger and self.learning_nudger.stop(),
+                lambda: self.proactive and self.proactive.stop(),
                 lambda: self.engram.scheduler.stop(),
                 lambda: self.comms and self.comms.stop(),
                 self._close_browser,

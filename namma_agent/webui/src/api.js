@@ -7,6 +7,7 @@ import { speak, stopSpeaking } from "./voice.js";
 import { lastPrompt, promptKey } from "./promptGroups.js";
 import { listStartedChatNow, mergeSessions } from "./sessionList.js";
 import { restoreLiveTurn } from "./liveTurn.js";
+import { attachmentBlock } from "./attachments.js";
 
 // ── Access token (Phase 6a — self-hosted servers) ────────────────────────────
 // When the backend has server.auth_token / NAMMA_AUTH_TOKEN set, every /api/*
@@ -17,7 +18,7 @@ const TOKEN_KEY = "namma_auth_token";
 export const getAuthToken = () => { try { return localStorage.getItem(TOKEN_KEY) || ""; } catch { return ""; } };
 export const setAuthToken = (t) => { try { localStorage.setItem(TOKEN_KEY, t || ""); } catch { /* private mode */ } };
 
-function wsURL() {
+export function wsURL() {
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const t = getAuthToken();
   return `${proto}://${location.host}/ws${t ? `?token=${encodeURIComponent(t)}` : ""}`;
@@ -133,6 +134,20 @@ export const uninstallPlugin = (name) => j(`/api/plugins/${encodeURIComponent(na
 export const importConnector = (bundle, confirmed) => cjson("/api/connectors/import", { bundle, confirmed });
 export const discoverConnector = (service) => cjson("/api/connectors/discover", { service });
 export const signInMcpServer = (name) => cjson(`/api/mcp/servers/${encodeURIComponent(name)}/sign-in`, {});
+// Phase 20: the attention budget (Settings → Proactivity) and the Tasks inbox.
+export const fetchProactivity = () => j("/api/proactivity");
+export const saveProactivity = (body) => cjson("/api/proactivity", body, "PUT");
+export const nudgeFeedback = (id, outcome) =>
+  cjson(`/api/proactivity/nudges/${encodeURIComponent(id)}/feedback`, { outcome });
+export const setFocus = (on, minutes = 0) => cjson("/api/proactivity/focus", { on, minutes });
+export const resetAttentionWeights = (category = "") => cjson("/api/proactivity/weights/reset", { category });
+export const sendBriefNow = (slot = "morning") => cjson("/api/proactivity/brief", { slot });
+export const fetchTasks = (status = "", kind = "") =>
+  j(`/api/tasks?status=${encodeURIComponent(status)}&kind=${encodeURIComponent(kind)}`);
+export const addTask = (body) => cjson("/api/tasks", body);
+export const updateTask = (id, body) => cjson(`/api/tasks/${id}`, body);
+export const approveTask = (id) => cjson(`/api/tasks/${id}/approve`, {});
+export const deleteTask = (id) => j(`/api/tasks/${id}`, { method: "DELETE" });
 // Phase 17: the action gate's standing rules (Settings → Rules).
 export const fetchPolicy = () => j("/api/policy");
 export const savePolicy = (body) => j("/api/policy", {
@@ -202,6 +217,17 @@ export const uninstallApp = (scope) =>
 
 // ── Linked devices / gateway (Phase 8) ───────────────────────────────────────
 export const fetchDevices = () => j("/api/devices");
+// The key this client reaches the agent with (master token or this device's own key).
+export const fetchAccessKey = () => j("/api/devices/access-key");
+// A one-time pairing code typed on the token screen links this browser as a device.
+export const looksLikePairingCode = (s) => /^[A-Za-z0-9]{4}[- ]?[A-Za-z0-9]{4}$/.test(String(s || "").trim());
+export async function pairThisBrowser(code) {
+  const r = await fetch("/api/devices/pair", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code: String(code).trim(), name: "Browser", platform: "web" }) });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok || !body.token) throw new Error(body.error || "That code didn't work.");
+  return body.token;
+}
 export const createPairing = (url = "") =>
   j("/api/devices/pairing", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(url ? { url } : {}) });
 export const revokeDevice = (id) => j(`/api/devices/${encodeURIComponent(id)}`, { method: "DELETE" });
@@ -803,6 +829,11 @@ export function useNammaAgent() {
         // the Activity view and the routine/watcher rows listen for these.
         window.dispatchEvent(new CustomEvent("namma-automation-run", { detail: msg }));
         break;
+      case "nudge":
+        // Phase 20: a nudge was scored — the shell toasts sent ones, Settings →
+        // Proactivity and the Tasks view refresh.
+        window.dispatchEvent(new CustomEvent("namma-nudge", { detail: msg }));
+        break;
       case "automation_notice":
         // Phase 16.4: a run failed (or reached no channel) — the shell toasts it.
         window.dispatchEvent(new CustomEvent("namma-automation-notice", { detail: msg }));
@@ -1165,8 +1196,7 @@ export function useNammaAgent() {
     if ((!clean && attachments.length === 0) || !wsRef.current || wsRef.current.readyState !== 1) return;
     let payloadText = clean;
     if (attachments.length) {
-      const list = attachments.map((a) => `- ${a.path}`).join("\n");
-      payloadText = `${clean}\n\n[Attached document(s) — use read_document to read each]:\n${list}`.trim();
+      payloadText = `${clean}\n\n${attachmentBlock(attachments)}`.trim();
     }
     let key = currentRef.current;
     let clientRef = null;

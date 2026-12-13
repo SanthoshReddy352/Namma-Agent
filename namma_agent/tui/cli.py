@@ -207,6 +207,19 @@ def build_parser() -> argparse.ArgumentParser:
     dev_revoke.add_argument("device_id", help="Device id (from `namma devices list`)")
     devices.set_defaults(func=cmd_devices)
 
+    conn = sub.add_parser("connectors",
+                          help="Sign in to connectors (Google, GitHub…) on a running agent, e.g. a server over SSH")
+    conn.add_argument("--url", default="",
+                      help="The running agent (default http://127.0.0.1:<port> on this machine)")
+    conn.add_argument("--token", default="", help="Access key (default: NAMMA_AUTH_TOKEN from .env)")
+    conn_sub = conn.add_subparsers(dest="connectors_cmd")
+    conn_sub.add_parser("list", help="Connectors and the accounts signed in")
+    c_connect = conn_sub.add_parser("connect", help="Sign in to a connector")
+    c_connect.add_argument("connector", help="Connector id, e.g. google (see `namma connectors list`)")
+    c_connect.add_argument("--label", default="", help="Name for this account, e.g. Work")
+    c_connect.add_argument("--device", action="store_true", help="Sign in with a code, where the service offers it")
+    conn.set_defaults(func=cmd_connectors)
+
     return parser
 
 
@@ -393,6 +406,12 @@ def cmd_oneshot(args: argparse.Namespace) -> int:
     # A one-shot run has nobody to ask, so approvals are auto-granted — the same
     # decision Hermes makes for -z, and the reason it's documented as script-only.
     service.auto_approve = True
+    # A Windows console (cp1252) can't encode every character a model writes
+    # (U+202F narrow no-break space, emoji): replace those rather than crash.
+    try:
+        sys.stdout.reconfigure(errors="replace")
+    except (AttributeError, ValueError):
+        pass
     result = service.run_turn(args.oneshot, session_id=session_id, mode=args.mode,
                               model_id=args.model)
     sys.stdout.write((result.content or "").rstrip() + "\n")
@@ -967,6 +986,154 @@ def cmd_setup(args: argparse.Namespace) -> int:
 
     run_wizard()
     run_onboarding()
+    return 0
+
+
+class _AgentApi:
+    """A tiny client for the RUNNING agent's HTTP API. Sign-in state lives in that
+    process (the callback lands there), so the CLI drives it rather than a copy."""
+
+    def __init__(self, url: str, token: str):
+        self.url = url.rstrip("/")
+        self.token = token
+
+    def call(self, method: str, path: str, body: Optional[dict] = None) -> dict:
+        import json as _json
+        import urllib.error
+        import urllib.request
+        req = urllib.request.Request(self.url + path, method=method,
+                                     data=_json.dumps(body).encode() if body is not None else None)
+        req.add_header("Content-Type", "application/json")
+        if self.token:
+            req.add_header("Authorization", f"Bearer {self.token}")
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:  # noqa: S310 — the user's own agent
+                raw = r.read()
+        except urllib.error.HTTPError as exc:
+            raw = exc.read()
+            if exc.code == 401:
+                raise SystemExit("The agent refused the access key. Pass --token, or run this on the "
+                                 "server where its .env holds NAMMA_AUTH_TOKEN.") from exc
+        except urllib.error.URLError as exc:
+            raise SystemExit(f"Can't reach the agent at {self.url} ({exc.reason}). Is it running? "
+                             "Use --url for another address.") from exc
+        try:
+            return _json.loads(raw or b"{}")
+        except ValueError:
+            return {"ok": False, "error": raw[:200].decode("utf-8", "replace")}
+
+
+def _connector_accounts(api: "_AgentApi", cid: str) -> list:
+    data = api.call("GET", "/api/connectors")
+    c = next((x for x in data.get("connectors", []) if x.get("id") == cid), None)
+    return list((c or {}).get("accounts") or [])
+
+
+def cmd_connectors(args: argparse.Namespace) -> int:
+    """Connector sign-in from a terminal, typically on a server over SSH. The agent
+    must be running; the browser sign-in happens on any computer. Google and most
+    services send the browser back to http://127.0.0.1:<port>/api/oauth/…: with an
+    SSH tunnel (ssh -L <port>:127.0.0.1:<port> server) that reaches the agent and the
+    sign-in finishes by itself; without one, paste the address the browser shows."""
+    import threading
+    import time as _time
+    from urllib.parse import parse_qs, urlparse
+
+    from namma_agent.config import auth_token, load_dotenv, server_bind
+    load_dotenv()
+    host, port = server_bind()
+    url = args.url or f"http://127.0.0.1:{port}"
+    api = _AgentApi(url, args.token or os.environ.get("NAMMA_AUTH_TOKEN", "") or auth_token())
+    action = getattr(args, "connectors_cmd", None) or "list"
+
+    if action == "list":
+        data = api.call("GET", "/api/connectors")
+        for c in data.get("connectors", []):
+            accts = ", ".join(a.get("label") or a.get("id", "") for a in c.get("accounts") or [])
+            print(f"{c.get('id', ''):<16} {c.get('title', ''):<24} {('signed in: ' + accts) if accts else ''}")
+        return 0
+
+    cid = args.connector
+    # (id, expiry) per account: a re-sign-in keeps the id but gets new tokens.
+    before = {(a.get("id"), a.get("expires_at")) for a in _connector_accounts(api, cid)}
+    r = api.call("POST", f"/api/connectors/{cid}/connect", {"label": args.label, "device": args.device})
+    if not r.get("ok"):
+        print(r.get("error") or "Couldn't start the sign-in.", file=sys.stderr)
+        return 1
+
+    if r.get("mode") == "secret":
+        import getpass
+        value = getpass.getpass(f"{r.get('field') or 'Key'} (not shown): ").strip()
+        res = api.call("POST", f"/api/connectors/{cid}/credential", {"value": value, "label": args.label})
+        print("Signed in." if res.get("ok") else (res.get("error") or "That didn't work."))
+        return 0 if res.get("ok") else 1
+
+    if r.get("mode") == "device":
+        print(f"Open {r.get('verification_uri_complete') or r.get('verification_uri')} on any device")
+        print(f"and enter the code: {r.get('user_code')}")
+        interval = float(r.get("interval") or 5)
+        while True:
+            _time.sleep(interval)
+            p = api.call("POST", f"/api/connectors/{cid}/device/poll", {"flow_id": r.get("flow_id")})
+            if p.get("status") == "ok":
+                print("Signed in.")
+                return 0
+            if not p.get("ok"):
+                print(p.get("error") or "Sign-in failed.", file=sys.stderr)
+                return 1
+            if p.get("status") == "slow_down":
+                interval += 5
+
+    redirect = r.get("redirect_uri", "")
+    print("1. Open this link in a browser on any computer and approve:\n")
+    print("   " + r["authorize_url"] + "\n")
+    loop = urlparse(redirect).hostname in ("127.0.0.1", "localhost")
+    if loop:
+        lp = urlparse(redirect).port or 80
+        print(f"2. The browser is sent back to {urlparse(redirect).scheme}://127.0.0.1:{lp}/… on THAT computer.")
+        print(f"   With an SSH tunnel open there (ssh -L {lp}:127.0.0.1:{port} <this server>) it finishes")
+        print("   by itself. Otherwise the page won't load: copy its full address from the address bar")
+        print("   and paste it here.\n")
+    else:
+        print("2. The browser comes back to this agent and the sign-in finishes by itself.\n")
+    done = threading.Event()
+    result: dict = {}
+
+    def _watch():
+        while not done.is_set():
+            _time.sleep(2)
+            try:
+                now = _connector_accounts(api, cid)
+            except SystemExit:
+                continue
+            new = [a for a in now if (a.get("id"), a.get("expires_at")) not in before]
+            if new:
+                result["account"] = new[0]
+                done.set()
+    threading.Thread(target=_watch, daemon=True).start()
+
+    def _paste():
+        try:
+            line = input("Pasted address (or wait): ").strip()
+        except EOFError:
+            return
+        if not line or done.is_set():
+            return
+        q = parse_qs(urlparse(line).query)
+        code, state, err = (q.get(k, [""])[0] for k in ("code", "state", "error"))
+        if not state:
+            print("That address has no sign-in result in it (no state=…).", file=sys.stderr)
+            return
+        from urllib.parse import urlencode
+        api.call("GET", f"/api/oauth/{cid}/callback?" + urlencode(
+            {"code": code, "state": state, "error": err}))
+    if loop and sys.stdin.isatty():
+        threading.Thread(target=_paste, daemon=True).start()
+    if not done.wait(timeout=600):
+        print("\nTimed out after 10 minutes; run the command again.", file=sys.stderr)
+        return 1
+    a = result.get("account") or {}
+    print(f"\nSigned in to {cid}" + (f" as {a.get('identity') or a.get('label')}" if a else "") + ".")
     return 0
 
 

@@ -1690,6 +1690,70 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
         ``{ok: false, errors}`` and nothing written."""
         return service.save_policy(body)
 
+    # -- proactivity (Phase 20): attention budget, nudges, brief, Tasks --------
+
+    @app.get("/api/proactivity")
+    def proactivity_get():
+        """Budget, quiet hours, learned weights, pushes today and the nudge history
+        — each with its "why"."""
+        return service.proactivity_overview()
+
+    @app.put("/api/proactivity")
+    @app.post("/api/proactivity")
+    def proactivity_put(body: dict):
+        return service.save_proactivity(body)
+
+    @app.post("/api/proactivity/nudges/{nudge_id}/feedback")
+    def nudge_feedback(nudge_id: str, body: dict):
+        """acted | opened | dismissed | not_useful — updates that category's weight."""
+        return service.nudge_feedback(nudge_id, str((body or {}).get("outcome") or ""))
+
+    @app.post("/api/proactivity/focus")
+    def proactivity_focus(body: dict):
+        body = body or {}
+        return service.set_focus(bool(body.get("on")), float(body.get("minutes") or 0))
+
+    @app.post("/api/proactivity/weights/reset")
+    def proactivity_reset(body: Optional[dict] = None):
+        return service.reset_attention_weights(str((body or {}).get("category") or ""))
+
+    @app.post("/api/proactivity/brief")
+    def proactivity_brief(body: Optional[dict] = None):
+        """Send the brief now (the button in Settings → Proactivity)."""
+        return service.run_brief_now(str((body or {}).get("slot") or "morning"))
+
+    @app.get("/api/tasks")
+    def tasks_list(status: str = "", kind: str = ""):
+        return service.tasks_overview(status=status, kind=kind)
+
+    @app.post("/api/tasks")
+    def tasks_add(body: dict):
+        return service.user_add_task(body or {})
+
+    @app.patch("/api/tasks/{task_id}")
+    @app.post("/api/tasks/{task_id}")      # the Android client has no PATCH
+    def tasks_update(task_id: int, body: dict):
+        """The user's own change — the only way a task is marked done."""
+        from namma_agent.tools.tasks import parse_due
+        body = dict(body or {})
+        if "due" in body:
+            body["due_at"] = parse_due(body.pop("due"))
+        try:
+            return {"ok": True, "task": service.user_update_task(task_id, **body)}
+        except LookupError:
+            raise HTTPException(status_code=404, detail="no such task")
+        except ValueError as exc:
+            return {"ok": False, "error": str(exc)}
+
+    @app.post("/api/tasks/{task_id}/approve")
+    def tasks_approve(task_id: int):
+        """One-tap approve of a draft: runs its action through the action gate."""
+        return service.approve_task(task_id)
+
+    @app.delete("/api/tasks/{task_id}")
+    def tasks_delete(task_id: int):
+        return {"ok": service.db.delete_task(task_id)}
+
     # -- checkpoints (Phase 7b): undo a turn's file changes -------------------
 
     @app.get("/api/checkpoints")
@@ -2017,23 +2081,56 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
         logger.info("[oauth] %s sign-in started", provider_id)
         return {"ok": True, "authorize_url": flow["authorize_url"]}
 
+    def _signin_done(ok: bool, title: str, detail: str, app_path: str):
+        """Where the provider's redirect lands. On a token-protected server the
+        browser that did the sign-in (often the system browser, not the app) has no
+        access token, so opening the app there would show the token screen: show a
+        plain result page instead (the app updates itself from the sign-in event).
+        Without a token the app page opens as before."""
+        from html import escape
+
+        from fastapi.responses import HTMLResponse, RedirectResponse
+        if not _auth_token():
+            return RedirectResponse(app_path, status_code=303)
+        mark, colour = ("✓", "#15803d") if ok else ("!", "#b91c1c")
+        page = (
+            "<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' "
+            "content='width=device-width,initial-scale=1'><title>" + escape(title) + "</title>"
+            "<style>body{font:16px system-ui,sans-serif;display:grid;place-items:center;"
+            "min-height:90vh;margin:0;background:#f7f7f5;color:#222}main{max-width:420px;"
+            "padding:28px;background:#fff;border:1px solid #ddd;border-radius:14px;"
+            "text-align:center}b{font-size:30px;color:" + colour + "}p{color:#555}</style>"
+            "</head><body><main><b>" + mark + "</b><h1 style='font-size:20px'>"
+            + escape(title) + "</h1><p>" + escape(detail) + "</p></main></body></html>")
+        return HTMLResponse(page, status_code=200 if ok else 400)
+
     def _oauth_finish(provider_id: str, state: str, code: str, error: str = ""):
         from urllib.parse import quote
-
-        from fastapi.responses import RedirectResponse
 
         if not oauth.supports(provider_id):
             # Phase 18: every other provider is a connector in the hub.
             if getattr(service, "hub", None) is None:
-                return RedirectResponse("/settings/connectors?oauth_error="
-                                        + quote("Connectors aren't available."), status_code=303)
-            res = service.connector_finish(provider_id, state, code, error)
+                return _signin_done(False, "Sign-in failed", "Connectors aren't available.",
+                                    "/settings/connectors?oauth_error="
+                                    + quote("Connectors aren't available."))
+            try:
+                res = service.connector_finish(provider_id, state, code, error)
+            except Exception as exc:  # noqa: BLE001 — never a bare 500 in the user's browser
+                logger.exception("[connectors] %s sign-in crashed", provider_id)
+                res = {"ok": False, "error": f"Something went wrong saving the sign-in ({exc})."}
             if res.get("ok"):
-                return RedirectResponse(f"/settings/connectors?connected={quote(provider_id)}",
-                                        status_code=303)
+                acct = res.get("account") or {}
+                who = acct.get("identity") or acct.get("label") or ""
+                return _signin_done(True, "Signed in",
+                                    f"Connected{(' as ' + who) if who else ''}. You can close this "
+                                    "tab and go back to the app.",
+                                    f"/settings/connectors?connected={quote(provider_id)}")
             logger.warning("[connectors] %s sign-in failed: %s", provider_id, res.get("error"))
-            return RedirectResponse(f"/settings/connectors?oauth_error={quote(res.get('error') or '')}"
-                                    f"&connector={quote(provider_id)}", status_code=303)
+            return _signin_done(False, "Sign-in failed",
+                                (res.get("error") or "Sign-in failed.") + " Close this tab and "
+                                "try again from the app.",
+                                f"/settings/connectors?oauth_error={quote(res.get('error') or '')}"
+                                f"&connector={quote(provider_id)}")
         if error:
             msg = f"Sign-in was cancelled or refused ({error})."
         else:
@@ -2042,14 +2139,18 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
                 saved = service.setup_save_secret(key_env, key)
                 if saved.get("ok"):
                     logger.info("[oauth] %s connected (vault=%s)", provider_id, saved.get("vault"))
-                    return RedirectResponse(f"/settings/model?connected={quote(provider_id)}",
-                                            status_code=303)
+                    return _signin_done(True, "Signed in", "The model provider is connected. You "
+                                        "can close this tab and go back to the app.",
+                                        f"/settings/model?connected={quote(provider_id)}")
                 msg = saved.get("error") or "Couldn't store the key."
             except OAuthError as exc:
                 msg = str(exc)
+            except Exception as exc:  # noqa: BLE001 — never a bare 500 in the user's browser
+                logger.exception("[oauth] %s sign-in crashed", provider_id)
+                msg = f"Something went wrong saving the sign-in ({exc})."
         logger.warning("[oauth] %s sign-in failed: %s", provider_id, msg)
-        return RedirectResponse(f"/settings/model?oauth_error={quote(msg)}"
-                                f"&provider={quote(provider_id)}", status_code=303)
+        return _signin_done(False, "Sign-in failed", msg + " Close this tab and try again from the app.",
+                            f"/settings/model?oauth_error={quote(msg)}&provider={quote(provider_id)}")
 
     @app.get("/api/oauth/{provider_id}/callback/{state}")
     def provider_oauth_callback_nonce(provider_id: str, state: str, code: str = "",
@@ -2462,6 +2563,7 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
         publish({"type": "session_started", "session_id": sid, "client_ref": client_ref,
                  "model": effective_model, "kind": sess_row.get("kind") or "chat",
                  "project_id": sess_row.get("project_id") or None, **tag})
+        live_turns.set_prompt(sid, text)
 
         def turn_sink(event: str, payload: dict):
             publish({"type": event, **payload, **tag})

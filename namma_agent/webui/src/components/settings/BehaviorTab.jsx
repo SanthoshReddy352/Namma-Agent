@@ -84,6 +84,45 @@ export function AutostartToggle() {
   );
 }
 
+// Phase 19.1: the desktop's Quick Ask shortcut and whether it reads the selected
+// text. Desktop only (window.nammaDesktop.quick); applies at once.
+export function QuickAskSettings() {
+  const quick = typeof window !== "undefined" ? window.nammaDesktop?.quick : null;
+  const [st, setSt] = useState(null);
+  const [draft, setDraft] = useState("");
+  const [note, setNote] = useState("");
+  useEffect(() => { quick?.settings().then((s) => { setSt(s); setDraft(s?.shortcut || ""); }); }, [quick]);
+  if (!quick || !st) return null;
+  async function save(shortcut) {
+    const r = await quick.set({ shortcut });
+    const reg = r?.registered || {};
+    setSt(r);
+    if (reg.ok) { setNote(`${reg.accelerator} opens Quick Ask.`); setDraft(reg.accelerator); }
+    else {
+      const why = reg.error === "taken" ? "another app already uses it"
+        : reg.error === "reserved" ? "it opens the full window" : "that isn't a shortcut (use a modifier and a key)";
+      const free = (reg.suggestions || []).slice(0, 2).join(" or ");
+      setNote(`${shortcut} can't be used: ${why}.${free ? ` Try ${free}.` : ""}`);
+    }
+  }
+  const current = st.current || st.registered;
+  return (
+    <Section title="Quick Ask" hint="A small ask box over any app. Esc or a click outside hides it.">
+      <div className="flex flex-wrap items-end gap-2">
+        <Field label="Shortcut"><Input value={draft} onChange={setDraft} placeholder={st.defaultShortcut} /></Field>
+        <button type="button" className="px-3 py-1.5 rounded-lg border border-border text-sm hover:bg-surface-raised"
+                disabled={!draft.trim() || draft === current?.accelerator} onClick={() => save(draft.trim())}>Use it</button>
+      </div>
+      <div role="status" className="text-xs text-fg-subtle">
+        {note || (current?.ok ? `${current.accelerator} opens Quick Ask.` : `Not set: ${current?.error || "no shortcut"}.`)}
+      </div>
+      <Toggle label="Read the selected text when it opens (copied, then your clipboard is put back)"
+              checked={st.selection !== false}
+              onChange={async (v) => setSt(await quick.set({ selection: v }))} />
+    </Section>
+  );
+}
+
 // Settings → Behavior: turn limits, model tuning, voice.
 export function BehaviorTab({ form }) {
   const { data, cur, setC, env, setEnv, commitEnv } = form;
@@ -106,6 +145,7 @@ export function BehaviorTab({ form }) {
       </Field>
       <Field label="Timeout (s)"><Input type="number" value={cur("provider.timeout_s", 60)} onChange={(v) => setC("provider.timeout_s", parseInt(v || "0", 10))} /></Field>
     </Section>
+    <QuickAskSettings />
     <VoiceSettings cur={cur} setC={setC} />
     </>
   );

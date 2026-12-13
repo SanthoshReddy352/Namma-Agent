@@ -79,7 +79,11 @@ def _gmail_list(args: dict) -> ToolResult:
             return msgs
         if not msgs:
             return ToolResult(ok=True, content="No matching mail" + _via(account) + ".", data=[])
-        lines = [f"- [{m['id']}] {m['from']}: {m['subject']}" for m in msgs]
+        # Date and Gmail's own preview with each, so a summary rarely needs a
+        # gmail_read per message (2026-12-13: eleven reads for one summary).
+        lines = [f"- [{m['id']}] {m.get('date', '')[:22].strip()} · {m['from']}: {m['subject']}"
+                 + (" (unread)" if m.get("unread") else "")
+                 + (f"\n  {m['snippet'][:160]}" if m.get("snippet") else "") for m in msgs]
         return ToolResult(ok=True, content="\n".join(lines) + "\n" + _via(account).strip(), data=msgs)
     maxn = str(int(args.get("max", 10)))
     ok, data, err = _run("gmail", "+triage", "--max", maxn, "--query", query, "--format", "json")

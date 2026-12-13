@@ -87,9 +87,14 @@ class BedrockProvider(Provider):
         for m in messages:
             role = m.get("role")
             if role == "tool":
+                result_blocks: list[dict] = [{"text": str(m.get("content", "") or "(empty)")}]
+                if m.get("images"):
+                    import base64
+                    result_blocks += [{"image": {"format": img["media_type"].split("/")[-1],
+                                                 "source": {"bytes": base64.b64decode(img["data"])}}}
+                                      for img in m["images"]]
                 push("user", [{"toolResult": {
-                    "toolUseId": m.get("tool_call_id", ""),
-                    "content": [{"text": str(m.get("content", "") or "(empty)")}]}}])
+                    "toolUseId": m.get("tool_call_id", ""), "content": result_blocks}}])
             elif role == "assistant":
                 blocks: list[dict] = []
                 if m.get("content"):
@@ -100,8 +105,15 @@ class BedrockProvider(Provider):
                 push("assistant", blocks)
             elif role == "user":
                 content = m.get("content", "")
+                blocks = []
+                if m.get("images"):
+                    import base64
+                    blocks = [{"image": {"format": img["media_type"].split("/")[-1],
+                                         "source": {"bytes": base64.b64decode(img["data"])}}}
+                              for img in m["images"]]
                 if content:
-                    push("user", [{"text": content}])
+                    blocks.append({"text": content})
+                push("user", blocks)
         return out
 
     @staticmethod

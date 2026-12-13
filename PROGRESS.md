@@ -4,7 +4,7 @@
 > and technical decisions. It replaced `Namma_Agent_Port.md` (Hermes parity) and
 > `STAND_OUT.md` (stand-out plan) on 2026-11-25. Both live on in git history.
 >
-> **Last updated:** 2026-12-13 · **Version:** 2.4.4 · **Tests:** see §1
+> **Last updated:** 2026-12-14 · **Version:** 2.4.4 · **Tests:** see §1
 
 ## How to use this file (rules)
 
@@ -33,10 +33,10 @@
 | | |
 |---|---|
 | Version | 2.4.4 (`namma_agent/version.py`; `desktop/package.json` matches) |
-| Test suite | **2,761 passed, 3 skipped** (2026-12-13, Phase 18 second pass; 2,661 after no code sign-in for Google; 2,660 after Phase 18 first pass: Connector Hub, `test_connectors.py` 53; 2,607 after Phase 17 completed: vault edit, provenance, read-URL exfiltration, 453-case injection suite; Android 90 tests, 0 failures; 2,567 after Phase 17 trust foundation: gate, quote check, hard blocks, taint, vault, canary, audit why, 423-case injection suite; Android 82 tests, 0 failures; 2,070 after Phase 16 complete: live check fixes, phone notice title; Android 78 tests built and run here, 0 failures; 2,066 after Phase 16.9 `automation_history` tool; 2,053 after Phase 16.7 web History UI: web UI 225; Phase 16.4–16.6 + 16.10: notices, auto-pause, catch-up, run API, retention; 2,027 after Phase 16.1–16.3 automation run history; 1,991 after the live check 3 fix: "this reply" kept in the breakdown; 1,990 after background calls in the turn cost, web UI 214; 1,980 after D-8 approval waits out of the headline TTFT, web UI 211; Phase 15 live check 2 fixes: parallel `delegate_task`, sub-agent ₹, approval wait in the TTFT breakdown; web UI 210 passed; 1,975 after the Phase 15 rest: replay, working set, study notes, prices, INR, TTFT breakdown, secret-in-chat check; web UI 209 passed; Android `Phase15Test.kt` +7, not run here; 1,950 after the live-run fix: one secret card per credential; 1,949 after Phase 15 turn quality; web UI 203 passed; 1,895 on 2026-12-12, Linux AppImage glibc floor + installer --cli fallback, #62; 1,883 on 2026-12-11, stable POSIX vault seed + boot bridge hardening, BUG-21, rebased on the Telegram delivery-error tests; 1,874 before the rebase; 1,863 on 2026-11-30, plain-Python test detection; 1,861 after the unclosed question block; 1,860 after core-memory triples; 1,858 after the sub-agent budget floor; 1,856 after the .env BOM fix; 1,855 after the flagged-page fix; 1,853 at release 2.4.1; 1,849 after the 2.4.0 release fixes; 1,848 after Phase 8 round 7; 1,847 after round 6; 1,844 after round 5; 1,843 after round 4: on-device agent, sub-agents on Android, real default model, hosted reconnect; 1,838 after round 3: hosted-agent mode, QR web links, mobile contract test; 1,805 after the Android restyle; 1,801 after Phase 8 gateway + Telegram revamp; 1,777 after Phase 12 round 5; 1,759 after the doubt desk; 1,753 after Phase 12 round 4; 1,747 after round 3; 1,742 after round 2; 1,735 after Phases 12–14 + BUG-20; 1,686 after Phase 11 round 4 + turn errors; 1,682 after round 3; desktop shell 13 passed; 1,669 after round 2; 1,646 after round 1; desktop shell 11 passed; 1,604 at Phase 9 complete: W1-W4 + Phase 10; desktop shell 9 passed; 1,583 at the integration; 1,440 after W1 slice 6; 1,439 after slice 5; 1,437 after slice 4; 1,424 after slice 1; 1,420 after Phase 5/6; 1,312 after Phase 3) |
-| Web UI tests | **260 passed** (2026-12-13, Phase 18 second pass + narrow Settings; 253 after sign-in window fix; 251 after Phase 18: Connectors tab, sign-in card, MCP sign-in; 243 after Phase 17 vault edit; 242 after Phase 17: Rules tab, Vault tab, decision why; 226 after the Phase 16 live check: the gate's reason on a filtered-out run's line; 225 after Phase 16.7; 214 after background calls in the turn cost; 211 after D-8; 210 after Phase 15 live check 2; 209 after the Phase 15 rest; 182 on 2026-12-03, Agentation dev-only toolbar; 2026-11-30, approval wording; 181 before) — `cd namma_agent/webui && npm test` (Vitest + React Testing Library; 179 after Phase 8 round 6; 177 after Phase 8 round 5; 169 after the Android restyle; 168 after Phase 8; 165 before Phase 8; 143 before Phases 12–13; 118 at Phase 9 complete; 106 at the Phase 9 integration; 84 after W1 slice 6; 63 after W1 slice 5; 51 after slice 4; 38 after slice 3; 34 after slice 2; 29 after slice 1) |
+| Test suite | **2,847 passed, 3 skipped** (2026-12-14, Phase 20 proactive engine; 2,809 after mail + calendar turn fixes; 2,802 after Quick Ask hand-off + agent screenshots seen as images; 2,795 after Phase 19 completion: image input, sign-in fixes, access key, server self-update, `namma connectors`, think-tag fix; 2,761 after Phase 18 second pass; 2,661 after no code sign-in for Google; 2,660 after Phase 18 first pass: Connector Hub, `test_connectors.py` 53; 2,607 after Phase 17 completed: vault edit, provenance, read-URL exfiltration, 453-case injection suite; Android 90 tests, 0 failures; 2,567 after Phase 17 trust foundation: gate, quote check, hard blocks, taint, vault, canary, audit why, 423-case injection suite; Android 82 tests, 0 failures; 2,070 after Phase 16 complete: live check fixes, phone notice title; Android 78 tests built and run here, 0 failures; 2,066 after Phase 16.9 `automation_history` tool; 2,053 after Phase 16.7 web History UI: web UI 225; Phase 16.4–16.6 + 16.10: notices, auto-pause, catch-up, run API, retention; 2,027 after Phase 16.1–16.3 automation run history; 1,991 after the live check 3 fix: "this reply" kept in the breakdown; 1,990 after background calls in the turn cost, web UI 214; 1,980 after D-8 approval waits out of the headline TTFT, web UI 211; Phase 15 live check 2 fixes: parallel `delegate_task`, sub-agent ₹, approval wait in the TTFT breakdown; web UI 210 passed; 1,975 after the Phase 15 rest: replay, working set, study notes, prices, INR, TTFT breakdown, secret-in-chat check; web UI 209 passed; Android `Phase15Test.kt` +7, not run here; 1,950 after the live-run fix: one secret card per credential; 1,949 after Phase 15 turn quality; web UI 203 passed; 1,895 on 2026-12-12, Linux AppImage glibc floor + installer --cli fallback, #62; 1,883 on 2026-12-11, stable POSIX vault seed + boot bridge hardening, BUG-21, rebased on the Telegram delivery-error tests; 1,874 before the rebase; 1,863 on 2026-11-30, plain-Python test detection; 1,861 after the unclosed question block; 1,860 after core-memory triples; 1,858 after the sub-agent budget floor; 1,856 after the .env BOM fix; 1,855 after the flagged-page fix; 1,853 at release 2.4.1; 1,849 after the 2.4.0 release fixes; 1,848 after Phase 8 round 7; 1,847 after round 6; 1,844 after round 5; 1,843 after round 4: on-device agent, sub-agents on Android, real default model, hosted reconnect; 1,838 after round 3: hosted-agent mode, QR web links, mobile contract test; 1,805 after the Android restyle; 1,801 after Phase 8 gateway + Telegram revamp; 1,777 after Phase 12 round 5; 1,759 after the doubt desk; 1,753 after Phase 12 round 4; 1,747 after round 3; 1,742 after round 2; 1,735 after Phases 12–14 + BUG-20; 1,686 after Phase 11 round 4 + turn errors; 1,682 after round 3; desktop shell 13 passed; 1,669 after round 2; 1,646 after round 1; desktop shell 11 passed; 1,604 at Phase 9 complete: W1-W4 + Phase 10; desktop shell 9 passed; 1,583 at the integration; 1,440 after W1 slice 6; 1,439 after slice 5; 1,437 after slice 4; 1,424 after slice 1; 1,420 after Phase 5/6; 1,312 after Phase 3) |
+| Web UI tests | **283 passed** (2026-12-14, Phase 20 Tasks view + Proactivity tab; 278 after Quick Ask hand-off fix; 276 after Phase 19 completion: sign-in codes, access key, server update, image attachments; 269 after Phase 19 Quick Ask overlay; 260 after Phase 18 second pass + narrow Settings; 253 after sign-in window fix; 251 after Phase 18: Connectors tab, sign-in card, MCP sign-in; 243 after Phase 17 vault edit; 242 after Phase 17: Rules tab, Vault tab, decision why; 226 after the Phase 16 live check: the gate's reason on a filtered-out run's line; 225 after Phase 16.7; 214 after background calls in the turn cost; 211 after D-8; 210 after Phase 15 live check 2; 209 after the Phase 15 rest; 182 on 2026-12-03, Agentation dev-only toolbar; 2026-11-30, approval wording; 181 before) — `cd namma_agent/webui && npm test` (Vitest + React Testing Library; 179 after Phase 8 round 6; 177 after Phase 8 round 5; 169 after the Android restyle; 168 after Phase 8; 165 before Phase 8; 143 before Phases 12–13; 118 at Phase 9 complete; 106 at the Phase 9 integration; 84 after W1 slice 6; 63 after W1 slice 5; 51 after slice 4; 38 after slice 3; 34 after slice 2; 29 after slice 1) |
 | Run | `python -m namma_agent --server` → http://127.0.0.1:8000 (desktop: `python -m namma_agent`) |
-| Android | `cd mobile/android && ./gradlew assembleDebug testDebugUnitTest` (JAVA_HOME = Android Studio's JBR, JDK 25 in Android Studio 2026.2.3; JDK 26's jlink breaks the build; SDK at `D:\Android\Sdk`; on this 16 GB machine add `--max-workers=1 -Dorg.gradle.jvmargs=-Xmx1536m -Pkotlin.compiler.execution.strategy=in-process`) · **91 unit/screen tests, 0 failures, 1 skipped** (2026-12-13, Phase 18: `ConnectorScreensTest.kt`, Settings → Connectors; 90 after Phase 17 completed: `PhoneGateTest.kt`, the phone's Keystore vault and gate; 82 after Phase 17: `PolicyTest.kt`, Rules and Vault screens; 78 after Phase 16.8; 61 before; +1 opt-in live; 58 before the 2026-11-30 reminder fix) · desktop shell 29 · desktop shell **30 passed** |
+| Android | `cd mobile/android && ./gradlew assembleDebug testDebugUnitTest` (JAVA_HOME = Android Studio's JBR, JDK 25 in Android Studio 2026.2.3; JDK 26's jlink breaks the build; SDK at `D:\Android\Sdk`; on this 16 GB machine add `--max-workers=1 -Dorg.gradle.jvmargs=-Xmx1536m -Pkotlin.compiler.execution.strategy=in-process`) · **104 unit/screen tests, 0 failures, 1 skipped** (2026-12-13, Phase 19: `AssistTest.kt`, the assistant sheet, routing, manifest; 92 after Phase 18 second pass; 91 after Phase 18: `ConnectorScreensTest.kt`, Settings → Connectors; 90 after Phase 17 completed: `PhoneGateTest.kt`, the phone's Keystore vault and gate; 82 after Phase 17: `PolicyTest.kt`, Rules and Vault screens; 78 after Phase 16.8; 61 before; +1 opt-in live; 58 before the 2026-11-30 reminder fix) · desktop shell 29 · desktop shell **49 passed** (2026-12-13, Phase 19 completion: async clipboard; 47 after Phase 19 `quickask.test.js`; 30 before) |
 | Phone testing | `python -m namma_agent serve --lan` or `--tunnel cloudflared` → scan the printed QR in the app |
 | Test | `.venv/Scripts/python.exe -m pytest namma_agent/tests -q` (no API key needed) |
 | Lint | `.venv/Scripts/python.exe -m ruff check namma_agent` |
@@ -3206,6 +3206,9 @@ without the user's approval, verified live with a real model. — **Met 2026-12-
 - [x] Desktop: loopback `http://127.0.0.1:<port>` with PKCE.
   → With a bring-your-own client (18.4a is still the owner action).
 - [!] Android: the Android client. Owner action: package name plus the release SHA-1 in Google Cloud.
+  → Exact values in `docs/CONNECTORS.md` §3 step 5 (`com.namma.agent`, release SHA-1 `11:5C:91:…:39:CB`).
+- [x] Server linked over SSH: the desktop app's sign-in returns to `http://127.0.0.1:<tunnel port>/api/oauth/…`, which the SSH tunnel carries to the server (a Google Desktop client accepts any loopback port). From a terminal: `namma connectors list|connect <id> [--label] [--device]` drives the running agent's API; with `ssh -L 8000:127.0.0.1:8000` the browser's return finishes it, otherwise the user pastes the address. Test: `test_cli_signs_in_on_a_running_agent`. Guide: `docs/CONNECTORS.md` §2.
+- [x] Fix: Google sign-in showed "Internal Server Error". Windows Credential Manager caps a secret at 2,560 bytes (~1,280 characters) and Google's token bundle is longer, so the vault write raised and the callback crashed. Long secrets are now stored in numbered parts (`KEY__P1..N`); checked against the real Credential Manager. A crash while saving now becomes a readable error, and on a token-protected server the callback shows a result page instead of the app (which had shown the access-key screen). Tests: `test_secrets_chunks.py` (3), two in `test_connectors.py`.
 - [~] Self-hosted VPS: Google can't pre-register each user's public URL. Two options:
   - a static **redirect relay page** on the owner's domain that passes the code to the
     user's own agent, whose address travels in the signed `state`. The code is useless
@@ -3414,108 +3417,136 @@ When the user asks for a service that has no preset ("connect my Zoho CRM", "Str
 
 ---
 
-#### Phase 19 — Presence: overlay and screen context [B3, B1] — `[ ]`
+#### Phase 19 — Presence: overlay and screen context [B3, B1] — `[~]` (Windows done and checked live 2026-12-13; Android device check is the owner's)
+**Status (2026-12-13, completion pass):** on Windows every item is checked live in the scratch profile with real turns: the window chip, selected text, a screenshot dragged to a region and answered from the image itself (free model: Mistral Large 4 on NVIDIA), follow-ups, hand-off, Escape and a real click outside. Screenshots now reach the model as images (`core/images.py`). The Android assistant and quick surfaces are built and Robolectric-tested; **[!]** this machine has no Android system image or AVD (`emulator -list-avds` is empty), so the device check is the owner's, on a real phone. Not checked on macOS or Linux.
+
 **19.1 Desktop Quick Ask overlay** [B3]
-- [ ] In `desktop/src/`, add a second `BrowserWindow`: frameless, transparent, always on
-  top, in the top third of the active display.
-- [ ] Global shortcut **Alt+Space** by default, rebindable in Settings. `Ctrl+Alt+N`
-  still toggles the full window.
-- [ ] Results expand inline. **Open in full chat** continues the same session in the main
-  window.
-- [ ] Escape or a click outside hides it; the last answer stays visible until dismissed.
-- [ ] Desktop shell tests: shortcut registration and conflict handling, window toggle,
-  session handoff.
+- [x] `desktop/src/main.js`: a second `BrowserWindow` (frameless, transparent, always on top, no taskbar entry) loads the web UI's `/quick` page, centred in the top third of the display the cursor is on, and grows with the answer (`quickask.js` `overlayBounds`, capped at 60% of the screen). Live: visible, on top, 680 px wide at y = work area / 6.
+- [x] **Alt+Space** by default, rebindable in Settings → Behavior → Quick Ask (desktop only; applies at once). A taken shortcut is reported with free alternatives and the old one stays; `Ctrl+Alt+N` is reserved for the full window and refused. Live: Alt+Space registered on this machine.
+- [x] The answer streams in place (`webui/src/components/QuickAsk.jsx`, `quickAsk.js` reducer over the same `/ws` events). Follow-ups continue the same chat. **Open in full chat** sends `open-session` to the main window, which opens that chat. Live: real answer from the live-test model; hand-off opened the chat with the shared context.
+- [x] Escape hides it (live) and a click outside hides it (live: a real mouse click on another window, 2026-12-13). The last answer stays until **Dismiss** (live).
+- [x] Desktop shell tests (`desktop/test/quickask.test.js`): shortcut validation, registration, rebinding, conflict fallbacks, reserved shortcut, placement, hand-off route.
 
 **19.2 Context chips** [B3]
-- [ ] Selected text: send a copy keystroke, read the clipboard, then restore it.
-- [ ] Active window title and app name (Win32 / AX / X11).
-- [ ] Screenshot of the screen or a dragged region, attached only when the user ticks it.
-- [ ] Each chip is opt-in per ask, and nothing is captured until the overlay opens.
-- [ ] Tests for each capture backend (mocked).
+- [x] Selected text (live 2026-12-13 on a scratch window: read, rewritten, clipboard unchanged; Electron's async clipboard API is now handled): one PowerShell run sends the copy keystroke after the shortcut's modifiers are released; the clipboard (every format) is saved and put back. macOS uses System Events; X11 reads PRIMARY (no keystroke); Wayland uses `wl-paste --primary`. Can be turned off in Settings. Mocked tests only; not checked live (that sends a keystroke into the app you were in).
+- [x] Active window title and app: Win32 (`GetForegroundWindow`, live: about 1.2 s), macOS System Events and X11 `xdotool`/`xprop` (mocked). Wayland says it can't.
+- [x] Screenshot of the display under the cursor, taken only when the chip is ticked (the overlay goes transparent for the shot); drag on the preview to send a region. Live 2026-12-13: a real mouse drag cropped the invoice card and the answer was right (₹12,340, due 20 Dec), read from the image with no tools.
+  → Fixes from the live checks: the model got the PNG as text through `read_file` and made up an answer. Now uploaded pictures go to the model as images (Anthropic, OpenAI-compatible, Google and Bedrock formats), scaled to 1,568 px; a model that refuses images is retried without them and says it can't see them; `read_file`/`read_document` describe an image instead of returning bytes. A fast drag lost its region (React state timing): it now uses pointer capture. File names with spaces or brackets ("screenshot (3).png") weren't found, so the model fell back to OCR and shell: whole-line and quoted paths are matched now. The attachment note says "look at them directly" for pictures instead of "use read_document".
+- [x] Every chip starts unticked on each opening; only ticked ones go with the ask; the captured context stays in the main process and is dropped when the overlay hides.
+- [x] Tests for each capture backend (mocked): Win32, macOS, X11, Wayland, clipboard restore (text and image), caps, fence escaping.
 
 **19.3 Linux shortcut**
-- [ ] Wayland: the XDG GlobalShortcuts portal. X11: `globalShortcut`.
+- [~] Wayland: Chromium's `GlobalShortcutsPortal` feature is switched on (the desktop asks the user to confirm). X11: `globalShortcut`. Unit-tested; not run on Linux.
 
 **19.4 Android default assistant** [B1]
-- [ ] Add `VoiceInteractionService`, `VoiceInteractionSessionService` and
-  `VoiceInteractionSession` to the manifest and app. Request `RoleManager.ROLE_ASSISTANT`
-  from Settings → Assistant.
-- [ ] On invocation (long-press power, gesture, headset), show a half-sheet overlay over
-  the current app with mic, text and suggested actions.
-- [ ] `onHandleAssist()`: read `AssistStructure` text. `onHandleScreenshot()`: attach the
-  screenshot when the user taps "use screen". Respect `FLAG_SECURE` (nothing is captured).
-- [ ] Route asks to the paired agent, or to the on-device agent when offline.
-- [ ] Screen test of the overlay; manual check on the `NammaPixel` AVD and a real phone.
+- [~] `assist/AssistService.kt`: `NammaAssistService`, `NammaAssistSessionService`, `NammaAssistSession` (Compose in the session window), with `xml/assist_service.xml` (`supportsAssist`). Android requires an assistant to name a recogniser and makes it the voice input, so `PassThroughRecognitionService` hands dictation to the phone's own recogniser (Google first). Settings → Assistant asks for `ROLE_ASSISTANT` and falls back to Android's assistant page. Manifest resolution tested; not run on a device.
+- [~] The half-sheet over the current app: mic, text, suggestions, the answer in place, Stop / New question / Open in app (`assist/AskSheet.kt`). Screen-tested (`build/screenshots/40_assistant_sheet.png`, `41_assistant_answer.png`).
+- [~] `onHandleAssist()` reads the `AssistStructure` text; `onHandleScreenshot()` keeps the screenshot. Both stay in memory and are sent only if the user taps **Use screen**, and are dropped when the sheet hides. A `FLAG_SECURE` app gives nothing and the sheet says it can't be shared.
+- [~] Asks go to the paired agent when it's online, else to the on-device agent when the phone has one (`chooseRoute`). End-to-end test against the stand-in agent: screen text and screenshot upload on the first ask, a plain follow-up in the same chat.
+- [!] Manual check on a real phone (owner). This machine has no Android system image or AVD, so it can't be done here.
 
 **19.5 Android quick surfaces** [B1]
-- [ ] Quick Settings tile (opens the overlay).
-- [ ] Home-screen and lock-screen widgets (Glance): ask box, next brief item.
-- [ ] A chat bubble (Bubbles API) for a running task.
-- [ ] Share target: "share to <assistant name>" for text, links, images and files.
+- [~] Quick Settings tile (`AskTileService`), added from Settings → Assistant on Android 13+ (`requestAddTileService`).
+- [~] Home-screen widget: an ask box and a mic, as plain `RemoteViews` rather than Glance (see the decision log). Not done: the "next brief item" line (needs Phase 21's brief) and lock-screen widgets (phones have none since Android 5).
+- [~] Bubble: a Quick Ask bubble from Settings → Assistant (Android 11+). Not done: a bubble per running task.
+- [~] Share target: text, links, images and PDFs open the sheet with the share attached ("Ask Namma Agent"). Resolution tested; not shared on a device.
 
 **Done when:** Alt+Space on Windows and a long-press on Android both open the assistant
 over another app, with the selected text or screen as context, verified on real devices.
+(Windows: done, all live. Android: owner's device check.)
 
 ---
 
-#### Phase 20 — Proactive engine [E1–E4, A6, D6] — `[ ]`
+#### Phase 20 — Proactive engine [E1–E4, A6, D6] — `[~]` (web + backend done 2026-12-14; Android surfaces and a week of real use left)
 **20.1 Attention budget** [E1]
-- [ ] Add `core/attention.py`: a candidate nudge has `urgency`, `relevance`, `confidence`
-  and `category`; `score = urgency × relevance × confidence − interruption_cost(context)`.
-- [ ] `interruption_cost` reads calendar (in a meeting), time of day and quiet hours,
-  DND/focus (from Android), and recent dismissals.
-- [ ] Decision: `now`, `batch` (next brief or digest) or `drop`. A daily push budget
-  (default 6); over budget, the rest batch.
-- [ ] Learning: acted / dismissed / "not useful" feedback updates per-category weights (a
-  simple deterministic bandit, no model calls). The feedback comes from Phase 16 run
-  records and notification taps.
-- [ ] Settings → **Proactivity**: budget, quiet hours, per-category weights, reset.
-  "Why did I get this?" on every nudge.
-- [ ] Tests: scoring, budget enforcement, batching, weight updates, quiet hours.
+- [x] Add `core/attention.py`: a candidate nudge has `urgency`, `relevance`, `confidence`
+  and `category`; `score = urgency × relevance × confidence × weight − interruption_cost(context)`.
+  Store: `core/proactive_store.py` (`nudges`, `attention_weights`, `tasks` tables in the main DB).
+- [x] `interruption_cost` reads the calendar (Google connector, cached 5 min: in a meeting
+  +0.40), quiet hours (default 22:00–07:00), focus (+0.50: the desktop focus timer or
+  Settings → Proactivity → Focus) and recent dismissals in the category (+0.10 each, ≤ 0.30).
+- [ ] DND/focus **from Android** — not wired (no Android change in this pass).
+- [x] Decision: `now`, `batch` (next brief) or `drop`, each with a "why" holding the maths.
+  Daily push budget (default 6); over budget, the rest batch. A repeat (same dedupe key
+  within 24 h) is dropped.
+- [x] Learning: acted / opened / dismissed / "not useful" feedback updates per-category weights
+  (Beta-mean bandit, clamped 0.2–2.0, no model calls) × a manual multiplier. Feedback comes from
+  the "Why?" row in Settings → Proactivity. [ ] From notification taps and Phase 16 run records — not yet.
+- [x] Settings → **Proactivity** (web): budget, quiet hours, focus, brief times/location, follow-up
+  and commitment switches, run-on-its-own categories, learned weights + reset, nudge history
+  with "Why?" and feedback. Validated save (nothing written on an invalid value). A sent nudge is
+  toasted in the shell with "Why?" (or "Open Tasks").
+- [x] Tests: `test_attention.py` (12) — scoring, budget, batching, weights, quiet hours, focus,
+  dismissals, repeats.
 
 **20.2 Route every source through the budget** [E2]
-- [ ] Routines, watchers, reminders, Learning Room nudges (`learning_nudge.py`), and later
-  commitments, bills and travel all submit candidates instead of delivering directly.
-- [ ] Reminders the user set explicitly bypass the budget (always `now`).
-- [ ] Tests: every source goes through `attention.submit()`.
+- [x] Routines, watchers, reminders and Learning Room nudges submit candidates
+  (`service._deliver_routine/_deliver_watcher`, reminder `on_fire`, `_submit_learning_nudge`);
+  so do follow-ups, commitments, background drafts and the brief. A held routine reports the
+  `brief` channel as fine, so Phase 16 doesn't count it as a failed delivery.
+- [x] Reminders the user set bypass the budget (`explicit`, always sent, still logged).
+- [x] Tests: `test_proactive_sources.py` (4).
 
 **20.3 Morning and evening brief** [A6]
-- [ ] A built-in brief routine: calendar, mail triage, commitments, weather, commute and
-  bills due. Batched nudges are folded in.
-- [ ] Shown as a card in chat, the Android inbox and the lock-screen widget.
-- [ ] Tests with mocked connectors.
+- [x] Built-in brief (`core/proactive.py` `ProactiveEngine`, 08:00 / 19:00 by default, skipped if
+  missed by > 3 h): today's/tomorrow's calendar, unread Primary mail (morning), open tasks with
+  overdue/due-today, commitments both ways, weather (opt-in location), and everything held
+  since the last one, folded in. A missing source is left out, never fails the brief.
+  "Send a brief now" in Settings. [ ] Commute and bills due — not built.
+- [~] Shown as a toast in the web shell; [ ] a card in chat, the Android inbox and the
+  lock-screen widget — not yet.
+- [x] Tests with mocked sources: `test_proactive_engine.py`.
 
 **20.4 Tasks inbox** [A6]
-- [ ] Add a `tasks` store (proposed, in progress, waiting on user, done) and a **Tasks**
-  view on web, desktop and Android.
-- [ ] The agent proposes, drafts and progresses tasks. **Only the user marks a task done.**
-- [ ] Tests: lifecycle; the agent cannot set `done`.
+- [x] `tasks` store (proposed, in progress, waiting, done, dismissed; kinds task / follow-up /
+  commitment / draft) and a **Tasks** page on web + desktop (sidebar → Tasks: waiting on you,
+  proposed, commitments, in progress, recently done). `tools/tasks.py` moved onto it (the old
+  `tasks.json` is migrated once). [ ] Android Tasks view — not yet.
+- [x] The agent proposes, drafts and progresses tasks (`add_task proposed=true`, `update_task`,
+  `propose_action`). **Only the user marks a task done**: `update_task` refuses `done`, the store
+  raises `TaskDoneByAgent`, `complete_task`/`remove_task` are approval-gated, and the API's PATCH
+  (the user) is the only other way.
+- [x] Tests: `test_tasks_inbox.py` (9), `test_tools_tasks_goals.py`, `test_proactivity_api.py` (4).
 
 **20.5 Quiet-thread follow-ups** [A6]
-- [ ] Detect sent mail and messages with no reply after N days, and propose a nudge draft
-  as a task.
-- [ ] Tests with mocked threads.
+- [x] Gmail: your sent mail with no reply after N days (default 3, up to 14) becomes a proposed
+  follow-up with a draft and a `gmail_send` action to approve. At most 3 new a day, threads that
+  ask a question first (a real mailbox had 16 quiet threads at once). [ ] Telegram/WhatsApp threads — not yet.
+- [x] Tests with mocked threads.
 
 **20.6 Commitment tracker** [D6]
-- [ ] Extract promises from mail, messages and meeting notes in both directions (yours,
-  and owed to you) as Engram nodes with a due date and a source link.
-- [ ] Follow-ups are submitted to the attention budget, each with a draft ready.
-- [ ] A Commitments list in the Tasks view; the user can confirm, edit or dismiss.
-- [ ] Tests: extraction (mocked model), due-date parsing, follow-up timing.
+- [x] Promises in the last day's mail, both ways, extracted by the model (the mail is marked as
+  untrusted data; ids the model invents are dropped) into proposed Commitments with a due date
+  ("by Friday", "EOD", ISO …) and the source mail. **Confirming one writes it into Engram** as an
+  event node (subject / "promised" / what, source `commitment:<mail id>`); dismissing expires it.
+  Decision: written on confirm, not on extraction — model output from untrusted mail shouldn't
+  enter memory unreviewed. [ ] Messages and meeting notes — mail only so far.
+- [x] Follow-ups go to the budget: yours due within a day, owed-to-you overdue within a week (with a
+  nudge draft); once a day each.
+- [x] Commitments list in the Tasks view: confirm, edit (title), dismiss.
+- [x] Tests: extraction (mocked model), due-date parsing, follow-up timing.
 
 **20.7 Proactive surfaces** [E3]
 - [ ] Android lock-screen card / Live Update for time-sensitive nudges.
-- [ ] Overlay toast (Phase 19).
-- [ ] Spoken nudge only when earbuds or the car are connected.
-- [ ] Existing Telegram/WhatsApp delivery.
+- [ ] Overlay toast (Phase 19) — the web shell toasts; the desktop overlay doesn't yet.
+- [ ] Spoken nudge only when earbuds or the car are connected (reminders still speak as before).
+- [x] Existing Telegram/WhatsApp delivery (via `_deliver`, now behind the budget).
 
 **20.8 Draft first, act second** [E4]
-- [ ] A proactive action always arrives as a draft with one-tap approve, going through
-  the Phase 17 gate.
-- [ ] Standing rules can promote a category to `auto` (for example "auto-file receipts").
+- [x] A proactive action arrives as a draft (`propose_action`, follow-ups) with one-tap Approve in
+  Tasks; Approve runs it through the Phase 17 gate (a block — rule, hard block, taint — still
+  stops it; the tap answers an "ask"), audits it with the decision, and closes the task as done by you.
+- [x] Settings → Proactivity → "Run on its own" promotes a category to `auto` (still gated; the
+  task stays open for you to close).
 
 **Done when:** over a week of real use, pushes stay within budget, every nudge
-explains itself, and the brief folds in everything batched.
+explains itself, and the brief folds in everything batched. — [ ] owner-side week of use.
+Checked here (scratch instance, 2026-12-14): every nudge carries its why; the brief folded both
+held nudges; a quiet-hours nudge was held, a weak one dropped; feedback moved the weight 1.0 → 0.5;
+Approve on a draft ran its action and closed it; a confirmed commitment became an Engram node.
+Read-only on the live-test Google profile: the quiet-thread and recent-mail helpers returned
+16 and 13 items; MiniMax M3.1 Flash found no commitments in that day's 13 inbound mails (returned
+`[]`, parsed) — extraction of a real promise is not yet seen live.
 
 ---
 
@@ -3889,6 +3920,19 @@ background, reduced-motion support.
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-13 | A server install updates itself as the service user: `deploy/self-update.sh <tag>` (checked UI download, rollback on any failure), then the agent exits 75 and systemd's `Restart=on-failure` restarts it. No root, no path unit | A root helper would run code from a checkout the agent's own shell tool can write: a privilege escalation. Exit-and-restart works with the existing unit on the VPS |
+| 2026-12-13 | A linked device may start an update (`/api/update/apply` left the device deny-list) | The desktop linked to a server is how the owner manages it; the update only moves to a signed release tag and can't run other code |
+| 2026-12-13 | `GET /api/devices/access-key` echoes only the key the caller presented; the standalone desktop shows none | Lets a user see the key they're signed in with, without ever revealing the owner key to a device; the desktop's per-launch key is never needed by hand |
+| 2026-12-13 | The sign-in box takes a one-time pairing code as well as a key | Nobody needs to have saved a key to sign in a new browser |
+| 2026-12-13 | On a token-protected server the OAuth callback shows a result page instead of opening the app | The browser that signed in has no access key, so the app only showed the key screen |
+| 2026-12-13 | Long vault secrets are stored in numbered Credential Manager parts | Windows caps one credential at 2,560 bytes; OAuth token bundles are longer |
+| 2026-12-13 | Uploaded pictures go to the model as images, only from the uploads folder, at most 4 per turn, ≤1,568 px | Reading them as files made models invent answers; limiting the source keeps arbitrary disk images out of prompts |
+| 2026-12-13 | Live tests use free models (NVIDIA Mistral Large 4 by default) | The OpenAI test key is out of credit; Groq's free tier is too small (7–8k tokens/minute) for a full agent turn |
+| 2026-12-13 | The desktop Quick Ask overlay is the web UI's `/quick` page in a second Electron window, on the same `/ws` protocol | One chat protocol and one renderer; the overlay inherits auth, models and Markdown, and its chats are ordinary chats the main window can open |
+| 2026-12-13 | Selected text is read with the app's own copy keystroke, and every clipboard format is saved and restored; the user can turn it off | No OS gives another app's selection directly on Windows/macOS; restoring all formats keeps an image or file on the clipboard intact |
+| 2026-12-13 | Context is read when the overlay opens but sent only per ticked chip, and dropped when it hides (desktop and Android) | Reading before focus moves is the only way to get the selection and the right window; sending stays opt-in per ask |
+| 2026-12-13 | Android assistant UI is Compose inside the `VoiceInteractionSession` window; a pass-through `RecognitionService` satisfies the assistant requirement | Starting an activity from the session is slower and leaves the assist data behind; becoming the assistant also makes its recogniser the phone's voice input, so ours forwards to the existing one |
+| 2026-12-13 | The Android widget uses `RemoteViews`, not Glance | Two buttons need no new dependency; Glance can come with the "next brief item" line (Phase 21) |
 | 2026-12-13 | **Google is reached through its REST APIs via the hub, not Google's Workspace MCP servers or CLI; `gws` stays as the fallback** | It is one broker, one token store and one toggle set for every connector, with no extra binary. Docs, Sheets and People live on other googleapis hosts, so a connector may name extra API bases on its own registrable domain (`AuthSpec.api_bases`) |
 | 2026-12-13 | **The relay `state` carries the agent's full callback URL** | The static relay page needs only to check the path shape (`/api/oauth/<id>/callback`) and forward `code`/`state`; the agent still checks the HMAC and the single-use nonce |
 | 2026-12-13 | **Plugin bundles can't ship web UI code** | Script inside the web UI runs with the user's session, so UI comes from built-in cards only. Tools and hooks may be Python, but the permission prompt names that first and install needs the previewed digest |
@@ -4074,6 +4118,26 @@ From `STAND_OUT.md`:
 
 ## 10. Change log
 
+- **2026-12-14 (Phase 20: proactive engine — backend + web):** every proactive message now goes through an attention budget (`core/attention.py`, store `core/proactive_store.py`): scored urgency × relevance × confidence × learned weight − interruption cost (meeting from the Google calendar, focus, quiet hours, recent dismissals), then sent now, held for the brief, or dropped, with the maths in a "why"; 6 pushes a day by default; reminders bypass it. Routines, watchers, reminders and Learning Room nudges route through it. `core/proactive.py`: morning/evening brief (calendar, unread mail, tasks, commitments, weather, everything held), Gmail quiet-thread follow-ups (≤ 3 a day, questions first — a real mailbox had 16 at once), commitment extraction from mail (untrusted-data prompt; confirmed ones become Engram event nodes). Tasks inbox: `tools/tasks.py` moved onto the store (old `tasks.json` migrated once), the agent can propose/progress but never mark done, `propose_action` drafts with one-tap Approve through the Phase 17 gate, "run on its own" categories. API `/api/proactivity*`, `/api/tasks*`, `nudge` event. Web: Tasks page (sidebar), Settings → Proactivity, nudge toast. Fixed on the way: a draft made inside a routine run was treated as watched (routine turns have a session) — now announced. Live (scratch instance): why on every nudge, brief folded both held nudges, feedback moved a weight 1.0 → 0.5, Approve ran a draft and closed it, a confirmed commitment became an Engram node; read-only on the live-test Google profile the new Gmail helpers returned 16 / 13 items and MiniMax M3.1 Flash returned `[]` for that day's mail. Not done: Android (DND signal, Tasks view, lock-screen card), desktop overlay toast, spoken nudges, commute/bills in the brief, follow-ups from messages, a week of real use. Tests: `test_attention.py` 12, `test_proactive_sources.py` 4, `test_proactive_engine.py` 9, `test_tasks_inbox.py` 9, `test_proactivity_api.py` 4, web `proactivity.test.jsx` 4. Counts: backend 2,847 passed, 3 skipped; web UI 283 passed, build OK; ruff clean.
+- **2026-12-13 (fix: mail + calendar turn — wrong facts, 9 minutes, a hang):** owner report: "Summarize my mails / what was on my calendar last week" took 9 min (17 tool calls), named a calendar event, place and times that weren't on the calendar, and the follow-up hung. Read back from the owner's chat history (read-only). Causes and fixes: (1) `context_budget` guessed 32k for any "mistral" model, so Mistral Large 4 ran on a 19.6k budget: the calendar result was cleared mid-turn and the model filled it in from memory → current windows for Mistral Large/Qwen3/Llama 3+/Gemma 3/gpt-oss, and `CLEARED` now says not to quote cleared details from memory; (2) the follow-up "hang" was the phase-2 history summary on the same slow model (two 3-min timeouts) → bounded to 45 s, skipped past that; (3) HTML/newsletter mail came back as CSS and `&nbsp;&zwnj;` padding → `google.clean_text`/`html_to_text`; (4) connector results were pretty-printed API JSON (2 events = 3.7k chars) → `toolkit.slim` + compact JSON; (5) `gmail_list` fetched each message one by one (15–22 s for 50) → parallel after the first, with date, preview and unread in each line; (6) Agent mode's CURRENT SETUP showed the gws fallback as "google: unchecked" and no connectors, so the model ran `setup_status` first → signed-in connectors listed, gws line hidden when the Google connector is signed in. NVIDIA's free Mistral Large 4 itself takes 30 s–3 min per call (queue; measured, not reasoning-bound), so its model entry in both configs gets `timeout_s: 300`. Live (scratch profile, real Google read-only, MiniMax M3.1 Flash on NVIDIA): first question 134 s, second 56 s, no setup detour, nothing cleared, calendar answers match the calendar exactly; on Mistral Large 4 the tools ran in seconds but NVIDIA stalled past the 270 s ceiling. Tests: new `test_mail_calendar_turn.py` (8), `test_connectors.py` updated for compact JSON. Counts: backend 2,809 passed, 3 skipped.
+- **2026-12-13 (fix: Quick Ask hand-off and screenshots the agent takes):** owner report: "Open in full chat" didn't show the question, and "what do you see on my screen" (no chip ticked) used OCR. Reproduced live in the scratch shell. (1) The agent saves the question only after building the turn's context, so a window opening the chat in that gap got the running answer without it: `LiveTurns.set_prompt` keeps it with the running turn and `restoreLiveTurn` adds it (no duplicate once saved). (2) `take_screenshot` returned only "Screenshot saved to …", so the model ran OCR and shell commands: now the picture rides on the tool result (`images.tool_image`; Anthropic/Bedrock/Google put it in the tool result, OpenAI-compatible adds a user message after the step's tool results), only the newest 2 are kept, a no-vision model is told it can't see it, and none is saved in the chat record. Live after the fix (Mistral Large 4 on NVIDIA): the question shows at once after the hand-off; the screen answer used `tool_search` + `take_screenshot` only and described the screen correctly. Tests: `test_images.py` +6 (19), `test_cross_device.py` +1, web `sessionList.test.js` +2. Counts: backend 2,802 passed, 3 skipped; web UI 278 passed, build OK.
+- **2026-12-13 (free-model keys):** the owner entered fresh Groq, NVIDIA, Mistral and OpenCode Zen keys at a hidden prompt (`.live-test/set-keys.ps1`, git-ignored; writes the names the app reads to `.env`, never echoed). Checked with real calls (`.live-test/probe-keys.py`, prints no key): Groq and NVIDIA work (reply and tool call; NVIDIA Mistral Large 4 also reads an image; an agent turn through the app works on both). Mistral answers 402 until its free Experiment plan is turned on (owner); OpenCode Zen answers 429 because its free models now run only inside the OpenCode app. No Mistral/OpenCode model added to the config. `docs/FREE_MODELS.md` updated. No code change; counts unchanged.
+- **2026-12-13 (Phase 19 completion; connector sign-in, access keys, server self-update, free models):**
+  - **Live overlay checks** (scratch profile, real turns; captures in the git-ignored `.live-test/captures/`): window chip, selected text, follow-up, hand-off, a real drag-to-crop screenshot, Escape and a real click outside. Found and fixed: Electron 45's async clipboard (`capture.js` rebuilds `ClipboardItem`s; the user's clipboard came back unchanged); the screenshot answer was invented from PNG bytes; fast drags lost the crop; file names with spaces/brackets weren't attached, so the model used OCR and shell.
+  - **Image input:** `core/images.py`; the four provider adapters send images; one retry without images when a model refuses them; image guards in `read_file`/`read_document`; web `attachments.js` names pictures as images to look at. Tests: `test_images.py` (13), web updates.
+  - **Connector sign-in:** Credential Manager chunking (`core/secrets.py`), crash-safe callback with a result page on token-protected servers (`server/api.py` `_signin_done`), `namma connectors list|connect` (`tui/cli.py`). Guide: `docs/CONNECTORS.md` (access keys, hosted sign-in by desktop and terminal, the owner's Google steps).
+  - **Access keys:** Settings → Devices → **Access key** (masked, Show/Copy) via `GET /api/devices/access-key`; the standalone desktop shows none; the sign-in screen takes a pairing code (`pairThisBrowser`). Web `accessKey.test.jsx`.
+  - **Server update from a linked app:** was refused (device deny-list) and the banner hung on "Updating…"; `installers/update.sh` couldn't work under systemd. Now `deploy/self-update.sh` + `updater.py` server mode + `NAMMA_MANAGED_UPDATE=systemd` in the unit; `deploy/server-requirements.txt`; the banner shows errors. Simulated in Git Bash against a local origin and release: good run, missing UI, pip failure (rolled back), tampered checksum (refused), bad tag. `test_server_update.py` (9). **The VPS (2.4.4) needs one `sudo bash /opt/namma-agent/deploy/install.sh` after this reaches `main`**; `docs/DEPLOY_ORACLE.md` Part 8.
+  - **Free models:** `docs/FREE_MODELS.md`. Owner config gains Groq and NVIDIA NIM with three free models (OpenAI stays primary); `.env` gains `NVIDIA_API_KEY` (same value as the misspelled `NVDIA_API_KEY`). Live: Mistral Large 4 on NVIDIA runs agent turns and reads images; Groq fits only short chats (7–8k tokens/minute). Fixes found: inline reasoning with only a closing `</think>` (Qwen templates) leaked into answers (`openai_compat.py`, `test_think_orphan.py`); `-z` crashed printing U+202F on a cp1252 console.
+  - **Counts:** backend 2,795 passed, 3 skipped; web UI 276 passed, build OK; desktop shell 49 passed; ruff clean on the changed files. Android unchanged (no AVD here).
+  - **Not done:** Android device check (owner; no system image here); macOS/Linux overlay; the Phase 18 owner steps; the VPS bootstrap (needs this on `main`: not pushed).
+
+- **2026-12-13 (Phase 19: Quick Ask overlay, context chips, Android assistant and quick surfaces):**
+  - **Desktop (19.1–19.3):** `desktop/src/quickask.js` (placement, shortcut rules, hand-off, Linux portal) and `capture.js` (active window and selected text for Win32, macOS, X11, Wayland, with clipboard restore); the overlay window, IPC and Alt+Space in `main.js`; `nammaDesktop.quick` in `preload.js`.
+  - **Web UI:** `/quick` page (`components/QuickAsk.jsx`, `quickAsk.js`), Settings → Behavior → Quick Ask, the `open-session` shell event.
+  - **Android (19.4–19.5):** `assist/` (`AskTurn`, `AskController`, `AskSheet`, `AssistService`, `PassThroughRecognitionService`, `QuickAskActivity`, `QuickSurfaces`), Settings → Assistant, manifest entries, widget layout. The chat-from-notification extra is now state, so a running app opens it too.
+  - **Live (scratch profile, live-test model):** Alt+Space registered; the overlay opened in the top third; a ticked Window chip gave a correct answer; Open in full chat opened that chat; Escape hid it; a screenshot was captured and discarded. Fixed from that: the input's doubled focus ring, and a "taking…" hint while the first capture warms up.
+  - **Counts:** desktop shell 47 passed; web UI 269 passed, build OK; Android 104 tests, 0 failures, 1 skipped, debug APK built. No backend change (suite stays 2,761).
 - **2026-12-13 (Phase 18 second pass, all buildable items; Settings fits narrow windows):**
   - **Settings on narrow windows:** below 640 px a section picker replaces the nav; the sidebar starts collapsed below 768 px; Persona no longer overflows. Checked at 375, 700 and 1024 px.
   - **Google (18.4c):** the Gmail/Calendar tools and the watchers use the connector, with `gws` as fallback and a new `account` parameter. Docs, Sheets and Contacts operations added via `api_bases`.

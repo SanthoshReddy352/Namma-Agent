@@ -255,11 +255,27 @@ def setup_brief(service) -> str:
     servers = ", ".join(
         f"{x.get('name') or x.get('id')} ({x.get('status') or x.get('state') or 'configured'})"
         for x in st.get("mcp_servers") or []) or "none"
+    conns = st.get("connectors") or []
+    signed_in = {c.get("id") for c in conns}
+    # The gws CLI is only Google's fallback: with the Google connector signed in,
+    # its "unchecked" state sent the model to setup_status before reading mail
+    # (2026-12-13), so it isn't listed then.
     other = "; ".join(f"{it.get('label') or it.get('id')}: {it.get('state') or '?'}"
-                      for it in st.get("integrations") or [])
+                      for it in st.get("integrations") or []
+                      if not (it.get("id") == "google" and "google" in signed_in))
     lines = ["CURRENT SETUP (live; Setup mode changes it):",
              f"- AI: default model {st.get('default_model') or 'none'}; providers: {providers}",
              f"- MCP servers: {servers}"]
+    if conns:
+        lines.append("- Connectors signed in (use their tools directly, no setup check needed): "
+                     + "; ".join(
+                         f"{c.get('title') or c.get('id')} ({len(c.get('accounts') or [])} "
+                         f"account{'s' if len(c.get('accounts') or []) != 1 else ''}; "
+                         f"read {'on' if c.get('read') else 'off'}, "
+                         f"write {'on' if c.get('write') else 'off'})" for c in conns))
+        if "google" in signed_in:
+            lines.append("  Gmail and Google Calendar go through the Google connector "
+                         "(gmail_list / gmail_read / calendar_agenda / google_calendar_events).")
     if other:
         lines.append(f"- {other}")
     return "\n".join(lines)

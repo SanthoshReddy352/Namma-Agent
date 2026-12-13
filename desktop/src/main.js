@@ -9,7 +9,7 @@
 // theme via window.nammaDesktop.setTitleBarOverlay (webui/src/desktop.js).
 "use strict";
 
-const { app, BrowserWindow, Menu, Notification, Tray, clipboard, dialog, globalShortcut, ipcMain,
+const { app, BrowserWindow, Menu, Notification, Tray, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain,
   nativeImage, nativeTheme, powerMonitor, protocol, safeStorage, screen, session, shell } = require("electron");
 const fs = require("fs");
 const path = require("path");
@@ -31,6 +31,11 @@ const { createUpdater } = require("./updater");
 const { LEGACY_DEV_SHORTCUTS, STRAY_SHORTCUTS, toastIdentity } = require("./toast");
 const { attachContextMenu } = require("./contextMenu");
 const windowState = require("./windowState");
+const quickAsk = require("./quickask");
+const capture = require("./capture");
+
+// Wayland: global shortcuts go through the desktop's GlobalShortcuts portal (19.3).
+for (const [k, v] of quickAsk.linuxShortcutPlan().switches) app.commandLine.appendSwitch(k, v);
 
 const TITLEBAR_HEIGHT = 34;
 const LOGIN_ITEM_NAME = "NammaAgent";   // same value name the backend's autostart writes
@@ -125,6 +130,7 @@ const store = new Store(path.join(userData, "desktop-settings.json"), {
   theme: { bg: "#f6f8fc", fg: "#10131a", band: "#f6f8fc" },
   assistantName: "Namma Agent",
   trayHintShown: false,
+  quickAsk: { shortcut: quickAsk.DEFAULT_SHORTCUT, selection: true },
 });
 
 let win = null;
@@ -287,6 +293,106 @@ function toggleWindow() {
   const w = getWindow();
   if (!w) return;
   if (w.isVisible() && w.isFocused()) w.hide(); else showWindow();
+}
+
+// ── Quick Ask overlay (Phase 19.1/19.2) ──────────────────────────────────────
+// A second window: frameless, transparent, always on top, in the top third of the
+// display the cursor is on. It loads the web UI's /quick page. The context (active
+// window, selected text) is read when it opens, before it takes focus, and stays
+// here until the page asks to compose a ticked chip into the question.
+let quickWin = null;
+let quickCtx = null;
+let quickHeight = quickAsk.MIN_HEIGHT;
+let quickShortcut = { ok: false, accelerator: "", error: "not registered yet" };
+
+const getQuick = () => (quickWin && !quickWin.isDestroyed() ? quickWin : null);
+const isQuickSender = (e) => { const q = getQuick(); return !!q && e.sender === q.webContents; };
+const quickSettings = () => ({ shortcut: quickAsk.DEFAULT_SHORTCUT, selection: true, ...(store.get("quickAsk") || {}) });
+
+function cursorWorkArea() {
+  return screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+}
+
+function createQuickWindow() {
+  if (getQuick() || !backend || !backend.url) return getQuick();
+  const b = quickAsk.overlayBounds(cursorWorkArea(), quickHeight);
+  quickWin = new BrowserWindow({
+    ...b, show: false, frame: false, transparent: true, resizable: false, movable: true,
+    alwaysOnTop: true, skipTaskbar: true, fullscreenable: false, minimizable: false, maximizable: false,
+    hasShadow: false, backgroundColor: "#00000000", title: `${appName()} — Quick Ask`,
+    webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  quickWin.setAlwaysOnTop(true, "floating");
+  quickWin.on("blur", () => { if (!quickWin.__capturing) hideQuick(); });   // a click outside hides it
+  quickWin.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url) && !isAppUrl(url)) shell.openExternal(url);
+    return { action: "deny" };
+  });
+  quickWin.webContents.on("will-navigate", (e) => e.preventDefault());
+  quickWin.loadURL(`${backend.url}/quick`);
+  quickWin.on("closed", () => { quickWin = null; quickCtx = null; });
+  return quickWin;
+}
+
+function hideQuick() {
+  const q = getQuick();
+  quickCtx = null;                       // what was read is dropped with the overlay
+  if (q && q.isVisible()) q.hide();
+}
+
+async function openQuick() {
+  const q = getQuick() || createQuickWindow();
+  if (!q) { showWindow(); return; }      // still booting: the full window says why
+  if (q.isVisible()) { hideQuick(); return; }
+  q.setBounds(quickAsk.overlayBounds(cursorWorkArea(), quickHeight));
+  quickCtx = null;
+  q.webContents.send("desktop:event", { type: "quick-open" });
+  q.showInactive();                      // shown, but the user's app keeps focus while we read it
+  const settings = quickSettings();
+  try {
+    quickCtx = await capture.captureContext({ clipboard, ClipboardItem: require("electron").ClipboardItem,
+      selection: settings.selection !== false });
+  } catch (e) {
+    log(`quick ask context: ${e.message}`);
+    quickCtx = { window: { error: "couldn't read it" }, selection: "" };
+  }
+  const live = getQuick();
+  if (!live || !live.isVisible()) return;
+  live.webContents.send("desktop:event", { type: "quick-context", window: quickCtx.window, selection: quickCtx.selection });
+  live.show();
+  live.focus();
+}
+
+function applyQuickShortcut(wanted) {
+  const prev = quickShortcut.ok ? quickShortcut.accelerator : null;
+  const res = quickAsk.registerShortcut(globalShortcut, wanted, () => { openQuick(); }, prev);
+  if (res.ok) {
+    quickShortcut = res;
+    store.set("quickAsk", { ...quickSettings(), shortcut: res.accelerator });
+  } else if (!quickShortcut.ok) {
+    quickShortcut = res;
+  }
+  log(`quick ask shortcut ${res.accelerator}: ${res.ok ? "registered" : res.error}`);
+  return res;
+}
+
+async function quickScreenshot() {
+  const q = getQuick();
+  const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+  if (q) { q.__capturing = true; q.setOpacity(0); }
+  try {
+    await new Promise((r) => setTimeout(r, 160));
+    const size = { width: Math.round(display.size.width * display.scaleFactor),
+                   height: Math.round(display.size.height * display.scaleFactor) };
+    const sources = await desktopCapturer.getSources({ types: ["screen"], thumbnailSize: size });
+    const src = sources.find((s) => String(s.display_id) === String(display.id)) || sources[0];
+    return src && !src.thumbnail.isEmpty() ? src.thumbnail.toDataURL() : null;
+  } catch (e) {
+    log(`quick ask screenshot: ${e.message}`);
+    return null;
+  } finally {
+    if (q && !q.isDestroyed()) { q.setOpacity(1); q.focus(); setTimeout(() => { q.__capturing = false; }, 200); }
+  }
 }
 
 function sendToPage(ev) {
@@ -745,6 +851,10 @@ async function boot({ retrying = false } = {}) {
   reconnect.attempt = 0;
   refreshTray();
   await win.loadURL(`${backend.url}/`);
+  // The overlay follows the agent in use (this computer or a hosted one).
+  const oldQuick = getQuick();
+  if (oldQuick && oldQuick.webContents.getURL() !== `${backend.url}/quick`) oldQuick.destroy();
+  createQuickWindow();
   if (pendingLink) {
     const link = pendingLink;
     pendingLink = null;
@@ -820,6 +930,36 @@ function registerIpc() {
     if (typeof opts.dark === "boolean") nativeTheme.themeSource = opts.dark ? "dark" : "light";
   });
   ipcMain.handle("notify", (_e, opts = {}) => showNotification(opts));
+  // Quick Ask: the overlay page only.
+  ipcMain.handle("quick:hide", (e) => { if (isQuickSender(e)) hideQuick(); });
+  ipcMain.handle("quick:resize", (e, h) => {
+    if (!isQuickSender(e)) return;
+    quickHeight = Number(h) || quickAsk.MIN_HEIGHT;
+    const q = getQuick(); const cur = q.getBounds();
+    const nb = quickAsk.overlayBounds(screen.getDisplayMatching(cur).workArea, quickHeight);
+    q.setBounds({ ...cur, height: nb.height });
+  });
+  ipcMain.handle("quick:compose", (e, ticked = {}) => (isQuickSender(e)
+    ? capture.contextBlock(quickCtx, { window: !!ticked.window, selection: !!ticked.selection }) : ""));
+  ipcMain.handle("quick:screenshot", (e) => (isQuickSender(e) ? quickScreenshot() : null));
+  ipcMain.handle("quick:open-full", (e, sessionId) => {
+    if (!isQuickSender(e)) return false;
+    const ev = quickAsk.handoffRoute(sessionId);
+    if (!ev) return false;
+    hideQuick();
+    sendToPage(ev);
+    showWindow();
+    return true;
+  });
+  // Quick Ask settings: the main app page only.
+  ipcMain.handle("quick:settings", (e) => (isAppUrl(e.sender.getURL())
+    ? { ...quickSettings(), registered: quickShortcut, defaultShortcut: quickAsk.DEFAULT_SHORTCUT, suggestions: quickAsk.FALLBACKS } : null));
+  ipcMain.handle("quick:set", (e, opts = {}) => {
+    if (!isAppUrl(e.sender.getURL())) return null;
+    if (typeof opts.selection === "boolean") store.set("quickAsk", { ...quickSettings(), selection: opts.selection });
+    const res = typeof opts.shortcut === "string" ? applyQuickShortcut(opts.shortcut) : quickShortcut;
+    return { ...quickSettings(), registered: res, current: quickShortcut };
+  });
   ipcMain.handle("open-external", (_e, url) => {
     if (typeof url === "string" && /^(https?:|mailto:)/i.test(url)) { shell.openExternal(url); return true; }
     return false;
@@ -978,6 +1118,8 @@ app.whenReady().then(() => {
   createTray();
   // Show/hide from anywhere. Best-effort: another app may own the chord.
   try { globalShortcut.register("CommandOrControl+Alt+N", toggleWindow); } catch { /* taken */ }
+  // Quick Ask (19.1): Alt+Space by default, rebindable in Settings → Behavior.
+  applyQuickShortcut(quickSettings().shortcut);
   boot();
   // Back from sleep: reconnect a waiting hosted session right away instead of at the next retry.
   powerMonitor.on("resume", () => { if (reconnect.timer) { cancelReconnect(); boot({ retrying: true }); } });
@@ -991,6 +1133,7 @@ if (process.env.NAMMA_DESKTOP_DEBUG === "1") {
   globalThis.__nammaDesktop = {
     get tray() { return tray; }, get win() { return win; }, get backend() { return backend; },
     store, showNotification, handleDeepLink, buildTrayMenu, setLoginItem, loginItem, updater,
+    openQuick, hideQuick, get quickWin() { return getQuick(); }, get quickShortcut() { return quickShortcut; },
   };
 }
 

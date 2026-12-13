@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Phase 19.4: the default-assistant declaration. supportsAssist lets long-press home open it. -->
+<voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:sessionService="com.namma.agent.assist.NammaAssistSessionService"
+    android:recognitionService="com.namma.agent.assist.PassThroughRecognitionService"
+    android:supportsAssist="true"
+    android:supportsLaunchVoiceAssistFromKeyguard="false"
+    android:supportsLocalInteraction="false" />

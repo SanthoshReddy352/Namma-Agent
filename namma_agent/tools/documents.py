@@ -87,6 +87,9 @@ def _read_document(args: dict) -> ToolResult:
     p = Path(path).expanduser()
     if not p.is_file():
         return ToolResult(ok=False, content="", error=f"not a file: {path}")
+    from namma_agent.core import images as _images
+    if _images.is_image_path(p):
+        return ToolResult(ok=True, content=_images.describe_file(p))
 
     try:
         text = extract_text(p)

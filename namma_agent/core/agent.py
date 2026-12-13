@@ -96,7 +96,33 @@ class TurnCancelled(Exception):
 _CANCEL_POLL_S = 0.2
 
 
+#: Ceiling for the in-turn history summary (context_budget phase 2).
+_COMPACTION_TIMEOUT_S = 45.0
+
+
 def _generate_bounded(provider: Provider, timeout: float, should_cancel=None, **kwargs):
+    """:func:`_generate_once`, retried once without pictures when the request carried
+    attached images and the model refused them (a model that can't take images)."""
+    from namma_agent.core import images as _images
+    msgs = kwargs.get("messages") or []
+    try:
+        resp = _generate_once(provider, timeout, should_cancel, **kwargs)
+    except (TurnCancelled, KeyboardInterrupt):
+        raise
+    except Exception as exc:  # noqa: BLE001 — re-raised unless it was the images
+        if not (_images.has_images(msgs) and _images.looks_like_image_refusal(exc)):
+            raise
+        logger.info("[agent] model refused images (%s); retrying without them", exc)
+        _images.strip_images(msgs)
+        return _generate_once(provider, timeout, should_cancel, **kwargs)
+    if (getattr(resp, "ok", True) is False and _images.has_images(msgs)
+            and _images.looks_like_image_refusal(getattr(resp, "error", ""))):
+        _images.strip_images(msgs)
+        return _generate_once(provider, timeout, should_cancel, **kwargs)
+    return resp
+
+
+def _generate_once(provider: Provider, timeout: float, should_cancel=None, **kwargs):
     """Run ``provider.generate`` with a hard wall-clock ceiling.
 
     Some endpoints (notably local reasoning models served over an OpenAI-compatible
@@ -1841,12 +1867,23 @@ class Agent:
                     if live_on_token is not None:
                         live_on_token("\n\n" + media_md + "\n\n")
                 clipped = _clip_tool_result(result.as_message_content(), result_limit)
-                messages.append({
+                tool_msg = {
                     "role": "tool",
                     "tool_call_id": tc.id,
                     "name": tc.name,
                     "content": clipped,
-                })
+                }
+                # A screenshot the agent took: show it to the model as a picture.
+                from namma_agent.core import images as _images
+                try:
+                    shot = _images.tool_image(name, result.ok, result.data)
+                except Exception:  # noqa: BLE001 — a picture is extra, never a failure
+                    shot = None
+                if shot:
+                    tool_msg["images"] = [shot]
+                    tool_msg["content"] = clipped + "\n\n" + _images.TOOL_IMAGE_NOTE
+                    _images.keep_newest_tool_images(messages + [tool_msg])
+                messages.append(tool_msg)
                 _carry_capture(carry, name, args, result, clipped)
 
         # Phase 15.2: a sub-agent that ran out of rounds or tokens gets one last
@@ -2199,8 +2236,12 @@ class Agent:
         from namma_agent.core.usage import usage_scope
 
         def _summarize(prompt: list[dict]) -> str:
+            # Bounded: a slow model once spent 8 minutes (two 3-minute timeouts and
+            # retries) on this summary while the turn showed nothing. Past the
+            # ceiling the turn goes on without it (fit() treats an error as "skip").
             with usage_scope("compaction"):
-                resp = provider.generate(prompt, tools=None, stream=False)
+                resp = _generate_once(provider, _COMPACTION_TIMEOUT_S,
+                                      messages=prompt, tools=None, stream=False)
             return getattr(resp, "content", "") or ""
 
         try:
@@ -2640,6 +2681,14 @@ class Agent:
             if studied:
                 content += "\n\n" + studied
         messages.append({"role": "user", "content": content})
+        # Pictures the user attached (chat, Quick Ask, phone, Telegram) go to the
+        # model as images, not as a path it would try to read as text.
+        try:
+            from namma_agent.config import data_dir
+            from namma_agent.core import images as _images
+            _images.attach(messages, [data_dir() / "uploads"])
+        except Exception as exc:  # noqa: BLE001 — a turn never fails over a picture
+            logger.warning("[agent] attaching images failed: %s", exc)
         return messages
 
     def _wrap_up_round(self, provider, messages: list, tool_defs, usage: dict,

@@ -357,3 +357,25 @@ def test_tunnel_route_reports_missing_binary(store, monkeypatch):
     st = client.post("/api/gateway/tunnel", json={"kind": "cloudflared"}).json()
     assert st["tunnel"]["url"] == "" and "isn't installed" in st["tunnel"]["error"]
     monkeypatch.delenv("NAMMA_REMOTE_REQUIRES_KEY", raising=False)
+
+
+def test_access_key_echoes_only_the_callers_own_key(store, monkeypatch):
+    client, _svc = _client(store, monkeypatch)
+    monkeypatch.setenv("NAMMA_AUTH_TOKEN", "master-secret")
+    owner = client.get("/api/devices/access-key", headers={"Authorization": "Bearer master-secret"})
+    assert owner.json()["kind"] == "owner" and owner.json()["key"] == "master-secret"
+    assert owner.headers["cache-control"] == "no-store"
+    code = store.create_code("Laptop")["code"]
+    dev = client.post("/api/devices/pair", json={"code": code, "name": "Browser", "platform": "web"}).json()
+    mine = client.get("/api/devices/access-key", headers={"Authorization": f"Bearer {dev['token']}"}).json()
+    assert mine["kind"] == "device" and mine["key"] == dev["token"] and "master-secret" not in str(mine)
+    assert mine["device"]["name"] == "Browser"
+    assert client.get("/api/devices/access-key").status_code == 401
+
+
+def test_the_standalone_desktop_never_shows_its_launch_key(store, monkeypatch):
+    client, _svc = _client(store, monkeypatch)
+    monkeypatch.setenv("NAMMA_AUTH_TOKEN", "per-launch-key")
+    monkeypatch.setattr("namma_agent.core.desktop.enabled", lambda: True)
+    r = client.get("/api/devices/access-key", headers={"X-Namma-Token": "per-launch-key"}).json()
+    assert r["kind"] == "desktop" and r["key"] == "" and "per-launch-key" not in str(r)

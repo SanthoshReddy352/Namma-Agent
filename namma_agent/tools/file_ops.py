@@ -56,6 +56,9 @@ def _read_file(args: dict) -> ToolResult:
     p = Path(path).expanduser()
     if not p.is_file():
         return ToolResult(ok=False, content="", error=f"not a file: {path}")
+    from namma_agent.core import images as _images
+    if _images.is_image_path(p):
+        return ToolResult(ok=True, content=_images.describe_file(p))
     full = p.read_text(encoding="utf-8", errors="replace")
     try:
         offset = max(0, int(args.get("offset") or 0))

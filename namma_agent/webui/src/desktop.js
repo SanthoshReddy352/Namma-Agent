@@ -127,6 +127,10 @@ export function handleShellEvent(ev) {
   if (!ev || typeof ev !== "object") return;
   if (ev.type === "navigate") navigate(ev.route);
   else if (ev.type === "new-chat") newChat();
+  else if (ev.type === "open-session" && typeof ev.sessionId === "string") {
+    // Quick Ask's "Open in full chat": the app shell opens that chat (App.jsx).
+    window.dispatchEvent(new CustomEvent("namma-open-session", { detail: { sessionId: ev.sessionId } }));
+  }
 }
 
 // ── Drag regions ─────────────────────────────────────────────────────────────
