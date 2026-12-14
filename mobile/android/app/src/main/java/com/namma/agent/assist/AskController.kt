@@ -16,6 +16,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -52,6 +53,10 @@ class AskController(private val app: AppState) {
     fun open() {
         if (link != null) return
         scope.launch {
+            // Opened cold (long-press with the app not running), the saved servers aren't
+            // read yet: without this wait the sheet found no agent and said
+            // "Reconnecting" for good.
+            app.ready.first { it }
             val active = app.link.value
             active?.socket?.nudge()
             val deviceProfile = app.store.snapshot().first.firstOrNull { it.isDevice }

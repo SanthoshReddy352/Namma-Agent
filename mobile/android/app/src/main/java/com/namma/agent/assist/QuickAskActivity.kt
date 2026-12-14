@@ -49,6 +49,8 @@ class QuickAskActivity : ComponentActivity() {
             val online by controller.online.collectAsState()
             val onDevice by controller.onDevice.collectAsState()
             val speech = rememberSpeechInput()
+            val listen by app.store.askListens.collectAsState(initial = null)
+            val autoListen = listen ?: return@setContent
             val file = shared.value
             LaunchedEffect(listenNow.value) {
                 if (listenNow.value && speech.available && speech.hasPermission()) {
@@ -60,7 +62,8 @@ class QuickAskActivity : ComponentActivity() {
                 NammaTheme(theme, dark) {
                     AskSheet(
                         AskSheetModel(app.assistantName, st, online, onDevice, ScreenAccess.None, null,
-                            controller.openableInApp, initialText = sharedText.value, attachment = file?.name),
+                            controller.openableInApp, initialText = sharedText.value, attachment = file?.name,
+                            listenOnOpen = autoListen),
                         speech,
                         onAsk = { q, _ -> if (file != null) sendFile(file, q) else controller.ask(q, null) },
                         onOpenInApp = { sid ->

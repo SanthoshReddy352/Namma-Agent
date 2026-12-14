@@ -6,6 +6,7 @@ activityCompose = "1.11.0"
 lifecycle = "2.9.3"
 navigation = "2.9.4"
 coreKtx = "1.17.0"
+browser = "1.8.0"
 okhttp = "4.12.0"
 serialization = "1.9.0"
 coroutines = "1.10.2"
@@ -14,12 +15,18 @@ work = "2.10.3"
 coil = "2.7.0"
 splash = "1.0.1"
 zxing = "4.3.0"
+# Phase 25.1 (D-9): Google's Authorization API for Gmail/Drive/Tasks on the phone.
+playServicesAuth = "21.5.1"
+# Phase 21.1: steps and sleep, place reminders and movement.
+healthConnect = "1.1.0"
+playServicesLocation = "21.4.0"
 junit = "4.13.2"
 robolectric = "4.15.1"
 androidxTestCore = "1.6.1"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
+androidx-browser = { module = "androidx.browser:browser", version.ref = "browser" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
 androidx-lifecycle-runtime = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
 androidx-lifecycle-viewmodel = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycle" }
@@ -41,6 +48,9 @@ androidx-work = { module = "androidx.work:work-runtime-ktx", version.ref = "work
 coil-compose = { module = "io.coil-kt:coil-compose", version.ref = "coil" }
 androidx-splash = { module = "androidx.core:core-splashscreen", version.ref = "splash" }
 zxing-embedded = { module = "com.journeyapps:zxing-android-embedded", version.ref = "zxing" }
+play-services-auth = { module = "com.google.android.gms:play-services-auth", version.ref = "playServicesAuth" }
+health-connect = { module = "androidx.health.connect:connect-client", version.ref = "healthConnect" }
+play-services-location = { module = "com.google.android.gms:play-services-location", version.ref = "playServicesLocation" }
 junit = { module = "junit:junit", version.ref = "junit" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 androidx-test-core = { module = "androidx.test:core", version.ref = "androidxTestCore" }

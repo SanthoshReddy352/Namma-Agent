@@ -9,6 +9,31 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- On-device agent: set_alarm / set_timer hand the alarm to the clock app (a normal permission, no prompt). -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+    <!-- Phase 25.3: reminders and routines ring on time (the user can turn exact alarms off; then they're inexact),
+         and are set again after a restart. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Phase 25.1: the phone's own calendar and contacts (asked at first use, D-10). -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- Phase 21.1: phone controls for the agent (each asked at first use). Photos for find_photos
+         and storage_breakdown; Do Not Disturb and usage access are granted in Settings, not by a prompt. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
+    <!-- Phase 21.1: steps and sleep from Health Connect (read only), where the phone is, place
+         reminders (geofences need "Allow all the time") and movement (walking, driving). -->
+    <uses-permission android:name="android.permission.health.READ_STEPS" />
+    <uses-permission android:name="android.permission.health.READ_SLEEP" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+    <uses-permission android:name="com.google.android.gms.permission.ACTIVITY_RECOGNITION" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <queries>
@@ -18,6 +43,13 @@
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
+        <!-- Phase 21.1: list_apps / open_app see the apps on the home screen (not every package). -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <!-- Phase 21.1: Health Connect as an app (Android 13 and older). -->
+        <package android:name="com.google.android.apps.healthdata" />
     </queries>
 
     <application
@@ -48,6 +80,13 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="namma" android:host="pair" />
+            </intent-filter>
+            <!-- Phase 25.5: namma://oauth/<connector>?code=…&state=… back from a connector sign-in (or the https relay). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="namma" android:host="oauth" />
             </intent-filter>
         </activity>
 
@@ -122,6 +161,19 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_ask_info" />
         </receiver>
 
+        <!-- Phase 25.3: the automations alarm, and setting it again after a restart, update or clock change. -->
+        <receiver
+            android:name=".device.AutomationAlarmReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
         <!-- Phase 20: "Useful / Not useful" under a nudge notification. Only this app sends it. -->
         <receiver
             android:name=".work.NudgeFeedbackReceiver"
@@ -131,5 +183,45 @@
             android:name="com.journeyapps.barcodescanner.CaptureActivity"
             android:screenOrientation="fullSensor"
             tools:replace="screenOrientation" />
+        <!-- Phase 21.2: reads notifications from the apps the owner allowed (Settings → This phone). -->
+        <service
+            android:name=".device.NammaNotificationListener"
+            android:exported="true"
+            android:label="Namma Agent"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <!-- Phase 21.1: Health Connect shows this when the owner asks why the app wants steps and
+             sleep (13 and older: the rationale action; 14+: the permission-usage alias). -->
+        <activity
+            android:name=".device.HealthPrivacyActivity"
+            android:exported="true"
+            android:label="Your health data">
+            <intent-filter>
+                <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+            </intent-filter>
+        </activity>
+        <activity-alias
+            android:name=".device.HealthPermissionUsage"
+            android:exported="true"
+            android:targetActivity=".device.HealthPrivacyActivity"
+            android:permission="android.permission.START_VIEW_PERMISSION_USAGE">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+            </intent-filter>
+        </activity-alias>
+        <!-- Phase 21.1: place reminders and movement changes from Play services; set again after a reboot or update. -->
+        <receiver android:name=".device.PlaceReminderReceiver" android:exported="false" />
+        <receiver android:name=".device.ActivityTransitionReceiver" android:exported="false" />
+        <receiver android:name=".device.Rearm" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

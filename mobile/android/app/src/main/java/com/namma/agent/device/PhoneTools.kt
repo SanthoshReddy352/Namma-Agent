@@ -23,10 +23,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.work.CoroutineWorker
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import androidx.work.workDataOf
 import com.namma.agent.MainActivity
 import com.namma.agent.R
 import com.namma.agent.data.JsonCodec
@@ -209,12 +206,11 @@ class PhoneTools(private val context: Context, private val db: DeviceDb, private
         // ── notifications & reminders ──
         PhoneTool("notify", "Show a notification on this phone now.",
             schema("title" to str("Title"), "body" to str("Text"), required = listOf("body")), group = "reminders") { a ->
-            if (!notifyNow(context, a.s("title").ifBlank { "Reminder" }, a.s("body"))) throw ToolError("Notifications are turned off for this app.")
-            "Notification shown."
+            if (!notifyNow(context, a.s("title").ifBlank { "Reminder" }, a.s("body"), db = db))
+                "Notifications are turned off for this app, so nothing popped up; it's in the app's inbox (the bell on Chats)."
+            else "Notification shown."
         },
-        PhoneTool("schedule_reminder", "Remind the user later with a notification. Give either minutes from now or a local time.",
-            schema("text" to str("What to remind about"), "in_minutes" to int("Minutes from now"), "at" to str("Local time, ISO like 2026-12-01T09:00"),
-                required = listOf("text")), group = "reminders") { a -> scheduleReminder(a) },
+        // schedule_reminder, list_reminders and cancel_reminder are in Automations (25.3: exact alarms, kept in DeviceDb).
         // ── memory ──
         PhoneTool("remember", "Save a lasting fact about the user or their preferences (e.g. 'Prefers vegetarian food').",
             schema("fact" to str("One short, self-contained fact"), required = listOf("fact")), group = "memory") { a ->
@@ -347,17 +343,6 @@ class PhoneTools(private val context: Context, private val db: DeviceDb, private
         return "The calendar is open with \"${a.s("title")}\" filled in — the user taps Save."
     }
 
-    private fun scheduleReminder(a: JsonObject): String {
-        val text = a.s("text").trim().ifEmpty { throw ToolError("What should the reminder say?") }
-        val zone = ZoneId.systemDefault()
-        val now = System.currentTimeMillis()
-        val due = reminderDueMillis(a.i("in_minutes"), a.s("at"), now, zone)
-        val req = OneTimeWorkRequestBuilder<ReminderWorker>().setInitialDelay(due - now, TimeUnit.MILLISECONDS)
-            .setInputData(workDataOf("text" to text)).addTag("namma-reminder").build()
-        WorkManager.getInstance(context).enqueue(req)
-        return "Reminder set for ${reminderLabel(due, zone)}: $text"
-    }
-
     // ── web ─────────────────────────────────────────────────────────────────
 
     private suspend fun webSearch(query: String, max: Int): String = withContext(Dispatchers.IO) {
@@ -431,7 +416,13 @@ class PhoneTools(private val context: Context, private val db: DeviceDb, private
             }.filter { it.second.startsWith("http") && !it.second.contains("duckduckgo.com/y.js") }
         }
 
-        fun notifyNow(context: Context, title: String, body: String, id: Int = (System.currentTimeMillis() % 100000).toInt()): Boolean {
+        /**
+         * Show a notification, and keep it in the on-device inbox ([db]; Phase 25.0) so the
+         * bell on Chats lists it even after it's swiped away — or when notifications are off.
+         */
+        fun notifyNow(context: Context, title: String, body: String, id: Int = (System.currentTimeMillis() % 100000).toInt(),
+                      db: DeviceDb? = null, kind: String = "message"): Boolean {
+            db?.let { runCatching { it.addInbox(title, body, kind) } }
             if (Build.VERSION.SDK_INT >= 33 &&
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return false
             val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
@@ -445,10 +436,11 @@ class PhoneTools(private val context: Context, private val db: DeviceDb, private
     }
 }
 
-/** Fires a reminder the on-device agent scheduled. */
+/** Fires a reminder set before Phase 25.3 (WorkManager delay); new ones use [Automations] alarms. */
 class ReminderWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
-        PhoneTools.notifyNow(applicationContext, "Reminder", inputData.getString("text").orEmpty())
+        val db = (applicationContext as? com.namma.agent.NammaApplication)?.state?.device?.db
+        PhoneTools.notifyNow(applicationContext, "Reminder", inputData.getString("text").orEmpty(), db = db, kind = "reminder")
         return Result.success()
     }
 }

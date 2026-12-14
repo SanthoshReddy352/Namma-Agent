@@ -52,6 +52,17 @@ fun chooseRoute(activeIsDevice: Boolean, activeState: LinkState?, hasDeviceAgent
     else -> AskRoute.Active                       // it reconnects; the sheet says so
 }
 
+/**
+ * Whether Quick Ask starts the mic as it opens: the setting is on, the phone can
+ * listen and the mic is allowed, and nothing was shared in (a share opens to type).
+ */
+fun listensOnOpen(setting: Boolean, recogniser: Boolean, micAllowed: Boolean, sharedText: String, attachment: String?): Boolean =
+    setting && recogniser && micAllowed && sharedText.isBlank() && attachment == null
+
+/** True when a window's soft-input mode pans it for the keyboard (then the sheet must not lift itself too). */
+fun isPan(softInputMode: Int): Boolean =
+    softInputMode and android.view.WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST == android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN
+
 /** What the screen offered, as the sheet shows it. */
 enum class ScreenAccess { None, Available, Protected }
 

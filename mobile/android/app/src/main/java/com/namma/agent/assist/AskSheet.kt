@@ -41,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -65,6 +66,10 @@ class AskSheetModel(
     val canOpenInApp: Boolean,
     val initialText: String = "",
     val attachment: String? = null,
+    /** Start the mic as the sheet opens (Settings → Assistant); typing stops it. */
+    val listenOnOpen: Boolean = false,
+    /** Lift the sheet above the keyboard itself. False when the window is panned for it already (the assistant window). */
+    val liftForKeyboard: Boolean = true,
 )
 
 /**
@@ -88,8 +93,6 @@ fun AskSheet(
     var useScreen by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     val st = model.state
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-
     fun submit(q: String, screen: Boolean) {
         if ((q.isBlank() && model.attachment == null) || st.busy) return
         onAsk(q, screen)
@@ -97,11 +100,22 @@ fun AskSheet(
         useScreen = false
     }
 
+    // Opening by voice: listen straight away, keyboard down. Without the mic (no
+    // permission, no recogniser) the text box takes focus as before.
+    val recogniser = speech != null && speech.available
+    val micAllowed = speech?.hasPermission() == true
+    val micBlocked = model.listenOnOpen && recogniser && !micAllowed && model.attachment == null && model.initialText.isBlank()
+    LaunchedEffect(Unit) {
+        if (listensOnOpen(model.listenOnOpen, recogniser, micAllowed, model.initialText, model.attachment))
+            speech!!.start { said, final -> text = said; if (final) submit(said, useScreen) }
+        else runCatching { focus.requestFocus() }
+    }
+
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f))
         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss)
         .semantics { contentDescription = "Close" }) {
         Surface(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().imePadding()
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().then(if (model.liftForKeyboard) Modifier.imePadding() else Modifier)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
             color = t.surface, border = BorderStroke(1.dp, t.border), shadowElevation = 12.dp,
@@ -169,7 +183,8 @@ fun AskSheet(
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
                 }
                 Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(text, { text = it }, Modifier.weight(1f).focusRequester(focus),
+                    OutlinedTextField(text, { text = it }, Modifier.weight(1f).focusRequester(focus)
+                            .onFocusChanged { if (it.isFocused && speech?.listening == true) speech.cancel() },
                         placeholder = { Text(if (speech?.listening == true) "Listening…" else "Ask ${model.name}…") },
                         maxLines = 4, shape = RoundedCornerShape(20.dp))
                     if (speech != null && speech.available) {
@@ -183,6 +198,8 @@ fun AskSheet(
                         Icon(T.Send, "Ask")
                     }
                 }
+                if (micBlocked) Text("To start by voice, allow the microphone in Settings → Assistant.",
+                    style = MaterialTheme.typography.labelSmall, color = t.fgSubtle)
                 speech?.error?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error) }
             }
         }

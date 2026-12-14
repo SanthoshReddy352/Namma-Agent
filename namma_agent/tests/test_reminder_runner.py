@@ -79,3 +79,16 @@ def test_fire_due_fires_and_marks(reg, monkeypatch):
 def test_add_reminder_stores_due_ts(reg):
     r = reg.execute("add_reminder", {"text": "call", "when": "in 5 minutes"})
     assert r.ok and r.data["due_ts"] is not None and r.data["fired"] is False
+
+
+def test_add_reminder_says_when_nothing_will_fire_it(reg, monkeypatch):
+    # Phone check 2026-12-14: with the reminder runner off the agent promised
+    # "I'll remind you in 3 minutes" and nothing ever came.
+    monkeypatch.setattr(sched, "load_config", lambda: {"scheduler": {"run_in_background": False}})
+    r = reg.execute("add_reminder", {"text": "stretch", "when": "in 3 minutes"})
+    assert r.ok and "no notification will come" in r.content
+    monkeypatch.setattr(sched, "load_config", lambda: {"scheduler": {"run_in_background": True}})
+    r = reg.execute("add_reminder", {"text": "stretch", "when": "in 3 minutes"})
+    assert r.ok and "Note:" not in r.content
+    r = reg.execute("add_reminder", {"text": "someday", "when": "whenever"})
+    assert "will not fire on its own" in r.content

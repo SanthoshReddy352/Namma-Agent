@@ -23,20 +23,45 @@ import javax.crypto.spec.SecretKeySpec
  */
 object PhoneGate {
     /** Tools whose output an outsider can write. */
-    val UNTRUSTED_TOOLS = setOf("web_search", "web_fetch", "read_clipboard", "delegate_task")
+    val UNTRUSTED_TOOLS = setOf("web_search", "web_fetch", "read_clipboard", "delegate_task",
+        // Phase 25.1: mail, files, tasks and calendar invites are written by other people.
+        "gmail_search", "gmail_read", "drive_files", "tasks_list", "calendar_events",
+        // Phase 21.2: notifications are written by whoever messaged the owner.
+        "read_notifications",
+        // Phase 25.7: a saved document is written by whoever wrote it.
+        "docs_search",
+        // Phase 25.8: headlines are third-party text.
+        "get_news")
 
+    /** Whether a tool's output is written by outsiders: the list above, every connector's tools (25.5) and MCP tools (25.6). */
+    fun untrusted(tool: String, group: String = ""): Boolean =
+        tool in UNTRUSTED_TOOLS || group.startsWith("connector:") || group.startsWith("mcp:")
+
+    /**
+     * One call's decision. [kind] says what kind of "ask" it is, because they differ in who
+     * can skip the card: `default` (the built-in "destructive tools ask") is skipped by Auto
+     * mode and by "always here"; `rule` (the user's own ask / only-when-asked rule) is
+     * skipped only by "always here"; `warning` (taint, exfiltration) is never skipped.
+     */
     data class Verdict(val outcome: String, val reason: String = "", val taint: List<Map<String, String>> = emptyList(),
-                       val canary: Boolean = false) {
+                       val canary: Boolean = false, val level: String = "", val rule: kotlinx.serialization.json.JsonObject? = null,
+                       val hardBlock: String = "", val kind: String = "") {
+        val forced: Boolean get() = kind == "warning"
         fun toJson(asked: Boolean? = null, approved: Boolean? = null): Map<String, Any?> = buildMap {
             put("outcome", outcome)
-            put("level", if (outcome == "allow") "auto" else if (outcome == "block") "never" else "ask")
+            put("level", level.ifBlank { if (outcome == "allow") "auto" else if (outcome == "block") "never" else "ask" })
             if (reason.isNotBlank()) put("reason", reason)
+            rule?.let { put("rule", it) }
             if (taint.isNotEmpty()) put("taint", taint)
+            if (hardBlock.isNotBlank()) put("hard_block", hardBlock)
             if (canary) put("canary", true)
             asked?.let { put("asked", it) }
             approved?.let { put("approved", it) }
         }
     }
+
+    /** The user's gate settings on this phone (Settings → Rules). */
+    data class Settings(val rules: List<PhonePolicy.Rule> = emptyList(), val taint: Boolean = true, val hardBlocks: Boolean = true)
 
     private fun norm(s: String) = s.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ")
 
@@ -91,28 +116,55 @@ object PhoneGate {
         return mapOf("kind" to "exfil", "value" to url.take(200), "source" to source, "payload" to p.take(80))
     }
 
+    /**
+     * The gate, in the server's order (`policy.py` `decide`): canary → hard blocks → the
+     * user's rules (else the default: destructive asks) → never → taint → exfiltration →
+     * the level. The quote check isn't on the phone: "only when I asked" asks.
+     */
     fun decide(tool: String, destructive: Boolean, args: JsonObject, untrusted: List<Pair<String, String>>,
-               userTexts: List<String>, canary: String): Verdict {
+               userTexts: List<String>, canary: String, category: String = "", settings: Settings = Settings()): Verdict {
         if (canary.isNotEmpty() && strings(args).any { canary in it }) {
             return Verdict("block", "Blocked: the call carried this chat's security marker — something the " +
-                "assistant read tried to get it to send its instructions out.", canary = true)
+                "assistant read tried to get it to send its instructions out.", canary = true, level = "never")
         }
-        if (destructive) {
-            val hits = taint(args, untrusted, userTexts)
-            if (hits.isNotEmpty()) {
-                val where = hits.map { it.getValue("source") }.toSortedSet().joinToString()
-                return Verdict("ask", "Asked: ${hits.take(3).joinToString { it.getValue("value") }} came from $where " +
-                    "(untrusted content), not from you.", hits)
+        val f = PhonePolicy.facts(tool, args, category, destructive)
+        if (settings.hardBlocks) {
+            val cat = PhonePolicy.hardBlock(f)
+            if (cat.isNotEmpty()) return Verdict("block", PhonePolicy.handOff(cat), level = "never", hardBlock = cat)
+        }
+        val rule = PhonePolicy.matchRule(settings.rules, f) ?: PhonePolicy.DEFAULT_RULES[if (destructive) 0 else 1]
+        val rd = rule.toJson()
+        if (rule.level == "never") {
+            return Verdict("block", "Your rule '${rule.id}' says never: do this yourself." + (if (rule.note.isNotBlank()) " (${rule.note})" else ""),
+                level = "never", rule = rd)
+        }
+        if (settings.taint) {
+            // Read-only calls aren't actions: following a link from a page is browsing.
+            if (destructive || rule.level != "auto") {
+                val hits = taint(args, untrusted, userTexts)
+                if (hits.isNotEmpty()) {
+                    val where = hits.map { it.getValue("source") }.toSortedSet().joinToString()
+                    return Verdict("ask", "Asked: ${hits.take(3).joinToString { it.getValue("value") }} came from $where " +
+                        "(untrusted content), not from you.", hits, level = "ask", rule = rd, kind = "warning")
+                }
+            }
+            val urls = strings(args).flatMap { v -> URL.findAll(v).map { it.value }.toList() }
+            for (u in urls) {
+                exfil(u, untrusted, userTexts)?.let { hit ->
+                    return Verdict("ask", "Asked: this address (named in ${hit.getValue("source")}, untrusted content) carries " +
+                        "data that's on no page it read and not in your words.", listOf(hit), level = "ask", rule = rd, kind = "warning")
+                }
             }
         }
-        val urls = strings(args).flatMap { v -> URL.findAll(v).map { it.value }.toList() }
-        for (u in urls) {
-            exfil(u, untrusted, userTexts)?.let { hit ->
-                return Verdict("ask", "Asked: this address (named in ${hit.getValue("source")}, untrusted content) carries " +
-                    "data that's on no page it read and not in your words.", listOf(hit))
-            }
+        return when {
+            rule.level == "auto" -> Verdict("allow", if (rule.builtin) "Runs without asking: ${rule.note}" else "Your rule '${rule.id}' says run it.",
+                level = "auto", rule = rd)
+            rule.builtin -> Verdict("ask", "Asked: ${rule.note.replaceFirstChar { it.lowercase() }}", level = "ask", rule = rd, kind = "default")
+            rule.level == "only_when_asked" -> Verdict("ask", "Asked: your rule '${rule.id}' runs it only when you asked, and the phone " +
+                "can't check your words, so it asks.", level = "only_when_asked", rule = rd, kind = "rule")
+            else -> Verdict("ask", "Your rule '${rule.id}' says ask." + (if (rule.note.isNotBlank()) " (${rule.note})" else ""),
+                level = "ask", rule = rd, kind = "rule")
         }
-        return Verdict("allow")
     }
 
     /** This chat's marker: HMAC(install key, session id), never shown to the user. */

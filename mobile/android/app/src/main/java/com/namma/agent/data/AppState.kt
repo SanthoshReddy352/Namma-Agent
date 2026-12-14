@@ -68,6 +68,7 @@ class AppState(context: Context) {
     val device: DeviceAgent by lazy { DeviceAgent(appContext) }
 
     val servers = store.servers
+    private val phoneBridge by lazy { PhoneBridge(appContext, this, scope) }
     private var routeJob: Job? = null
 
     init {
@@ -86,6 +87,8 @@ class AppState(context: Context) {
                 }
         }
         watchNetwork()
+        // Phase 21.0: offer this phone's tools to the linked agent while connected.
+        phoneBridge.start()
         scope.launch {
             store.voicePrefs.collect { p ->
                 val changed = p != voicePrefs
@@ -108,6 +111,8 @@ class AppState(context: Context) {
     /** Feedback on a nudge to the server that sent it (a notification tap or button). */
     fun nudgeFeedback(serverId: String, nudgeId: String, outcome: String) {
         scope.launch {
+            // 25.4: the phone's own agent keeps its own budget and weights.
+            if (serverId == com.namma.agent.device.DeviceNudges.SERVER_ID) { runCatching { device.proactive.feedback(nudgeId, outcome) }; return@launch }
             val (servers, _) = store.snapshot()
             val s = servers.firstOrNull { it.id == serverId && !it.isDevice } ?: return@launch
             runCatching {

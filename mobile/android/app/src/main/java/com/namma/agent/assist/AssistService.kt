@@ -17,8 +17,10 @@ import android.view.WindowManager
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -78,7 +80,7 @@ class NammaAssistSession(context: Context) : VoiceInteractionSession(context),
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
         window?.window?.let { w ->
             w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            keyboardOnlyThroughCompose(w)
             w.decorView.setViewTreeLifecycleOwner(this)
             w.decorView.setViewTreeSavedStateRegistryOwner(this)
             w.decorView.setViewTreeViewModelStoreOwner(this)
@@ -100,26 +102,53 @@ class NammaAssistSession(context: Context) : VoiceInteractionSession(context),
                 val online by c.online.collectAsState()
                 val onDevice by c.onDevice.collectAsState()
                 val scr by screen.collectAsState()
+                val listen by app.store.askListens.collectAsState(initial = null)
+                val autoListen = listen ?: return@setContent
+                val shown by shows.collectAsState()
+                val pan by panned.collectAsState()
                 CompositionLocalProvider(LocalApp provides app) {
                     NammaTheme(theme, dark) {
-                        AskSheet(
+                        key(shown) { AskSheet(
                             AskSheetModel(app.assistantName, st, online, onDevice, scr?.access ?: ScreenAccess.None,
-                                scr?.app, c.openableInApp),
+                                scr?.app, c.openableInApp, listenOnOpen = autoListen, liftForKeyboard = !pan),
                             speech,
                             onAsk = { q, use -> c.ask(q, if (use) screen.value else null) },
                             onOpenInApp = { sid -> openInApp(sid) },
                             onStop = { c.stop() },
                             onNew = { c.reset() },
                             onDismiss = { hide() },
-                        )
+                        ) }
                     }
                 }
             }
         }
     }
 
+    /**
+     * Compose places the sheet above the keyboard (imePadding). If Android also resized
+     * or panned the window for the keyboard, the sheet moved up twice and sat at the top
+     * of the screen (BUG-33) — so the window ignores the keyboard and only Compose moves.
+     * Android sets the assistant window back to "pan" as it shows it (seen on HyperOS /
+     * Android 16), so this runs again after showing, and if pan still wins the sheet
+     * stops lifting itself ([panned]) and the pan alone places it.
+     */
+    private fun keyboardOnlyThroughCompose(w: android.view.Window) {
+        WindowCompat.setDecorFitsSystemWindows(w, false)
+        w.setSoftInputMode(if (android.os.Build.VERSION.SDK_INT >= 30) WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+                           else WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        w.decorView.post { panned.value = isPan(w.attributes.softInputMode); android.util.Log.d("NammaAssist", "softInputMode=${w.attributes.softInputMode} pan=${panned.value}") }
+    }
+
+    private val panned = MutableStateFlow(false)
+
+    /** Each long-press is a fresh sheet: last answer cleared (unless still running), mic started again. */
+    private val shows = MutableStateFlow(0)
+
     override fun onShow(args: Bundle?, showFlags: Int) {
         super.onShow(args, showFlags)
+        window?.window?.let { w -> keyboardOnlyThroughCompose(w); w.decorView.post { keyboardOnlyThroughCompose(w) } }
+        controller?.let { if (!it.state.value.busy) it.reset() }
+        shows.value++
         wantedScreenshot = showFlags and SHOW_WITH_SCREENSHOT != 0
         val app = (context.applicationContext as NammaApplication).state
         if (controller == null) controller = AskController(app).also { it.open() }
@@ -171,7 +200,7 @@ class NammaAssistSession(context: Context) : VoiceInteractionSession(context),
         super.onHide()
         // What was on screen goes when the sheet does.
         screen.value = null; screenText = ""; screenApp = null; screenshot = null
-        speech?.stop()
+        speech?.cancel()   // what was half-said goes with the sheet
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
     }

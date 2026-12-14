@@ -420,6 +420,12 @@ def test_check_errors_are_recorded_once_per_new_error(db, wcfg):
     assert len(rows) == 1 and rows[0]["status"] == "failed"
     assert "gmail not linked" in rows[0]["error"]
     assert w["last_status"] == "failed"
+    # Run / Retry by hand always gets its own row, even with the same error
+    # (phone check 2026-12-14: Retry said "the newest run shows in History"
+    # and nothing new appeared).
+    assert runner.check_watcher(w, now=3.0, trigger="manual") == "error"
+    rows = db.list_automation_runs(kind="watcher")
+    assert len(rows) == 2 and rows[0]["trigger"] == "manual"
 
 
 # ── 16.3 reminders ────────────────────────────────────────────────────────────

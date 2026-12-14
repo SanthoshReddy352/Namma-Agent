@@ -11,6 +11,8 @@
 // address is refused there).
 
 const CALLBACK_PATH = /^\/api\/oauth\/[a-z0-9_-]+\/callback$/;
+// Phase 25.5: the Android app in on-device mode takes the code itself at namma://oauth/<connector>.
+const APP_PATH = /^\/[a-z0-9_-]+$/;
 
 function b64urlDecode(s) {
   const pad = "=".repeat((4 - (s.length % 4)) % 4);
@@ -33,9 +35,10 @@ export function relayTarget(search) {
     return { error: "This sign-in link was altered. Start the sign-in again from your assistant." };
   }
   const loopback = ["127.0.0.1", "localhost", "[::1]"].includes(target.hostname);
-  if (!(target.protocol === "https:" || (target.protocol === "http:" && loopback))
+  const app = target.protocol === "namma:" && target.host === "oauth" && APP_PATH.test(target.pathname);
+  if (!app && (!(target.protocol === "https:" || (target.protocol === "http:" && loopback))
       || target.username || target.password || target.search || target.hash
-      || !CALLBACK_PATH.test(target.pathname)) {
+      || !CALLBACK_PATH.test(target.pathname)) || (app && (target.username || target.password || target.search || target.hash))) {
     return { error: "This sign-in link doesn't point to an assistant. Start the sign-in again from your assistant." };
   }
   const out = new URLSearchParams();
@@ -45,5 +48,6 @@ export function relayTarget(search) {
   if (!out.get("code") && !out.get("error")) {
     return { error: "The service didn't send a sign-in code. Start the sign-in again from your assistant." };
   }
+  if (app) return { url: `namma://oauth${target.pathname}?${out.toString()}`, host: "the app on this phone" };
   return { url: `${target.origin}${target.pathname}?${out.toString()}`, host: target.host };
 }

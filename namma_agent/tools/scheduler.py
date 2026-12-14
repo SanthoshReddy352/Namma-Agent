@@ -100,7 +100,26 @@ def _add(args: dict) -> ToolResult:
     items.append(item)
     _save(items)
     when = f" ({when_text})" if when_text else ""
-    return ToolResult(ok=True, content=f"Reminder #{rid} added: {text}{when}", data=item)
+    return ToolResult(ok=True, content=f"Reminder #{rid} added: {text}{when}" + _firing_note(item),
+                      data=item)
+
+
+def _firing_note(item: dict) -> str:
+    """Say plainly when nothing will deliver this reminder, so the reply doesn't
+    promise one (phone check 2026-12-14: "I'll remind you in 3 minutes" with the
+    reminder runner off, and nothing ever came)."""
+    if item.get("due_ts") is None:
+        return ("\nNote: no concrete time was understood, so this reminder is saved "
+                "but will not fire on its own. Tell the user.")
+    try:
+        on = bool(((load_config() or {}).get("scheduler") or {}).get("run_in_background", False))
+    except Exception:  # noqa: BLE001
+        on = True
+    if on:
+        return ""
+    return ("\nNote: reminders don't fire on their own on this setup (background reminders "
+            "are off: scheduler.run_in_background in the config). It is saved and listed, but "
+            "no notification will come. Tell the user that instead of promising one.")
 
 
 def _list(_args: dict) -> ToolResult:

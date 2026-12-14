@@ -30,6 +30,8 @@ import com.namma.agent.assist.ScreenAccess
 import com.namma.agent.assist.ScreenContext
 import com.namma.agent.assist.ScreenNode
 import com.namma.agent.assist.chooseRoute
+import com.namma.agent.assist.listensOnOpen
+import com.namma.agent.assist.isPan
 import com.namma.agent.assist.composeAsk
 import com.namma.agent.assist.reduceAsk
 import com.namma.agent.assist.screenText
@@ -268,5 +270,24 @@ class AssistTest {
         assertEquals("and tomorrow?", agent.sentTexts[1])
         assertTrue(c.openableInApp)
         c.close()
+    }
+
+    @Test fun quickAskListensOnOpenOnlyWhenItCan() {
+        assertTrue(listensOnOpen(true, recogniser = true, micAllowed = true, sharedText = "", attachment = null))
+        // Setting off, no recogniser, or the mic refused: the keyboard instead.
+        assertFalse(listensOnOpen(false, true, true, "", null))
+        assertFalse(listensOnOpen(true, false, true, "", null))
+        assertFalse(listensOnOpen(true, true, false, "", null))
+        // Something shared in opens to type about it.
+        assertFalse(listensOnOpen(true, true, true, "Summarise: hello", null))
+        assertFalse(listensOnOpen(true, true, true, "", "report.pdf"))
+    }
+
+    @Test fun panDetection() {
+        val lp = android.view.WindowManager.LayoutParams::class.java
+        assertTrue(isPan(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN or android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE))
+        assertFalse(isPan(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING))
+        assertFalse(isPan(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE))
+        assertNotNull(lp)
     }
 }

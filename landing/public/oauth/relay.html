@@ -27,6 +27,12 @@
     if (r.url) {
       msg.textContent = `Sending you back to your assistant at ${r.host}…`;
       location.replace(r.url);
+      if (r.url.startsWith("namma:")) {
+        // A browser may want a tap before it opens an app.
+        const a = document.createElement("a");
+        a.href = r.url; a.textContent = "Open the app";
+        msg.append(document.createElement("br"), a);
+      }
     } else {
       msg.textContent = r.error;
       msg.className = "err";

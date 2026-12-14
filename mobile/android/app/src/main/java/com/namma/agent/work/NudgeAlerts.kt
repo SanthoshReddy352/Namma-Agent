@@ -79,6 +79,8 @@ class NudgeFeedbackReceiver : BroadcastReceiver() {
         val app = (context.applicationContext as NammaApplication).state
         CoroutineScope(Dispatchers.IO).launch {
             try {
+                // 25.4: a nudge from the phone's own agent updates its own budget.
+                if (serverId == com.namma.agent.device.DeviceNudges.SERVER_ID) { runCatching { app.device.proactive.feedback(nudgeId, outcome) }; return@launch }
                 val (servers, _) = app.store.snapshot()
                 val s = servers.firstOrNull { it.id == serverId && !it.isDevice } ?: return@launch
                 runCatching {

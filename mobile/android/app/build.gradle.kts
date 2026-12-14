@@ -96,6 +96,7 @@ kotlin {
 
 dependencies {
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.browser)   // Phase 25.5: connector sign-in in a Custom Tab (D-11)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime)
     implementation(libs.androidx.lifecycle.viewmodel)
@@ -116,6 +117,11 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.androidx.splash)
     implementation(libs.zxing.embedded)
+    // Phase 25.1 (D-9): Gmail, Drive and Tasks tokens for the Android OAuth client, no redirect URI.
+    implementation(libs.play.services.auth)
+    // Phase 21.1: Health Connect (steps, sleep) and Play services location (geofences, movement).
+    implementation(libs.health.connect)
+    implementation(libs.play.services.location)
     debugImplementation(libs.compose.ui.tooling)
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)

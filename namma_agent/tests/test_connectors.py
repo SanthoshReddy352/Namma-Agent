@@ -814,6 +814,11 @@ def test_relay_page_refuses_bad_states_and_targets(env):
     assert "didn't send" in _relay("?state=" + state_for("https://a.example/api/oauth/x/callback"))["error"]
     ok = _relay("?error=access_denied&state=" + state_for("http://127.0.0.1:8000/api/oauth/x/callback"))
     assert ok["url"].startswith("http://127.0.0.1:8000/api/oauth/x/callback?") and "error=access_denied" in ok["url"]
+    # Phase 25.5: the phone app (on-device mode) takes the code at namma://oauth/<connector>.
+    app = _relay("?code=c1&state=" + state_for("namma://oauth/slack"))
+    assert app["url"] == "namma://oauth/slack?code=c1&state=" + urllib.parse.quote(state_for("namma://oauth/slack"), safe="")
+    for bad in ("namma://pair/slack", "namma://oauth/slack/x", "namma://oauth/slack?x=1", "other://oauth/slack"):
+        assert "doesn't point to an assistant" in _relay("?code=c&state=" + state_for(bad))["error"], bad
 
 
 def test_tampered_relay_state_is_refused_by_the_agent(env):

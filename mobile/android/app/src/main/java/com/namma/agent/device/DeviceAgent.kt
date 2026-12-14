@@ -67,9 +67,19 @@ class DeviceAgent(
     dbName: String? = "device_agent.db",
     private val sealer: Sealer = KeystoreSealer,
     private val llm: LlmClient = LlmClient(),
+    googleAuth: GoogleAuth? = null,
+    googleApi: String = GoogleConnector.API,
 ) {
     val db = DeviceDb(context, dbName)
     val tools = PhoneTools(context, db)
+    /** Phase 25.1: the phone's own calendar and contacts (D-10). */
+    val calendar = PhoneCalendar(context)
+    val platform = PlatformTools(context)
+    val notifications = NotificationTools(context)
+    val health = HealthTools(context)
+    val location = LocationTools(context)
+    /** Phase 25.1: Gmail, Drive and Tasks through Google's Authorization API (D-9). */
+    val google = GoogleConnector(db, googleAuth ?: PlayGoogleAuth(context.applicationContext), googleApi)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _events = MutableSharedFlow<JsonObject>(extraBufferCapacity = 1024)
     val events: SharedFlow<JsonObject> = _events
@@ -77,6 +87,8 @@ class DeviceAgent(
     private val turnJobs = ConcurrentHashMap<String, Job>()
     private val sessionLocks = ConcurrentHashMap<String, Mutex>()
     private val approvals = ConcurrentHashMap<String, CompletableDeferred<Pair<Boolean, String>>>()
+    /** Chats running with nobody watching ([runUnattended]): approval asks are held, not shown (D-13). */
+    private val unattended: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val allowedForSession = ConcurrentHashMap<String, MutableSet<String>>()
 
     // ── Phase 17 on the phone: the gate's per-turn state, the canary, the vault ──
@@ -170,7 +182,14 @@ class DeviceAgent(
     }
 
     /** Every tool this agent can offer (phone tools + delegation), with on/off state. */
-    fun toolCatalog(): List<PhoneTool> = tools.all() + delegateTool + vaultTools
+    fun toolCatalog(): List<PhoneTool> = tools.all() + calendar.all() + google.tools() + delegateTool + vaultTools +
+        platform.all() + notifications.all() + health.all() + location.all() +   // Phase 21.1 / 21.2
+        automations.tools() +   // Phase 25.3
+        proactive.tools() +     // Phase 25.4
+        connectors.tools() +    // Phase 25.5
+        mcp.tools() +           // Phase 25.6
+        memory.tools() + skills.tools() + docs.tools(tools.workspace) +  // Phase 25.7
+        small.tools()           // Phase 25.8
 
     /** Phase 17.5 on the phone: handles only; a username or one-time code goes to the clipboard, never to the model. */
     private val vaultTools by lazy { listOf(
@@ -220,6 +239,52 @@ class DeviceAgent(
         group = "agents",
     ) { "" }
 
+    /**
+     * One plain model call with no tools and no chat (Phase 25.3: a watcher's "does it
+     * matter" check). Throws when there's no model or the provider fails.
+     */
+    suspend fun quickAnswer(system: String, user: String): String {
+        val p = resolveModel(null) ?: throw LlmException("No model is set up on this phone.")
+        return llm.generate(p, keyFor(p), system, listOf(ChatMsg("user", user)), emptyList()) { }.text
+    }
+
+    /** Phase 25.3: routines, watchers, reminders and their run history on the phone. */
+    val automations: Automations by lazy { Automations(this, context) }
+
+    /** Phase 25.5: the other connectors (Microsoft 365, Todoist, Spotify, …) through the phone's OAuth broker. */
+    val connectors: DeviceConnectors by lazy {
+        DeviceConnectors(db, object : DeviceVault.Sealer {
+            override fun seal(plain: String) = sealer.seal(plain)
+            override fun open(sealed: String) = sealer.open(sealed)
+        }, { context.assets.open("connectors.json").bufferedReader().use { it.readText() } })
+    }
+
+    /** Phase 25.7: memory (FTS facts, notes, core blocks, approvals), skills, personas and documents. */
+    val memory: DeviceMemory by lazy { DeviceMemory(db) }
+    val skills: DeviceSkills by lazy { DeviceSkills(java.io.File(context.filesDir, "skills"), db) }
+    val personas: DevicePersonas by lazy { DevicePersonas(db) { persona } }
+    val docs: DeviceDocs by lazy { DeviceDocs(db) }
+
+    /** Phase 25.8: weather, news, Home Assistant, goals and Telegram outbound. */
+    val small: SmallTools by lazy {
+        SmallTools(db, object : DeviceVault.Sealer {
+            override fun seal(plain: String) = sealer.seal(plain)
+            override fun open(sealed: String) = sealer.open(sealed)
+        })
+    }
+
+    /** Phase 25.6: remote (HTTP) MCP servers; OAuth ones sign in through [connectors]. */
+    val mcp: DeviceMcp by lazy {
+        DeviceMcp(db, connectors, { runCatching { context.assets.open("mcp_catalog.json").bufferedReader().use { it.readText() } }.getOrDefault("[]") })
+            .also { m -> connectors.onConnected = { id -> if (id.startsWith("mcp-")) m.reload() } }
+    }
+
+    /** Phase 25.4: the attention budget, Tasks, the brief and the daily scans on the phone. */
+    val proactive: DeviceProactive by lazy { DeviceProactive(this, context) }
+
+    /** True while a routine, watcher or brief runs with nobody watching (drafts made then are announced). */
+    fun anyUnattended(): Boolean = unattended.isNotEmpty()
+
     // ── turns ───────────────────────────────────────────────────────────────
 
     /** A `user_input` message from the chat screen. */
@@ -245,7 +310,46 @@ class DeviceAgent(
         approvals.remove(id)?.complete(approved to scope)
     }
 
-    private suspend fun runTurn(text: String, sid: String, mode: String, modelId: String?, ids: Array<Pair<String, Any?>>) {
+    /** How a turn ended: the saved answer, or the error the chat shows. */
+    data class TurnOutcome(val ok: Boolean, val content: String, val error: String = "")
+
+    /** What an unattended run produced (Phase 25.0), for the routine/watcher/brief that started it. */
+    data class UnattendedResult(
+        val sessionId: String, val ok: Boolean, val content: String, val error: String,
+        /** Steps held for the user's OK (D-13): `held_actions` rows of this run. */
+        val held: List<JsonObject>, val timedOut: Boolean,
+    )
+
+    /**
+     * A turn with no screen and nobody to answer (Phase 25.0): routines, watchers and
+     * the brief run through this. It is an ordinary chat (titled [title]) so the user
+     * can open it later. Every step that would ask — a destructive tool, or one the gate
+     * says to confirm — is held as a `held_actions` row instead of waiting, and the
+     * model is told it is waiting for the user (D-13). Auto mode doesn't apply here.
+     * A block still blocks. The turn stops after [timeoutMs].
+     */
+    suspend fun runUnattended(prompt: String, title: String = "", timeoutMs: Long = UNATTENDED_TIMEOUT_MS,
+                              modelId: String? = null, sessionId: String? = null): UnattendedResult {
+        val sid = sessionId?.takeIf { it.isNotBlank() && db.sessionExists(it) } ?: db.createSession(title.trim().take(60))
+        val ids = arrayOf<Pair<String, Any?>>("session_id" to sid, "client_ref" to "", "turn_ref" to "")
+        val since = System.currentTimeMillis() / 1000.0 - 1
+        unattended += sid
+        try {
+            val lock = sessionLocks.getOrPut(sid) { Mutex() }
+            val outcome = withTimeoutOrNull(timeoutMs) { lock.withLock { runTurn(prompt, sid, "agent", modelId, ids) } }
+            val held = db.heldActions("waiting", sid).filter { ((it["created"] as? JsonPrimitive)?.content?.toDoubleOrNull() ?: 0.0) >= since }
+            if (outcome == null) {
+                val msg = "Stopped: it ran past ${timeoutMs / 60_000} minutes with nobody watching."
+                db.addTurn(sid, "error", msg)
+                return UnattendedResult(sid, false, "", msg, held, timedOut = true)
+            }
+            return UnattendedResult(sid, outcome.ok, outcome.content, outcome.error, held, timedOut = false)
+        } finally {
+            unattended -= sid
+        }
+    }
+
+    private suspend fun runTurn(text: String, sid: String, mode: String, modelId: String?, ids: Array<Pair<String, Any?>>): TurnOutcome {
         emit("session_started", *ids)
         val history = db.turns(sid, 40).filter { it.s("role") in setOf("user", "assistant") }
         val promptId = db.addTurn(sid, "user", text).toString()
@@ -258,8 +362,9 @@ class DeviceAgent(
         }
         val profile = resolveModel(modelId ?: db.session(sid)?.s("model"))
         if (profile == null) {
-            fail(sid, ids, "No model is set up on this phone yet. Open Settings → Model and add one (any provider's API key works).")
-            return
+            val msg = "No model is set up on this phone yet. Open Settings → Model and add one (any provider's API key works)."
+            fail(sid, ids, msg)
+            return TurnOutcome(false, "", msg)
         }
         val started = System.currentTimeMillis()
         var ttft: Double? = null
@@ -273,6 +378,7 @@ class DeviceAgent(
         val system = systemPrompt(mode) + if (marker.isNotEmpty()) "\n\n" + PhoneGate.systemBlock(marker) else ""
         val tokenOut = PhoneGate.StreamScrubber(marker) { emit("token", *ids, "text" to it) }
         var latestPlan: List<JsonObject>? = null
+        if (mode != "chat") runCatching { mcp.ensureConnected() }
         val toolset = if (mode == "chat") emptyList() else toolCatalog().filter { it.name !in disabledTools() }
         tools.onTodos = { list, _ ->
             todos[sid] = list
@@ -320,7 +426,7 @@ class DeviceAgent(
                 result.toolCalls.forEachIndexed { i, call ->
                     val (ok, out) = outputs[i]
                     // What an outsider can write is a taint source for every later call this turn.
-                    if (ok && call.name in PhoneGate.UNTRUSTED_TOOLS) gate.untrusted += call.name to out
+                    if (ok && PhoneGate.untrusted(call.name, toolset.firstOrNull { it.name == call.name }?.group.orEmpty())) gate.untrusted += call.name to out
                     val decision = gate.decisions.remove(call.id)
                     steps += jsonOf("kind" to "tool", "tool" to call.name, "ok" to ok, "summary" to PhoneGate.scrub(out.take(240), marker),
                         "decision" to decision)
@@ -333,11 +439,14 @@ class DeviceAgent(
             latestPlan?.let { steps += jsonOf("kind" to "plan", "plan" to it) }
             db.addTurn(sid, "assistant", content, jsonOf("steps" to steps, "tokens" to tokens, "ttft" to ttft, "model" to profile.model))
             emit("turn_result", *ids, "content" to content, "steps" to steps, "tokens" to tokens, "ttft" to ttft)
+            return TurnOutcome(true, content)
         } catch (e: CancellationException) {
             emit("stopped", "session_id" to sid, "running" to false)
             throw e
         } catch (e: Exception) {
-            fail(sid, ids, e.message ?: e.javaClass.simpleName)
+            val msg = e.message ?: e.javaClass.simpleName
+            fail(sid, ids, msg)
+            return TurnOutcome(false, "", msg)
         }
     }
 
@@ -460,44 +569,78 @@ class DeviceAgent(
             if (delegated.any { it.index == i }) continue
             emit("tool_started", *ids, "tool" to call.name, "args" to call.args, "call_id" to call.id)
             val r = execute(call, toolset, sid)
+            val decision = gates[sid]?.decisions?.get(call.id)
+            runCatching { db.audit(sid, call.name, call.args, r.second, r.first, decision?.let { com.namma.agent.data.toJson(it) as? JsonObject }) }
             emit("tool_finished", *ids, "tool" to call.name, "call_id" to call.id, "ok" to r.first, "summary" to r.second.take(200),
-                "decision" to gates[sid]?.decisions?.get(call.id))
+                "decision" to decision)
             results[i] = r
         }
         parallel.awaitAll()
         results.map { it ?: (false to "(no result)") }
     }
 
-    /** One tool call, behind the approval gate for destructive tools. */
+    /** Settings → Rules on this phone (Phase 25.2): the user's standing rules and the taint switch. */
+    fun policy(): PhoneGate.Settings {
+        val rules = runCatching { PhonePolicy.cleanRules(JsonCodec.parseToJsonElement(db.get("policy_rules") ?: "[]")).first }
+            .getOrDefault(emptyList())
+        return PhoneGate.Settings(rules, taint = db.get("policy_taint") != "0")
+    }
+
+    /** One tool call, behind the action gate (canary, hard blocks, rules, taint — [PhoneGate.decide]). */
     private suspend fun execute(call: ToolCall, toolset: List<PhoneTool>, sid: String): Pair<Boolean, String> {
         val tool = toolset.firstOrNull { it.name == call.name } ?: return false to "Unknown tool ${call.name}. Available: ${toolset.joinToString { it.name }}"
         val gate = gates[sid]
-        val verdict = if (gate == null) PhoneGate.Verdict("allow")
-            else PhoneGate.decide(tool.name, tool.destructive, call.args, gate.untrusted.toList(), gate.userTexts, gate.canary)
+        val verdict = PhoneGate.decide(tool.name, tool.destructive, call.args, gate?.untrusted?.toList().orEmpty(),
+            gate?.userTexts.orEmpty(), gate?.canary.orEmpty(), tool.group, policy())
         if (verdict.outcome == "block") {
             gate?.decisions?.put(call.id, verdict.toJson())
-            securityAlert(sid, "${assistantName()} blocked ${tool.name}: it carried this chat's security marker. Something it read " +
+            if (verdict.canary) securityAlert(sid, "${assistantName()} blocked ${tool.name}: it carried this chat's security marker. Something it read " +
                 "(a web page or a pasted text) tried to get it to send its instructions out. Nothing was sent.")
-            return false to "BLOCKED by the safety gate: ${verdict.reason} Don't retry; tell the user what happened."
+            // Seen live (25.2): told only "don't retry", a model called it again and then told the user
+            // "the save didn't go through on my end". Say what happened and what to tell them.
+            val why = when {
+                verdict.hardBlock.isNotEmpty() -> "This is never done for the user: it's theirs to do."
+                verdict.rule != null -> "The user's own rule in Settings → Rules says never for ${tool.name}."
+                else -> ""
+            }
+            return false to "BLOCKED by the safety gate: ${verdict.reason} $why ${tool.name} did NOT run and nothing changed. " +
+                "Don't call it again or look for another way. Tell the user plainly that it was blocked and why."
         }
-        val forced = verdict.outcome == "ask"           // taint / exfil: ask even in Auto mode
-        if (forced || (tool.destructive && !autoApprove() && tool.name !in allowedForSession[sid].orEmpty())) {
+        val asks = verdict.outcome == "ask"
+        if (unattended.contains(sid) && asks) {
+            // D-13: nobody can answer a card, so the step waits for the user instead of running.
+            val reason = verdict.reason.ifBlank { "Tools that change things outside the chat ask first." } + " Nobody was watching this run."
+            val held = db.holdAction(sid, tool.name, call.args, reason)
+            // 25.4: it also waits in Tasks, where one tap approves it (still through the gate).
+            proactive.heldToTask(held, tool.name, call.args, reason, db.session(sid)?.s("title").orEmpty())
+            gate?.decisions?.put(call.id, verdict.copy(reason = reason).toJson(asked = false))
+            return false to "HELD for the user's OK (#$held): nobody is watching this run, so ${tool.name} was saved for them to approve " +
+                "later. Don't retry it; finish without it and say it's waiting for their OK."
+        }
+        val sessionYes = tool.name in allowedForSession[sid].orEmpty()
+        val card = asks && when (verdict.kind) {
+            "warning" -> true                                   // taint / exfil: always, even in Auto mode
+            "rule" -> !sessionYes                               // the user's own rule: Auto mode doesn't skip it
+            else -> !autoApprove() && !sessionYes               // the built-in default
+        }
+        if (card) {
             val id = UUID.randomUUID().toString().take(12)
             val wait = CompletableDeferred<Pair<Boolean, String>>()
             approvals[id] = wait
             emit("approval_request", "id" to id, "tool" to tool.name, "args" to call.args, "session_id" to sid,
-                "reason" to verdict.reason.ifBlank { "Tools that change things outside the chat ask first." }, "warning" to forced)
+                "reason" to verdict.reason.ifBlank { "Tools that change things outside the chat ask first." }, "warning" to verdict.forced)
             val answer = withTimeoutOrNull(10 * 60_000L) { wait.await() } ?: (false to "once")
             approvals.remove(id)
             emit("approval_resolved", "id" to id, "session_id" to sid)
-            gate?.decisions?.put(call.id, (if (forced) verdict else PhoneGate.Verdict("ask",
-                "Asked: tools that change things outside the chat ask first.")).toJson(asked = true, approved = answer.first))
+            gate?.decisions?.put(call.id, verdict.toJson(asked = true, approved = answer.first))
             if (!answer.first) return false to "The user declined ${tool.name}. Don't retry it; say what you would have done."
             // One yes covers one call when what it acts on came from outside.
-            if (answer.second == "session" && !forced) allowedForSession.getOrPut(sid) { ConcurrentHashMap.newKeySet() }.add(tool.name)
-        } else if (tool.destructive) {
-            gate?.decisions?.put(call.id, PhoneGate.Verdict("allow", if (autoApprove()) "Allowed: Auto mode is on."
-                else "Allowed: you said yes for this chat.").toJson())
+            if (answer.second == "session" && !verdict.forced) allowedForSession.getOrPut(sid) { ConcurrentHashMap.newKeySet() }.add(tool.name)
+        } else if (asks) {
+            gate?.decisions?.put(call.id, verdict.copy(outcome = "allow", reason = if (sessionYes) "Allowed: you said yes for this chat."
+                else "Allowed: Auto mode is on.").toJson())
+        } else {
+            gate?.decisions?.put(call.id, verdict.toJson())
         }
         return try {
             true to tool.handler(call.args).ifBlank { "(done)" }
@@ -512,7 +655,7 @@ class DeviceAgent(
 
     private fun securityAlert(sid: String, text: String) {
         emit("security_alert", "session_id" to sid, "text" to text)
-        runCatching { PhoneTools.notifyNow(context, "Security alert", text) }
+        runCatching { PhoneTools.notifyNow(context, "Security alert", text, db = db, kind = "security") }
     }
 
     // ── sub-agents ──────────────────────────────────────────────────────────
@@ -624,7 +767,7 @@ class DeviceAgent(
      */
     fun systemPrompt(mode: String): String {
         val name = assistantName()
-        val p = persona
+        val p = personas.active()
         val parts = mutableListOf(p.identity.replace("{name}", name), DevicePersona.TEMPORAL_POLICY)
         if (p.tone.isNotBlank()) parts += "Tone: ${p.tone}."
         if (p.dos.isNotEmpty()) parts += "Do:\n" + p.dos.joinToString("\n") { "- " + it.replace("{name}", name) }
@@ -632,6 +775,9 @@ class DeviceAgent(
         parts += if (mode == "chat") DevicePersona.CHAT_PREAMBLE else DevicePersona.AGENT_PREAMBLE
         parts += DevicePersona.FORMATTING
         parts += "This phone: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}. Write for a phone screen: short paragraphs, compact tables."
+        // Phase 25.7: core memory and the enabled skills (both change rarely).
+        memory.coreBlock().takeIf { it.isNotEmpty() }?.let { parts += it }
+        if (mode != "chat") skills.promptBlock().takeIf { it.isNotEmpty() }?.let { parts += it }
         return parts.joinToString("\n\n")
     }
 
@@ -656,8 +802,8 @@ class DeviceAgent(
             lines += "RENDER ERRORS in your previous reply (the user saw the raw source instead): " + problems.joinToString("; ") +
                 ". If it still matters, send a corrected version."
         }
-        if (!chat) {
-            val hits = db.facts(text, 6)
+        if (!chat && memory.prefetch) {
+            val hits = db.facts(text, memory.k)
             if (hits.isNotEmpty()) lines += "From memory (about the user, not you):\n" + hits.joinToString("\n") { "- " + it.s("content") }
         }
         return "<context>\n" + lines.joinToString("\n\n") + "\n</context>\n\n" + text
@@ -746,6 +892,8 @@ class DeviceAgent(
         const val MAX_STEP_SETTING = 100
         const val MAX_TOOL_CHARS = 8000
         const val SUB_TOOL_CHARS = 5000
+        /** An unattended run stops after this (WorkManager gives a worker about 10 minutes). */
+        const val UNATTENDED_TIMEOUT_MS = 8 * 60_000L
     }
 }
 

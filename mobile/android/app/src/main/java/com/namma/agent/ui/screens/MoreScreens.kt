@@ -187,20 +187,33 @@ fun SkillsScreen(nav: Nav) {
 fun McpScreen(nav: Nav) {
     val actions = rememberActions()
     val data = rememberLoaded { it.get("/api/mcp").objs("servers") }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    // Back from a browser sign-in: show the server connected.
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { data.reload() }
+    fun signIn(name: String) = actions.run(after = { data.reload() }) { api ->
+        val r = api.post("/api/mcp/servers/${java.net.URLEncoder.encode(name, "UTF-8").replace("+", "%20")}/sign-in")
+        if (!r.b("ok") || r.s("authorize_url").isBlank()) throw IllegalStateException(r.s("error").ifBlank { "Couldn't start the sign-in" })
+        val uri = android.net.Uri.parse(r.s("authorize_url"))
+        runCatching { androidx.browser.customtabs.CustomTabsIntent.Builder().build().launchUrl(ctx, uri) }
+            .recoverCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, uri)) }
+    }
     SubScreen("MCP servers", nav, actions = {
         TextButton(onClick = { actions.run("Reconnecting servers", after = { data.reload() }) { it.post("/api/mcp/reload") } }) { Text("Reload") }
     }) {
         Body(data) { servers ->
-            if (servers.isEmpty()) EmptyState(T.Plug, "No MCP servers", "Add tool servers on your computer (Settings → MCP), or ask your agent to set one up for you.")
+            if (servers.isEmpty()) EmptyState(T.Plug, "No MCP servers", "Add one from the catalogue, or ask your agent to set one up for you.")
             else LazyColumn(contentPadding = PaddingValues(bottom = 40.dp)) {
                 items(servers, key = { it.s("name") }) { s ->
                     val state = s.s("state")
                     ListRow(s.s("name"), listOf(state, "${s.a("tools").size} tools", s.s("error")).filter { it.isNotBlank() }.joinToString(" · "),
                         leading = { StatusDot(when (state) { "connected" -> OnlineGreen; "error", "failed" -> MaterialTheme.colorScheme.error; else -> MaterialTheme.colorScheme.outline }) },
                         trailing = {
-                            Switch(checked = s.b("enabled", true), onCheckedChange = { v ->
-                                actions.run(after = { data.reload() }) { it.post("/api/mcp/server/toggle", jsonOf("name" to s.s("name"), "enabled" to v)) }
-                            }, modifier = Modifier.semantics { contentDescription = s.s("name") })
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (state == "needs_sign_in") TextButton(onClick = { signIn(s.s("name")) }) { Text("Sign in") }
+                                Switch(checked = s.b("enabled", true), onCheckedChange = { v ->
+                                    actions.run(after = { data.reload() }) { it.post("/api/mcp/server/toggle", jsonOf("name" to s.s("name"), "enabled" to v)) }
+                                }, modifier = Modifier.semantics { contentDescription = s.s("name") })
+                            }
                         })
                 }
             }
@@ -294,7 +307,9 @@ fun AutomationsScreen(nav: Nav) {
 private fun AutomationRow(o: JsonObject, kind: String, icon: androidx.compose.ui.graphics.vector.ImageVector, actions: com.namma.agent.ui.Actions, nav: Nav, reload: () -> Unit) {
     var confirm by remember { mutableStateOf(false) }
     val id = o.s("id")
-    val detail = listOf(o.s("schedule"), o.s("cron"), o.s("kind"), o.s("target"), o.s("prompt").take(80), o.s("intent").take(80))
+    // The server and the phone both send a routine's schedule as an object: say it in words, not as JSON.
+    val schedule = (o["schedule"] as? JsonObject)?.let { com.namma.agent.device.AutoSchedule.describe(it) } ?: o.s("schedule")
+    val detail = listOf(schedule, o.s("cron"), o.s("kind"), o.s("target"), o.s("prompt").take(80), o.s("intent").take(80))
         .filter { it.isNotBlank() }.distinct().joinToString(" · ")
     // Phase 16.8: tap a row for its History; the pill and run line show how it's doing.
     Column {

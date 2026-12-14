@@ -62,6 +62,7 @@ import com.namma.agent.data.b
 import com.namma.agent.data.i
 import com.namma.agent.data.jsonOf
 import com.namma.agent.data.l
+import com.namma.agent.data.o
 import com.namma.agent.data.objs
 import com.namma.agent.data.s
 import com.namma.agent.data.strings
@@ -246,7 +247,9 @@ fun DeviceModelSettings(nav: Nav) {
 
 private val GROUP_LABELS = linkedMapOf(
     "device" to "This phone", "web" to "Web", "files" to "Files (private workspace)", "apps" to "Apps (you confirm in the app)",
-    "reminders" to "Notifications & reminders", "memory" to "Memory", "planning" to "Planning", "agents" to "Sub-agents",
+    "reminders" to "Notifications & reminders", "automations" to "Routines & watchers", "memory" to "Memory", "planning" to "Planning", "agents" to "Sub-agents",
+    "platform" to "Phone controls (sound, photos, apps)", "notifications" to "Reading notifications (apps you allowed)",
+    "health" to "Steps and sleep (Health Connect)", "location" to "Location, place reminders and movement",
 )
 
 @Composable
@@ -334,21 +337,43 @@ fun DeviceBehaviorSettings(nav: Nav) {
 @Composable
 fun DeviceMemoryScreen(nav: Nav) {
     val t = NammaTheme.tokens
-    val actions = rememberActions()
-    var query by rememberSaveable { mutableStateOf("") }
-    val data = rememberLoaded(query) { it.get("/api/memory/facts?q=" + Uri.encode(query)).objs("facts") }
-    var adding by remember { mutableStateOf(false) }
-    var deleting by remember { mutableStateOf<JsonObject?>(null) }
+    var tab by rememberSaveable { mutableStateOf("facts") }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Memory", style = MaterialTheme.typography.headlineMedium)
                 Text("What the agent on this phone remembers about you", style = MaterialTheme.typography.bodyMedium, color = t.fgMuted)
             }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("facts" to "Facts & notes", "core" to "Core memory", "docs" to "Documents").forEach { (id, label) ->
+                androidx.compose.material3.FilterChip(selected = tab == id, onClick = { tab = id }, label = { Text(label) })
+            }
+        }
+        Box(Modifier.weight(1f)) {
+            when (tab) {
+                "core" -> DeviceCoreMemory()
+                "docs" -> DeviceDocuments()
+                else -> DeviceFacts()
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeviceFacts() {
+    val t = NammaTheme.tokens
+    val actions = rememberActions()
+    var query by rememberSaveable { mutableStateOf("") }
+    val data = rememberLoaded(query) { it.get("/api/memory/facts?q=" + Uri.encode(query)).objs("facts") }
+    var adding by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<JsonObject?>(null) }
+    Column(Modifier.fillMaxSize()) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 8.dp)) {
+            OutlinedTextField(query, { query = it }, singleLine = true, placeholder = { Text("Search memory") }, leadingIcon = { Icon(T.Search, null) },
+                shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f).padding(horizontal = 16.dp, vertical = 8.dp))
             IconButton(onClick = { adding = true }) { Icon(T.Plus, "Remember something") }
         }
-        OutlinedTextField(query, { query = it }, singleLine = true, placeholder = { Text("Search memory") }, leadingIcon = { Icon(T.Search, null) },
-            shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp))
         Box(Modifier.weight(1f)) {
             Body(data) { facts ->
                 if (facts.isEmpty()) EmptyState(T.Brain, if (query.isBlank()) "Nothing remembered yet" else "No match",
@@ -357,7 +382,11 @@ fun DeviceMemoryScreen(nav: Nav) {
                     items(facts, key = { it.l("id") }) { f ->
                         Surface(shape = RoundedCornerShape(12.dp), color = t.surface.copy(alpha = 0.92f), border = BorderStroke(1.dp, t.border)) {
                             Row(Modifier.fillMaxWidth().padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(f.s("content"), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).padding(vertical = 12.dp))
+                                Column(Modifier.weight(1f).padding(vertical = 12.dp)) {
+                                    if (f.s("title").isNotBlank()) Text(f.s("title"), style = MaterialTheme.typography.titleSmall)
+                                    Text(f.s("content"), style = MaterialTheme.typography.bodyLarge, maxLines = 6)
+                                    if (f.s("kind") == "note") Text("Note", style = MaterialTheme.typography.labelSmall, color = t.fgMuted)
+                                }
                                 IconButton(onClick = { deleting = f }) { Icon(T.Trash, "Forget this", tint = t.fgSubtle) }
                             }
                         }
@@ -367,11 +396,95 @@ fun DeviceMemoryScreen(nav: Nav) {
         }
     }
     if (adding) TextInputDialog("Remember", "A fact about you", "", onConfirm = { text ->
-        actions.run("Remembered", after = { data.reload() }) { it.post("/api/memory/facts", jsonOf("content" to text)) }
+        actions.run("Remembered", after = { data.reload() }) {
+            val r = it.post("/api/memory/facts", jsonOf("content" to text))
+            if (!r.b("ok")) throw IllegalStateException(r.s("error"))
+        }
     }, onDismiss = { adding = false })
     deleting?.let { f ->
         ConfirmDialog("Forget this?", f.s("content"), "Forget", destructive = true,
             onConfirm = { actions.run(after = { data.reload() }) { it.delete("/api/memory/facts/${f.l("id")}") } }, onDismiss = { deleting = null })
+    }
+}
+
+@Composable
+private fun DeviceCoreMemory() {
+    val t = NammaTheme.tokens
+    val actions = rememberActions()
+    val core = rememberLoaded { it.get("/api/memory/core") }
+    var adding by remember { mutableStateOf<String?>(null) }
+    Body(core) { c ->
+        LazyColumn(contentPadding = PaddingValues(bottom = 140.dp)) {
+            item { Text("Always in the agent's mind. Keep it short: the blocks have a size limit.", style = MaterialTheme.typography.bodySmall,
+                color = t.fgMuted, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) }
+            listOf("user" to "About you", "agent" to "How it works with you").forEach { (block, label) ->
+                val b = c.o(block)
+                item(key = "h-$block") {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        SectionLabel("$label · ${b.i("pct")}% full", Modifier.weight(1f))
+                        IconButton(onClick = { adding = block }) { Icon(T.Plus, "Add to $label") }
+                    }
+                }
+                val entries = b.objs("entries")
+                if (entries.isEmpty()) item(key = "e-$block") { Text("Empty.", modifier = Modifier.padding(horizontal = 20.dp), color = t.fgMuted) }
+                items(entries, key = { "c-$block-" + it.l("id") }) { e ->
+                    ListRow(e.s("text"), null, trailing = {
+                        IconButton(onClick = { actions.run(after = { core.reload() }) { it.post("/api/memory/core", jsonOf("block" to block, "action" to "remove", "entry_id" to e.l("id"))) } }) {
+                            Icon(T.Trash, "Remove")
+                        }
+                    })
+                }
+            }
+        }
+    }
+    adding?.let { block ->
+        TextInputDialog("Add to core memory", "Fact", "", onConfirm = { text ->
+            actions.run("Saved", after = { core.reload() }) {
+                val r = it.post("/api/memory/core", jsonOf("block" to block, "action" to "add", "text" to text))
+                if (!r.b("ok")) throw IllegalStateException(r.s("error"))
+            }
+        }, onDismiss = { adding = null })
+    }
+}
+
+@Composable
+private fun DeviceDocuments() {
+    val t = NammaTheme.tokens
+    val actions = rememberActions()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val data = rememberLoaded { it.get("/api/documents").objs("documents") }
+    var deleting by remember { mutableStateOf<JsonObject?>(null) }
+    val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        actions.run("Added", after = { data.reload() }) { api ->
+            val cr = ctx.contentResolver
+            val name = cr.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: "document"
+            val text = cr.openInputStream(uri)?.use { it.readBytes().take(4_000_000).toByteArray().toString(Charsets.UTF_8) }.orEmpty()
+            val r = api.post("/api/documents", jsonOf("name" to name, "text" to text, "mime" to (cr.getType(uri) ?: "")))
+            if (!r.b("ok")) throw IllegalStateException(r.s("error"))
+            if (r.b("quarantined")) actions.say("It looks like it carries instructions for an AI, so it stays out of search until you trust it.")
+        }
+    }
+    Column(Modifier.fillMaxSize()) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 20.dp)) {
+            Text("Text, Markdown and HTML files the agent can search (docs_search).", style = MaterialTheme.typography.bodySmall, color = t.fgMuted, modifier = Modifier.weight(1f))
+            IconButton(onClick = { pick.launch(arrayOf("text/*")) }) { Icon(T.FileUpload, "Add a document") }
+        }
+        Body(data) { docs ->
+            if (docs.isEmpty()) EmptyState(T.FileText, "No documents", "Add a text, Markdown or HTML file with the upload button.")
+            else LazyColumn(contentPadding = PaddingValues(bottom = 140.dp)) {
+                items(docs, key = { it.l("id") }) { d ->
+                    ListRow(d.s("name"), if (d.b("quarantined")) "Held back: it looks like it carries instructions for an AI. Tap to trust it."
+                        else "${d.i("chunks")} passages · ${d.i("chars") / 1000}k characters", T.FileText,
+                        onClick = if (d.b("quarantined")) ({ actions.run("Trusted", after = { data.reload() }) { it.post("/api/documents/${d.l("id")}/trust") } }) else null,
+                        trailing = { IconButton(onClick = { deleting = d }) { Icon(T.Trash, "Delete ${d.s("name")}", tint = t.fgSubtle) } }, maxSubtitleLines = 3)
+                }
+            }
+        }
+    }
+    deleting?.let { d ->
+        ConfirmDialog("Delete ${d.s("name")}?", "It's removed from the phone's documents.", "Delete", destructive = true,
+            onConfirm = { actions.run(after = { data.reload() }) { it.delete("/api/documents/${d.l("id")}") }; deleting = null }, onDismiss = { deleting = null })
     }
 }
 

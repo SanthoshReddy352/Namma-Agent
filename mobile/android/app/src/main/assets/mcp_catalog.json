@@ -1,0 +1,124 @@
+[
+ {
+  "auth": "",
+  "category": "docs",
+  "description": "Ask questions about any public GitHub repository's code and docs.",
+  "id": "deepwiki",
+  "params": [],
+  "runtime": "http",
+  "secrets": [],
+  "spec": {
+   "url": "https://mcp.deepwiki.com/mcp"
+  },
+  "title": "DeepWiki"
+ },
+ {
+  "auth": "",
+  "category": "docs",
+  "description": "Search and read official Microsoft and Azure documentation.",
+  "id": "microsoft-learn",
+  "params": [],
+  "runtime": "http",
+  "secrets": [],
+  "spec": {
+   "url": "https://learn.microsoft.com/api/mcp"
+  },
+  "title": "Microsoft Learn docs"
+ },
+ {
+  "auth": "",
+  "category": "docs",
+  "description": "Search Cloudflare's developer documentation.",
+  "id": "cloudflare-docs",
+  "params": [],
+  "runtime": "http",
+  "secrets": [],
+  "spec": {
+   "url": "https://docs.mcp.cloudflare.com/mcp"
+  },
+  "title": "Cloudflare docs"
+ },
+ {
+  "auth": "",
+  "category": "docs",
+  "description": "Search models, datasets, Spaces and papers on the Hugging Face Hub.",
+  "id": "huggingface",
+  "params": [],
+  "runtime": "http",
+  "secrets": [],
+  "spec": {
+   "url": "https://huggingface.co/mcp"
+  },
+  "title": "Hugging Face"
+ },
+ {
+  "auth": "oauth",
+  "category": "productivity",
+  "description": "Notion's hosted MCP server. Sign in with your Notion account; no key.",
+  "id": "notion-remote",
+  "params": [],
+  "runtime": "http",
+  "secrets": [],
+  "spec": {
+   "auth": "oauth",
+   "url": "https://mcp.notion.com/mcp"
+  },
+  "title": "Notion (sign in)"
+ },
+ {
+  "auth": "oauth",
+  "category": "productivity",
+  "description": "Linear issues, projects and comments. Sign in with your Linear account.",
+  "id": "linear",
+  "params": [],
+  "runtime": "http",
+  "secrets": [],
+  "spec": {
+   "auth": "oauth",
+   "url": "https://mcp.linear.app/mcp"
+  },
+  "title": "Linear"
+ },
+ {
+  "auth": "oauth",
+  "category": "productivity",
+  "description": "Jira issues and Confluence pages through Atlassian's remote MCP server.",
+  "id": "atlassian",
+  "params": [],
+  "runtime": "http",
+  "secrets": [],
+  "spec": {
+   "auth": "oauth",
+   "url": "https://mcp.atlassian.com/v1/mcp"
+  },
+  "title": "Atlassian (Jira, Confluence)"
+ },
+ {
+  "auth": "oauth",
+  "category": "code",
+  "description": "Sentry's hosted MCP server. Sign in with your Sentry account; no token.",
+  "id": "sentry-remote",
+  "params": [],
+  "runtime": "http",
+  "secrets": [],
+  "spec": {
+   "auth": "oauth",
+   "url": "https://mcp.sentry.dev/mcp"
+  },
+  "title": "Sentry (sign in)"
+ },
+ {
+  "auth": "oauth",
+  "category": "devops",
+  "description": "Vercel projects, deployments and logs. Sign in with your Vercel account.",
+  "id": "vercel",
+  "params": [],
+  "runtime": "http",
+  "secrets": [],
+  "spec": {
+   "auth": "oauth",
+   "url": "https://mcp.vercel.com"
+  },
+  "title": "Vercel"
+ }
+]

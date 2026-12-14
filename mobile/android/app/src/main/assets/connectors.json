@@ -1,0 +1,1059 @@
+[
+ {
+  "api_base": "https://graph.microsoft.com/v1.0",
+  "api_bases": {},
+  "api_headers": {},
+  "audience": "",
+  "authorize_url": "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
+  "category": "productivity",
+  "client_auth": "none",
+  "client_id_env": "MICROSOFT_OAUTH_CLIENT_ID",
+  "client_secret_env": "",
+  "description": "Outlook mail and calendar, OneDrive and To Do through Microsoft Graph.",
+  "device_url": "https://login.microsoftonline.com/common/oauth2/v2.0/devicecode",
+  "docs_url": "https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade",
+  "domain": "microsoftonline.com",
+  "extra_authorize": {},
+  "header": "Authorization",
+  "header_format": "Bearer {token}",
+  "id": "microsoft",
+  "identity_fields": [
+   "mail",
+   "userPrincipalName",
+   "displayName"
+  ],
+  "kind": "oauth",
+  "operations": [
+   {
+    "base": "",
+    "description": "List recent Outlook messages ($search, $top).",
+    "method": "GET",
+    "name": "mail_list",
+    "params": {
+     "$filter": {
+      "type": "string"
+     },
+     "$search": {
+      "type": "string"
+     },
+     "$top": {
+      "type": "integer"
+     }
+    },
+    "path": "/me/messages",
+    "query": [],
+    "required": [],
+    "safe": false
+   },
+   {
+    "base": "",
+    "description": "Read one Outlook message.",
+    "method": "GET",
+    "name": "mail_get",
+    "params": {
+     "id": {
+      "type": "string"
+     }
+    },
+    "path": "/me/messages/{id}",
+    "query": [],
+    "required": [
+     "id"
+    ],
+    "safe": false
+   },
+   {
+    "base": "",
+    "description": "Send mail: {message: {subject, body: {contentType, content}, toRecipients: [{emailAddress: {address}}]}}.",
+    "method": "POST",
+    "name": "mail_send",
+    "params": {
+     "message": {
+      "type": "object"
+     }
+    },
+    "path": "/me/sendMail",
+    "query": [],
+    "required": [
+     "message"
+    ],
+    "safe": false
+   },
+   {
+    "base": "",
+    "description": "List calendar events ($top, $filter).",
+    "method": "GET",
+    "name": "calendar_events",
+    "params": {
+     "$filter": {
+      "type": "string"
+     },
+     "$top": {
+      "type": "integer"
+     }
+    },
+    "path": "/me/events",
+    "query": [],
+    "required": [],
+    "safe": false
+   },
+   {
+    "base": "",
+    "description": "Create an event (subject, start {dateTime, timeZone}, end, attendees).",
+    "method": "POST",
+    "name": "calendar_create_event",
+    "params": {
+     "attendees": {
+      "items": {
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "end": {
+      "type": "object"
+     },
+     "start": {
+      "type": "object"
+     },
+     "subject": {
+      "type": "string"
+     }
+    },
+    "path": "/me/events",
+    "query": [],
+    "required": [
+     "subject",
+     "start",
+     "end"
+    ],
+    "safe": false
+   },
+   {
+    "base": "",
+    "description": "List files in your OneDrive root.",
+    "method": "GET",
+    "name": "onedrive_files",
+    "params": {},
+    "path": "/me/drive/root/children",
+    "query": [],
+    "required": [],
+    "safe": false
+   },
+   {
+    "base": "",
+    "description": "List your To Do lists.",
+    "method": "GET",
+    "name": "todo_lists",
+    "params": {},
+    "path": "/me/todo/lists",
+    "query": [],
+    "required": [],
+    "safe": false
+   },
+   {
+    "base": "",
+    "description": "List tasks in a To Do list.",
+    "method": "GET",
+    "name": "todo_tasks",
+    "params": {
+     "list_id": {
+      "type": "string"
+     }
+    },
+    "path": "/me/todo/lists/{list_id}/tasks",
+    "query": [],
+    "required": [
+     "list_id"
+    ],
+    "safe": false
+   },
+   {
+    "base": "",
+    "description": "Add a To Do task (title).",
+    "method": "POST",
+    "name": "todo_add",
+    "params": {
+     "list_id": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     }
+    },
+    "path": "/me/todo/lists/{list_id}/tasks",
+    "query": [],
+    "required": [
+     "title",
+     "list_id"
+    ],
+    "safe": false
+   }
+  ],
+  "pkce": true,
+  "read_ops": [
+   "mail_list",
+   "mail_get",
+   "calendar_events",
+   "onedrive_files",
+   "todo_lists",
+   "todo_tasks"
+  ],
+  "registration_url": "",
+  "resource": "",
+  "revoke_url": "",
+  "scope_notes": {
+   "Calendars.ReadWrite": "see and edit your calendar",
+   "Files.Read": "read your OneDrive files",
+   "Mail.Read": "read your mail",
+   "Mail.Send": "send mail as you",
+   "Tasks.ReadWrite": "see and edit To Do"
+  },
+  "scope_sep": " ",
+  "scopes": [
+   "offline_access",
+   "User.Read",
+   "Mail.Read",
+   "Mail.Send",
+   "Calendars.ReadWrite",
+   "Files.Read",
+   "Tasks.ReadWrite"
+  ],
+  "test_method": "GET",
+  "test_path": "/me",
+  "title": "Microsoft 365",
+  "token_path": "",
+  "token_url": "https://login.microsoftonline.com/common/oauth2/v2.0/token",
+  "write_ops": [
+   "mail_send",
+   "calendar_create_event",
+   "todo_add"
+  ]
+ },
+ {
+  "api_base": "https://api.notion.com/v1",
+  "api_bases": {},
+  "api_headers": {
+   "Notion-Version": "2022-06-28"
+  },
+  "audience": "",
+  "authorize_url": "https://api.notion.com/v1/oauth/authorize",
+  "category": "productivity",
+  "client_auth": "client_secret_basic",
+  "client_id_env": "NOTION_OAUTH_CLIENT_ID",
+  "client_secret_env": "NOTION_OAUTH_CLIENT_SECRET",
+  "description": "Search and edit the Notion pages you share with the integration.",
+  "device_url": "",
+  "docs_url": "https://www.notion.so/profile/integrations",
+  "domain": "notion.com",
+  "extra_authorize": {
+   "owner": "user"
+  },
+  "header": "Authorization",
+  "header_format": "Bearer {token}",
+  "id": "notion",
+  "identity_fields": [
+   "name",
+   "bot.owner.user.person.email"
+  ],
+  "kind": "oauth",
+  "operations": [
+   {
+    "base": "",
+    "description": "Search pages and databases by title (query).",
+    "method": "POST",
+    "name": "search",
+    "params": {
+     "page_size": {
+      "type": "integer"
+     },
+     "query": {
+      "type": "string"
+     }
+    },
+    "path": "/search",
+    "query": [],
+    "required": [],
+    "safe": true
+   },
+   {
+    "base": "",
+    "description": "Read a page's properties.",
+    "method": "GET",
+    "name": "page_get",
+    "params": {
+     "page_id": {
+      "type": "string"
+     }
+    },
+    "path": "/pages/{page_id}",
+    "query": [],
+    "required": [
+     "page_id"
+    ],
+    "safe": false
+   },
+   {
+    "base": "",
+    "description": "Read a page's content blocks.",
+    "method": "GET",
+    "name": "blocks",
+    "params": {
+     "block_id": {
+      "type": "string"
+     }
+    },
+    "path": "/blocks/{block_id}/children",
+    "query": [],
+    "required": [
+     "block_id"
+    ],
+    "safe": false
+   },
+   {
+    "base": "",
+    "description": "Append blocks to a page ({children: [...]}).",
+    "method": "PATCH",
+    "name": "page_append",
+    "params": {
+     "block_id": {
+      "type": "string"
+     },
+     "children": {
+      "type": "array"
+     }
+    },
+    "path": "/blocks/{block_id}/children",
+    "query": [],
+    "required": [
+     "children",
+     "block_id"
+    ],
+    "safe": false
+   }
+  ],
+  "pkce": false,
+  "read_ops": [
+   "search",
+   "page_get",
+   "blocks"
+  ],
+  "registration_url": "",
+  "resource": "",
+  "revoke_url": "",
+  "scope_notes": {},
+  "scope_sep": " ",
+  "scopes": [],
+  "test_method": "GET",
+  "test_path": "/users/me",
+  "title": "Notion",
+  "token_path": "",
+  "token_url": "https://api.notion.com/v1/oauth/token",
+  "write_ops": [
+   "page_append"
+  ]
+ },
+ {
+  "api_base": "https://slack.com/api",
+  "api_bases": {},
+  "api_headers": {},
+  "audience": "",
+  "authorize_url": "https://slack.com/oauth/v2/authorize",
+  "category": "chat",
+  "client_auth": "client_secret_post",
+  "client_id_env": "SLACK_OAUTH_CLIENT_ID",
+  "client_secret_env": "SLACK_OAUTH_CLIENT_SECRET",
+  "description": "Read channels and post messages as you in your Slack workspace.",
+  "device_url": "",
+  "docs_url": "https://api.slack.com/apps",
+  "domain": "slack.com",
+  "extra_authorize": {
+   "user_scope": "channels:read,channels:history,chat:write,search:read,users:read"
+  },
+  "header": "Authorization",
+  "header_format": "Bearer {token}",
+  "id": "slack",
+  "identity_fields": [
+   "user",
+   "team"
+  ],
+  "kind": "oauth",
+  "operations": [
+   {
+    "base": "",
+    "description": "List channels.",
+    "method": "GET",
+    "name": "channels",
+    "params": {
+     "limit": {
+      "type": "integer"
+     },
+     "types": {
+      "type": "string"
+     }
+    },
+    "path": "/conversations.list",
+    "query": [],
+    "required": [],
+    "safe": false
+   },
+   {
+    "base": "",
+    "description": "Read recent messages in a channel.",
+    "method": "GET",
+    "name": "history",
+    "params": {
+     "channel": {
+      "type": "string"
+     },
+     "limit": {
+      "type": "integer"
+     }
+    },
+    "path": "/conversations.history",
+    "query": [],
+    "required": [
+     "channel"
+    ],
+    "safe": false
+   },
+   {
+    "base": "",
+    "description": "Search messages.",
+    "method": "GET",
+    "name": "search",
+    "params": {
+     "query": {
+      "type": "string"
+     }
+    },
+    "path": "/search.messages",
+    "query": [],
+    "required": [
+     "query"
+    ],
+    "safe": false
+   },
+   {
+    "base": "",
+    "description": "Post a message as you (channel, text).",
+    "method": "POST",
+    "name": "post",
+    "params": {
+     "channel": {
+      "type": "string"
+     },
+     "text": {
+      "type": "string"
+     }
+    },
+    "path": "/chat.postMessage",
+    "query": [],
+    "required": [
+     "channel",
+     "text"
+    ],
+    "safe": false
+   }
+  ],
+  "pkce": false,
+  "read_ops": [
+   "channels",
+   "history",
+   "search"
+  ],
+  "registration_url": "",
+  "resource": "",
+  "revoke_url": "",
+  "scope_notes": {},
+  "scope_sep": " ",
+  "scopes": [],
+  "test_method": "GET",
+  "test_path": "/auth.test",
+  "title": "Slack",
+  "token_path": "authed_user",
+  "token_url": "https://slack.com/api/oauth.v2.access",
+  "write_ops": [
+   "post"
+  ]
+ },
+ {
+  "api_base": "https://api.github.com",
+  "api_bases": {},
+  "api_headers": {
+   "Accept": "application/vnd.github+json",
+   "X-GitHub-Api-Version": "2022-11-28"
+  },
+  "audience": "",
+  "authorize_url": "https://github.com/login/oauth/authorize",
+  "category": "code",
+  "client_auth": "client_secret_post",
+  "client_id_env": "GITHUB_OAUTH_CLIENT_ID",
+  "client_secret_env": "GITHUB_OAUTH_CLIENT_SECRET",
+  "description": "Your repositories, issues and notifications.",
+  "device_url": "https://github.com/login/device/code",
+  "docs_url": "https://github.com/settings/developers",
+  "domain": "github.com",
+  "extra_authorize": {},
+  "header": "Authorization",
+  "header_format": "Bearer {token}",
+  "id": "github",
+  "identity_fields": [
+   "email",
+   "login",
+   "username",
+   "name"
+  ],
+  "kind": "oauth",
+  "operations": [
+   {
+    "base": "",
+    "description": "List your repositories.",
+    "method": "GET",
+    "name": "repos",
+    "params": {
+     "per_page": {
+      "type": "integer"
+     },
+     "sort": {
+      "type": "string"
+     }
+    },
+    "path": "/user/repos",
+    "query": [],
+    "required": [],
+    "safe": false
+   },
+   {
+    "base": "",
+    "description": "List issues in a repository.",
+    "method": "GET",
+    "name": "issues",
+    "params": {
+     "owner": {
+      "type": "string"
+     },
+     "per_page": {
+      "type": "integer"
+     },
+     "repo": {
+      "type": "string"
+     },
+     "state": {
+      "type": "string"
+     }
+    },
+    "path": "/repos/{owner}/{repo}/issues",
+    "query": [],
+    "required": [
+     "owner",
+     "repo"
+    ],
+    "safe": false
+   },
+   {
+    "base": "",
+    "description": "Your unread notifications.",
+    "method": "GET",
+    "name": "notifications",
+    "params": {},
+    "path": "/notifications",
+    "query": [],
+    "required": [],
+    "safe": false
+   },
+   {
+    "base": "",
+    "description": "Open an issue (title, body).",
+    "method": "POST",
+    "name": "create_issue",
+    "params": {
+     "body": {
+      "type": "string"
+     },
+     "owner": {
+      "type": "string"
+     },
+     "repo": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     }
+    },
+    "path": "/repos/{owner}/{repo}/issues",
+    "query": [],
+    "required": [
+     "title",
+     "owner",
+     "repo"
+    ],
+    "safe": false
+   },
+   {
+    "base": "",
+    "description": "Comment on an issue or pull request.",
+    "method": "POST",
+    "name": "comment",
+    "params": {
+     "body": {
+      "type": "string"
+     },
+     "number": {
+      "type": "string"
+     },
+     "owner": {
+      "type": "string"
+     },
+     "repo": {
+      "type": "string"
+     }
+    },
+    "path": "/repos/{owner}/{repo}/issues/{number}/comments",
+    "query": [],
+    "required": [
+     "body",
+     "owner",
+     "repo",
+     "number"
+    ],
+    "safe": false
+   }
+  ],
+  "pkce": true,
+  "read_ops": [
+   "repos",
+   "issues",
+   "notifications"
+  ],
+  "registration_url": "",
+  "resource": "",
+  "revoke_url": "",
+  "scope_notes": {
+   "notifications": "your notifications",
+   "read:user": "your profile",
+   "repo": "your repositories (including private ones)"
+  },
+  "scope_sep": " ",
+  "scopes": [
+   "repo",
+   "read:user",
+   "notifications"
+  ],
+  "test_method": "GET",
+  "test_path": "/user",
+  "title": "GitHub",
+  "token_path": "",
+  "token_url": "https://github.com/login/oauth/access_token",
+  "write_ops": [
+   "create_issue",
+   "comment"
+  ]
+ },
+ {
+  "api_base": "https://api.todoist.com/api/v1",
+  "api_bases": {},
+  "api_headers": {},
+  "audience": "",
+  "authorize_url": "https://todoist.com/oauth/authorize",
+  "category": "productivity",
+  "client_auth": "client_secret_post",
+  "client_id_env": "TODOIST_OAUTH_CLIENT_ID",
+  "client_secret_env": "TODOIST_OAUTH_CLIENT_SECRET",
+  "description": "Your Todoist tasks and projects.",
+  "device_url": "",
+  "docs_url": "https://developer.todoist.com/appconsole.html",
+  "domain": "todoist.com",
+  "extra_authorize": {},
+  "header": "Authorization",
+  "header_format": "Bearer {token}",
+  "id": "todoist",
+  "identity_fields": [
+   "email",
+   "full_name"
+  ],
+  "kind": "oauth",
+  "operations": [
+   {
+    "base": "",
+    "description": "List active tasks (project_id optional).",
+    "method": "GET",
+    "name": "tasks",
+    "params": {
+     "project_id": {
+      "type": "string"
+     }
+    },
+    "path": "/tasks",
+    "query": [],
+    "required": [],
+    "safe": false
+   },
+   {
+    "base": "",
+    "description": "List projects.",
+    "method": "GET",
+    "name": "projects",
+    "params": {},
+    "path": "/projects",
+    "query": [],
+    "required": [],
+    "safe": false
+   },
+   {
+    "base": "",
+    "description": "Add a task (content, due_string like 'tomorrow 5pm').",
+    "method": "POST",
+    "name": "add_task",
+    "params": {
+     "content": {
+      "type": "string"
+     },
+     "due_string": {
+      "type": "string"
+     },
+     "project_id": {
+      "type": "string"
+     }
+    },
+    "path": "/tasks",
+    "query": [],
+    "required": [
+     "content"
+    ],
+    "safe": false
+   },
+   {
+    "base": "",
+    "description": "Complete a task.",
+    "method": "POST",
+    "name": "close_task",
+    "params": {
+     "task_id": {
+      "type": "string"
+     }
+    },
+    "path": "/tasks/{task_id}/close",
+    "query": [],
+    "required": [
+     "task_id"
+    ],
+    "safe": false
+   }
+  ],
+  "pkce": false,
+  "read_ops": [
+   "tasks",
+   "projects"
+  ],
+  "registration_url": "",
+  "resource": "",
+  "revoke_url": "",
+  "scope_notes": {},
+  "scope_sep": ",",
+  "scopes": [
+   "data:read_write"
+  ],
+  "test_method": "GET",
+  "test_path": "/user",
+  "title": "Todoist",
+  "token_path": "",
+  "token_url": "https://todoist.com/oauth/access_token",
+  "write_ops": [
+   "add_task",
+   "close_task"
+  ]
+ },
+ {
+  "api_base": "https://api.spotify.com/v1",
+  "api_bases": {},
+  "api_headers": {},
+  "audience": "",
+  "authorize_url": "https://accounts.spotify.com/authorize",
+  "category": "media",
+  "client_auth": "none",
+  "client_id_env": "SPOTIFY_OAUTH_CLIENT_ID",
+  "client_secret_env": "",
+  "description": "What's playing, search, playlists and playback control.",
+  "device_url": "",
+  "docs_url": "https://developer.spotify.com/dashboard",
+  "domain": "spotify.com",
+  "extra_authorize": {},
+  "header": "Authorization",
+  "header_format": "Bearer {token}",
+  "id": "spotify",
+  "identity_fields": [
+   "email",
+   "display_name"
+  ],
+  "kind": "oauth",
+  "operations": [
+   {
+    "base": "",
+    "description": "What's playing now.",
+    "method": "GET",
+    "name": "now_playing",
+    "params": {},
+    "path": "/me/player/currently-playing",
+    "query": [],
+    "required": [],
+    "safe": false
+   },
+   {
+    "base": "",
+    "description": "Search (q, type: track,album,artist,playlist).",
+    "method": "GET",
+    "name": "search",
+    "params": {
+     "limit": {
+      "type": "integer"
+     },
+     "q": {
+      "type": "string"
+     },
+     "type": {
+      "type": "string"
+     }
+    },
+    "path": "/search",
+    "query": [],
+    "required": [
+     "q",
+     "type"
+    ],
+    "safe": false
+   },
+   {
+    "base": "",
+    "description": "Your playlists.",
+    "method": "GET",
+    "name": "playlists",
+    "params": {},
+    "path": "/me/playlists",
+    "query": [],
+    "required": [],
+    "safe": false
+   },
+   {
+    "base": "",
+    "description": "Resume or start playback (uris optional).",
+    "method": "PUT",
+    "name": "play",
+    "params": {
+     "uris": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "path": "/me/player/play",
+    "query": [],
+    "required": [],
+    "safe": false
+   },
+   {
+    "base": "",
+    "description": "Pause playback.",
+    "method": "PUT",
+    "name": "pause",
+    "params": {},
+    "path": "/me/player/pause",
+    "query": [],
+    "required": [],
+    "safe": false
+   }
+  ],
+  "pkce": true,
+  "read_ops": [
+   "now_playing",
+   "search",
+   "playlists"
+  ],
+  "registration_url": "",
+  "resource": "",
+  "revoke_url": "",
+  "scope_notes": {},
+  "scope_sep": " ",
+  "scopes": [
+   "user-read-email",
+   "user-read-playback-state",
+   "user-modify-playback-state",
+   "playlist-read-private"
+  ],
+  "test_method": "GET",
+  "test_path": "/me",
+  "title": "Spotify",
+  "token_path": "",
+  "token_url": "https://accounts.spotify.com/api/token",
+  "write_ops": [
+   "play",
+   "pause"
+  ]
+ },
+ {
+  "api_base": "https://api.zoom.us/v2",
+  "api_bases": {},
+  "api_headers": {},
+  "audience": "",
+  "authorize_url": "https://zoom.us/oauth/authorize",
+  "category": "chat",
+  "client_auth": "client_secret_basic",
+  "client_id_env": "ZOOM_OAUTH_CLIENT_ID",
+  "client_secret_env": "ZOOM_OAUTH_CLIENT_SECRET",
+  "description": "Your Zoom meetings: list and schedule.",
+  "device_url": "",
+  "docs_url": "https://marketplace.zoom.us/develop/create",
+  "domain": "zoom.us",
+  "extra_authorize": {},
+  "header": "Authorization",
+  "header_format": "Bearer {token}",
+  "id": "zoom",
+  "identity_fields": [
+   "email",
+   "login",
+   "username",
+   "name"
+  ],
+  "kind": "oauth",
+  "operations": [
+   {
+    "base": "",
+    "description": "List upcoming meetings.",
+    "method": "GET",
+    "name": "meetings",
+    "params": {
+     "type": {
+      "type": "string"
+     }
+    },
+    "path": "/users/me/meetings",
+    "query": [],
+    "required": [],
+    "safe": false
+   },
+   {
+    "base": "",
+    "description": "Schedule a meeting (topic, start_time RFC 3339, duration minutes).",
+    "method": "POST",
+    "name": "create_meeting",
+    "params": {
+     "duration": {
+      "type": "integer"
+     },
+     "start_time": {
+      "type": "string"
+     },
+     "timezone": {
+      "type": "string"
+     },
+     "topic": {
+      "type": "string"
+     }
+    },
+    "path": "/users/me/meetings",
+    "query": [],
+    "required": [
+     "topic"
+    ],
+    "safe": false
+   }
+  ],
+  "pkce": true,
+  "read_ops": [
+   "meetings"
+  ],
+  "registration_url": "",
+  "resource": "",
+  "revoke_url": "",
+  "scope_notes": {},
+  "scope_sep": " ",
+  "scopes": [],
+  "test_method": "GET",
+  "test_path": "/users/me",
+  "title": "Zoom",
+  "token_path": "",
+  "token_url": "https://zoom.us/oauth/token",
+  "write_ops": [
+   "create_meeting"
+  ]
+ },
+ {
+  "api_base": "https://api.dropboxapi.com/2",
+  "api_bases": {},
+  "api_headers": {},
+  "audience": "",
+  "authorize_url": "https://www.dropbox.com/oauth2/authorize",
+  "category": "files",
+  "client_auth": "none",
+  "client_id_env": "DROPBOX_OAUTH_CLIENT_ID",
+  "client_secret_env": "",
+  "description": "Browse and search your Dropbox files.",
+  "device_url": "",
+  "docs_url": "https://www.dropbox.com/developers/apps",
+  "domain": "dropbox.com",
+  "extra_authorize": {
+   "token_access_type": "offline"
+  },
+  "header": "Authorization",
+  "header_format": "Bearer {token}",
+  "id": "dropbox",
+  "identity_fields": [
+   "email",
+   "name.display_name"
+  ],
+  "kind": "oauth",
+  "operations": [
+   {
+    "base": "",
+    "description": "List a folder (path '' is the root).",
+    "method": "POST",
+    "name": "list_folder",
+    "params": {
+     "path": {
+      "type": "string"
+     }
+    },
+    "path": "/files/list_folder",
+    "query": [],
+    "required": [
+     "path"
+    ],
+    "safe": true
+   },
+   {
+    "base": "",
+    "description": "Search files by name or content (query).",
+    "method": "POST",
+    "name": "search",
+    "params": {
+     "query": {
+      "type": "string"
+     }
+    },
+    "path": "/files/search_v2",
+    "query": [],
+    "required": [
+     "query"
+    ],
+    "safe": true
+   }
+  ],
+  "pkce": true,
+  "read_ops": [
+   "list_folder",
+   "search"
+  ],
+  "registration_url": "",
+  "resource": "",
+  "revoke_url": "",
+  "scope_notes": {},
+  "scope_sep": " ",
+  "scopes": [],
+  "test_method": "POST",
+  "test_path": "/users/get_current_account",
+  "title": "Dropbox",
+  "token_path": "",
+  "token_url": "https://api.dropboxapi.com/oauth2/token",
+  "write_ops": []
+ }
+]

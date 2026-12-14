@@ -9,7 +9,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -53,6 +56,7 @@ import com.namma.agent.ui.theme.NammaTheme
  * what it was asked, what it is doing right now, its trail of tool calls and
  * its result. Active runs can be cancelled (that cancels the whole subtree).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RunsStrip(runs: List<SubRun>, onCancel: (String) -> Unit) {
     val t = NammaTheme.tokens
@@ -92,7 +96,9 @@ fun RunsStrip(runs: List<SubRun>, onCancel: (String) -> Unit) {
             }
             AnimatedVisibility(open) {
                 Column(
-                    Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState()).padding(bottom = 10.dp),
+                    // With the keyboard up the strip must leave room for the composer below it
+                    // (phone check 2026-12-14: an open run squeezed the message box to a sliver).
+                    Modifier.heightIn(max = if (WindowInsets.isImeVisible) 140.dp else 380.dp).verticalScroll(rememberScrollState()).padding(bottom = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     orderRuns(runs).forEach { r ->

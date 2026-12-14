@@ -79,6 +79,8 @@ class ServerStore(private val context: Context) {
     private val kDark = stringPreferencesKey("dark")
     private val kAutoSpeak = stringPreferencesKey("auto_speak")
     private val kSpeakNudges = stringPreferencesKey("speak_nudges")
+    private val kAskListens = stringPreferencesKey("ask_listens")
+    private val kPhoneBridge = stringPreferencesKey("phone_bridge")
     private val kTtsVoice = stringPreferencesKey("tts_voice")
     private val kTtsRate = stringPreferencesKey("tts_rate")
     private val kTtsPitch = stringPreferencesKey("tts_pitch")
@@ -94,6 +96,8 @@ class ServerStore(private val context: Context) {
     val autoSpeak: Flow<Boolean> = context.dataStore.data.map { it[kAutoSpeak] == "1" }
     /** Phase 20: read urgent nudges aloud when earbuds or the car are connected (on unless turned off). */
     val speakNudges: Flow<Boolean> = context.dataStore.data.map { it[kSpeakNudges] != "0" }
+    /** Quick Ask starts listening as it opens (long-press, tile, bubble, widget; not Share). On by default. */
+    val askListens: Flow<Boolean> = context.dataStore.data.map { it[kAskListens] != "0" }
     /** Read-aloud voice, speed, pitch and per-language voices (Settings → Voice). */
     val voicePrefs: Flow<com.namma.agent.voice.VoicePrefs> = context.dataStore.data.map { p ->
         com.namma.agent.voice.VoicePrefs(
@@ -129,6 +133,11 @@ class ServerStore(private val context: Context) {
     suspend fun setDark(mode: String) = context.dataStore.edit { it[kDark] = mode }
     suspend fun setAutoSpeak(on: Boolean) = context.dataStore.edit { it[kAutoSpeak] = if (on) "1" else "0" }
     suspend fun setSpeakNudges(on: Boolean) = context.dataStore.edit { it[kSpeakNudges] = if (on) "1" else "0" }
+    suspend fun setAskListens(on: Boolean) = context.dataStore.edit { it[kAskListens] = if (on) "1" else "0" }
+    /** Phase 21.0: the linked agent may use this phone's tools (Settings → Phone). On by default. */
+    val phoneBridge: Flow<Boolean> = context.dataStore.data.map { it[kPhoneBridge] != "0" }
+    suspend fun phoneBridgeNow(): Boolean = context.dataStore.data.first()[kPhoneBridge] != "0"
+    suspend fun setPhoneBridge(on: Boolean) = context.dataStore.edit { it[kPhoneBridge] = if (on) "1" else "0" }
     suspend fun setTtsVoice(name: String) = context.dataStore.edit { it[kTtsVoice] = name }
     suspend fun setTtsRate(rate: Float) = context.dataStore.edit { it[kTtsRate] = rate.toString() }
     suspend fun setTtsPitch(pitch: Float) = context.dataStore.edit { it[kTtsPitch] = pitch.toString() }

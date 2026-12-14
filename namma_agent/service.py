@@ -176,6 +176,9 @@ class NammaAgentService(SetupMixin, ConnectorsMixin):
         # tools.disabled) are excluded from every turn and refused if called.
         disabled_tools = (self.config.get("tools") or {}).get("disabled") or []
         self.registry = registry or ToolRegistry(disabled=disabled_tools)
+        # Phase 21.0: the linked phone's own tools (registered while it's connected).
+        from namma_agent.core.phone_bridge import PhoneBridge
+        self.phone = PhoneBridge(self.registry)
         # Engram is THE memory (docs/MEMORY_SYSTEM_DESIGN.md) — native, in-process.
         # It's resolved lazily (getter) since it's built after the tools register.
         with self.registry.categorize("memory"):

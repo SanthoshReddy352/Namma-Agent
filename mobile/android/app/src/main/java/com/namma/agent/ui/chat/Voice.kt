@@ -32,6 +32,9 @@ class SpeechInput(private val context: Context) {
     var error by mutableStateOf<String?>(null)
 
     private var recognizer: SpeechRecognizer? = null
+    /** Bumped by [cancel] so a cancelled session's late callbacks are ignored. */
+    private var session = 0
+    private var stopRequested = false
 
     val available: Boolean get() = SpeechRecognizer.isRecognitionAvailable(context)
 
@@ -42,15 +45,20 @@ class SpeechInput(private val context: Context) {
     fun start(onText: (text: String, final: Boolean) -> Unit) {
         if (listening) return
         error = null
+        stopRequested = false
+        val mine = ++session
         val r = recognizer ?: SpeechRecognizer.createSpeechRecognizer(context).also { recognizer = it }
         r.setRecognitionListener(object : RecognitionListener {
-            override fun onReadyForSpeech(params: Bundle?) { listening = true }
+            override fun onReadyForSpeech(params: Bundle?) { if (mine == session) listening = true }
             override fun onBeginningOfSpeech() {}
             override fun onRmsChanged(rmsdB: Float) { level = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f) }
             override fun onBufferReceived(buffer: ByteArray?) {}
             override fun onEndOfSpeech() { level = 0f }
             override fun onError(code: Int) {
+                if (mine != session) return
                 listening = false; level = 0f
+                // Stopping on purpose ends the recogniser with ERROR_CLIENT on some phones; not an error to show.
+                if (stopRequested && code == SpeechRecognizer.ERROR_CLIENT) { error = null; return }
                 error = when (code) {
                     SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Didn't catch that — tap the mic and try again."
                     SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Allow microphone access to dictate."
@@ -60,10 +68,12 @@ class SpeechInput(private val context: Context) {
                 }
             }
             override fun onResults(results: Bundle?) {
+                if (mine != session) return
                 listening = false; level = 0f
                 results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.let { onText(it, true) }
             }
             override fun onPartialResults(partial: Bundle?) {
+                if (mine != session) return
                 partial?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
                     ?.takeIf { it.isNotBlank() }?.let { onText(it, false) }
             }
@@ -79,9 +89,19 @@ class SpeechInput(private val context: Context) {
     }
 
     fun stop() {
+        stopRequested = true
         recognizer?.stopListening()
         listening = false
         level = 0f
+    }
+
+    /** Stop and drop what was heard (the user chose to type instead): no result, no error. */
+    fun cancel() {
+        session++
+        recognizer?.cancel()
+        listening = false
+        level = 0f
+        error = null
     }
 
     fun release() {

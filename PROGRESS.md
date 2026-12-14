@@ -33,10 +33,10 @@
 | | |
 |---|---|
 | Version | 2.4.4 (`namma_agent/version.py`; `desktop/package.json` matches) |
-| Test suite | **2,861 passed, 3 skipped** (2026-12-14, Phase 20 open parts: phone/desktop/Telegram nudge surfaces, bills + commute, commitments from chat and notes; desktop shell 53 passed; Android 110 tests, 0 failures, 1 skipped; 2,847 after Phase 20 proactive engine; 2,809 after mail + calendar turn fixes; 2,802 after Quick Ask hand-off + agent screenshots seen as images; 2,795 after Phase 19 completion: image input, sign-in fixes, access key, server self-update, `namma connectors`, think-tag fix; 2,761 after Phase 18 second pass; 2,661 after no code sign-in for Google; 2,660 after Phase 18 first pass: Connector Hub, `test_connectors.py` 53; 2,607 after Phase 17 completed: vault edit, provenance, read-URL exfiltration, 453-case injection suite; Android 90 tests, 0 failures; 2,567 after Phase 17 trust foundation: gate, quote check, hard blocks, taint, vault, canary, audit why, 423-case injection suite; Android 82 tests, 0 failures; 2,070 after Phase 16 complete: live check fixes, phone notice title; Android 78 tests built and run here, 0 failures; 2,066 after Phase 16.9 `automation_history` tool; 2,053 after Phase 16.7 web History UI: web UI 225; Phase 16.4–16.6 + 16.10: notices, auto-pause, catch-up, run API, retention; 2,027 after Phase 16.1–16.3 automation run history; 1,991 after the live check 3 fix: "this reply" kept in the breakdown; 1,990 after background calls in the turn cost, web UI 214; 1,980 after D-8 approval waits out of the headline TTFT, web UI 211; Phase 15 live check 2 fixes: parallel `delegate_task`, sub-agent ₹, approval wait in the TTFT breakdown; web UI 210 passed; 1,975 after the Phase 15 rest: replay, working set, study notes, prices, INR, TTFT breakdown, secret-in-chat check; web UI 209 passed; Android `Phase15Test.kt` +7, not run here; 1,950 after the live-run fix: one secret card per credential; 1,949 after Phase 15 turn quality; web UI 203 passed; 1,895 on 2026-12-12, Linux AppImage glibc floor + installer --cli fallback, #62; 1,883 on 2026-12-11, stable POSIX vault seed + boot bridge hardening, BUG-21, rebased on the Telegram delivery-error tests; 1,874 before the rebase; 1,863 on 2026-11-30, plain-Python test detection; 1,861 after the unclosed question block; 1,860 after core-memory triples; 1,858 after the sub-agent budget floor; 1,856 after the .env BOM fix; 1,855 after the flagged-page fix; 1,853 at release 2.4.1; 1,849 after the 2.4.0 release fixes; 1,848 after Phase 8 round 7; 1,847 after round 6; 1,844 after round 5; 1,843 after round 4: on-device agent, sub-agents on Android, real default model, hosted reconnect; 1,838 after round 3: hosted-agent mode, QR web links, mobile contract test; 1,805 after the Android restyle; 1,801 after Phase 8 gateway + Telegram revamp; 1,777 after Phase 12 round 5; 1,759 after the doubt desk; 1,753 after Phase 12 round 4; 1,747 after round 3; 1,742 after round 2; 1,735 after Phases 12–14 + BUG-20; 1,686 after Phase 11 round 4 + turn errors; 1,682 after round 3; desktop shell 13 passed; 1,669 after round 2; 1,646 after round 1; desktop shell 11 passed; 1,604 at Phase 9 complete: W1-W4 + Phase 10; desktop shell 9 passed; 1,583 at the integration; 1,440 after W1 slice 6; 1,439 after slice 5; 1,437 after slice 4; 1,424 after slice 1; 1,420 after Phase 5/6; 1,312 after Phase 3) |
+| Test suite | **2,875 passed, 3 skipped** (2026-12-14, Phase 25.4–25.8: `test_android_connectors.py` 3, relay app cases; Android 247 tests, 0 failures, 1 skipped; 2,872 after Phase 21.1 round 2: Phase 21.1 round 2: Android 198 tests, 0 failures, 1 skipped with Phase 25.3's files; Phase 21.2 checked on the phone: Android 170 tests, 0 failures, 1 skipped with Phase 25.2's files; Phase 21.2 notifications: phone notification tools are a taint source; Android 153 tests, 0 failures, 1 skipped; 2,871 after Phase 21 round 1: phone-tools bridge `test_phone_bridge.py` 9; Android 145 tests, 0 failures, 1 skipped, with Phase 25.1's files; 2,862 after the phone check of Phases 15–20: watcher retry, reminder honesty; Android 112 tests, 0 failures, 1 skipped after the Quick Ask fixes; 2,861 after Phase 20 open parts: phone/desktop/Telegram nudge surfaces, bills + commute, commitments from chat and notes; desktop shell 53 passed; Android 110 tests, 0 failures, 1 skipped; 2,847 after Phase 20 proactive engine; 2,809 after mail + calendar turn fixes; 2,802 after Quick Ask hand-off + agent screenshots seen as images; 2,795 after Phase 19 completion: image input, sign-in fixes, access key, server self-update, `namma connectors`, think-tag fix; 2,761 after Phase 18 second pass; 2,661 after no code sign-in for Google; 2,660 after Phase 18 first pass: Connector Hub, `test_connectors.py` 53; 2,607 after Phase 17 completed: vault edit, provenance, read-URL exfiltration, 453-case injection suite; Android 90 tests, 0 failures; 2,567 after Phase 17 trust foundation: gate, quote check, hard blocks, taint, vault, canary, audit why, 423-case injection suite; Android 82 tests, 0 failures; 2,070 after Phase 16 complete: live check fixes, phone notice title; Android 78 tests built and run here, 0 failures; 2,066 after Phase 16.9 `automation_history` tool; 2,053 after Phase 16.7 web History UI: web UI 225; Phase 16.4–16.6 + 16.10: notices, auto-pause, catch-up, run API, retention; 2,027 after Phase 16.1–16.3 automation run history; 1,991 after the live check 3 fix: "this reply" kept in the breakdown; 1,990 after background calls in the turn cost, web UI 214; 1,980 after D-8 approval waits out of the headline TTFT, web UI 211; Phase 15 live check 2 fixes: parallel `delegate_task`, sub-agent ₹, approval wait in the TTFT breakdown; web UI 210 passed; 1,975 after the Phase 15 rest: replay, working set, study notes, prices, INR, TTFT breakdown, secret-in-chat check; web UI 209 passed; Android `Phase15Test.kt` +7, not run here; 1,950 after the live-run fix: one secret card per credential; 1,949 after Phase 15 turn quality; web UI 203 passed; 1,895 on 2026-12-12, Linux AppImage glibc floor + installer --cli fallback, #62; 1,883 on 2026-12-11, stable POSIX vault seed + boot bridge hardening, BUG-21, rebased on the Telegram delivery-error tests; 1,874 before the rebase; 1,863 on 2026-11-30, plain-Python test detection; 1,861 after the unclosed question block; 1,860 after core-memory triples; 1,858 after the sub-agent budget floor; 1,856 after the .env BOM fix; 1,855 after the flagged-page fix; 1,853 at release 2.4.1; 1,849 after the 2.4.0 release fixes; 1,848 after Phase 8 round 7; 1,847 after round 6; 1,844 after round 5; 1,843 after round 4: on-device agent, sub-agents on Android, real default model, hosted reconnect; 1,838 after round 3: hosted-agent mode, QR web links, mobile contract test; 1,805 after the Android restyle; 1,801 after Phase 8 gateway + Telegram revamp; 1,777 after Phase 12 round 5; 1,759 after the doubt desk; 1,753 after Phase 12 round 4; 1,747 after round 3; 1,742 after round 2; 1,735 after Phases 12–14 + BUG-20; 1,686 after Phase 11 round 4 + turn errors; 1,682 after round 3; desktop shell 13 passed; 1,669 after round 2; 1,646 after round 1; desktop shell 11 passed; 1,604 at Phase 9 complete: W1-W4 + Phase 10; desktop shell 9 passed; 1,583 at the integration; 1,440 after W1 slice 6; 1,439 after slice 5; 1,437 after slice 4; 1,424 after slice 1; 1,420 after Phase 5/6; 1,312 after Phase 3) |
 | Web UI tests | **286 passed** (2026-12-14, Phase 20 brief card + desktop nudge card; 283 after Phase 20 Tasks view + Proactivity tab; 278 after Quick Ask hand-off fix; 276 after Phase 19 completion: sign-in codes, access key, server update, image attachments; 269 after Phase 19 Quick Ask overlay; 260 after Phase 18 second pass + narrow Settings; 253 after sign-in window fix; 251 after Phase 18: Connectors tab, sign-in card, MCP sign-in; 243 after Phase 17 vault edit; 242 after Phase 17: Rules tab, Vault tab, decision why; 226 after the Phase 16 live check: the gate's reason on a filtered-out run's line; 225 after Phase 16.7; 214 after background calls in the turn cost; 211 after D-8; 210 after Phase 15 live check 2; 209 after the Phase 15 rest; 182 on 2026-12-03, Agentation dev-only toolbar; 2026-11-30, approval wording; 181 before) — `cd namma_agent/webui && npm test` (Vitest + React Testing Library; 179 after Phase 8 round 6; 177 after Phase 8 round 5; 169 after the Android restyle; 168 after Phase 8; 165 before Phase 8; 143 before Phases 12–13; 118 at Phase 9 complete; 106 at the Phase 9 integration; 84 after W1 slice 6; 63 after W1 slice 5; 51 after slice 4; 38 after slice 3; 34 after slice 2; 29 after slice 1) |
 | Run | `python -m namma_agent --server` → http://127.0.0.1:8000 (desktop: `python -m namma_agent`) |
-| Android | `cd mobile/android && ./gradlew assembleDebug testDebugUnitTest` (JAVA_HOME = Android Studio's JBR, JDK 25 in Android Studio 2026.2.3; JDK 26's jlink breaks the build; SDK at `D:\Android\Sdk`; on this 16 GB machine add `--max-workers=1 -Dorg.gradle.jvmargs=-Xmx1536m -Pkotlin.compiler.execution.strategy=in-process`) · **104 unit/screen tests, 0 failures, 1 skipped** (2026-12-13, Phase 19: `AssistTest.kt`, the assistant sheet, routing, manifest; 92 after Phase 18 second pass; 91 after Phase 18: `ConnectorScreensTest.kt`, Settings → Connectors; 90 after Phase 17 completed: `PhoneGateTest.kt`, the phone's Keystore vault and gate; 82 after Phase 17: `PolicyTest.kt`, Rules and Vault screens; 78 after Phase 16.8; 61 before; +1 opt-in live; 58 before the 2026-11-30 reminder fix) · desktop shell 29 · desktop shell **49 passed** (2026-12-13, Phase 19 completion: async clipboard; 47 after Phase 19 `quickask.test.js`; 30 before) |
+| Android | `cd mobile/android && ./gradlew assembleDebug testDebugUnitTest` (JAVA_HOME = Android Studio's JBR, JDK 25 in Android Studio 2026.2.3; JDK 26's jlink breaks the build; SDK at `D:\Android\Sdk`; on this 16 GB machine add `--max-workers=1 -Dorg.gradle.jvmargs=-Xmx1536m -Pkotlin.compiler.execution.strategy=in-process`) · **247 unit/screen tests, 0 failures, 1 skipped** (2026-12-14, Phase 25.4–25.8: `Phase25ProactiveTest` 18, `Phase25ConnectorsTest` 12, `Phase25McpTest` 6, `Phase25MemoryTest` 8, `Phase25SmallToolsTest` 6; 123 earlier on 2026-12-14, with the Quick Ask session's 2 new tests; 122 after Phase 25.0: `Phase25Test.kt` 11, on-device migrations, route modules, inbox, unattended turn; 111 after Quick Ask fixes; 104 on 2026-12-13, Phase 19: `AssistTest.kt`, the assistant sheet, routing, manifest; 92 after Phase 18 second pass; 91 after Phase 18: `ConnectorScreensTest.kt`, Settings → Connectors; 90 after Phase 17 completed: `PhoneGateTest.kt`, the phone's Keystore vault and gate; 82 after Phase 17: `PolicyTest.kt`, Rules and Vault screens; 78 after Phase 16.8; 61 before; +1 opt-in live; 58 before the 2026-11-30 reminder fix) · desktop shell 29 · desktop shell **49 passed** (2026-12-13, Phase 19 completion: async clipboard; 47 after Phase 19 `quickask.test.js`; 30 before) |
 | Phone testing | `python -m namma_agent serve --lan` or `--tunnel cloudflared` → scan the printed QR in the app |
 | Test | `.venv/Scripts/python.exe -m pytest namma_agent/tests -q` (no API key needed) |
 | Lint | `.venv/Scripts/python.exe -m ruff check namma_agent` |
@@ -3417,7 +3417,7 @@ When the user asks for a service that has no preset ("connect my Zoho CRM", "Str
 
 ---
 
-#### Phase 19 — Presence: overlay and screen context [B3, B1] — `[~]` (Windows done and checked live 2026-12-13; Android device check is the owner's)
+#### Phase 19 — Presence: overlay and screen context [B3, B1] — `[~]` (Windows done and checked live 2026-12-13; Android: the Quick Ask sheet and Share seen on a real phone 2026-12-14; long-press assistant, tile, widget and bubble need the owner's own phone settings)
 **Status (2026-12-13, completion pass):** on Windows every item is checked live in the scratch profile with real turns: the window chip, selected text, a screenshot dragged to a region and answered from the image itself (free model: Mistral Large 4 on NVIDIA), follow-ups, hand-off, Escape and a real click outside. Screenshots now reach the model as images (`core/images.py`). The Android assistant and quick surfaces are built and Robolectric-tested; **[!]** this machine has no Android system image or AVD (`emulator -list-avds` is empty), so the device check is the owner's, on a real phone. Not checked on macOS or Linux.
 
 **19.1 Desktop Quick Ask overlay** [B3]
@@ -3440,16 +3440,18 @@ When the user asks for a service that has no preset ("connect my Zoho CRM", "Str
 
 **19.4 Android default assistant** [B1]
 - [~] `assist/AssistService.kt`: `NammaAssistService`, `NammaAssistSessionService`, `NammaAssistSession` (Compose in the session window), with `xml/assist_service.xml` (`supportsAssist`). Android requires an assistant to name a recogniser and makes it the voice input, so `PassThroughRecognitionService` hands dictation to the phone's own recogniser (Google first). Settings → Assistant asks for `ROLE_ASSISTANT` and falls back to Android's assistant page. Manifest resolution tested; not run on a device.
-- [~] The half-sheet over the current app: mic, text, suggestions, the answer in place, Stop / New question / Open in app (`assist/AskSheet.kt`). Screen-tested (`build/screenshots/40_assistant_sheet.png`, `41_assistant_answer.png`).
+- [x] The half-sheet over the current app: mic, text, suggestions, the answer in place, Stop / New question / Open in app (`assist/AskSheet.kt`). Seen on a real phone 2026-12-14 (opened over the home screen: "12 × 12 = 144" in place, Open in app landed in the same chat). Screen-tested (`build/screenshots/40_assistant_sheet.png`, `41_assistant_answer.png`).
 - [~] `onHandleAssist()` reads the `AssistStructure` text; `onHandleScreenshot()` keeps the screenshot. Both stay in memory and are sent only if the user taps **Use screen**, and are dropped when the sheet hides. A `FLAG_SECURE` app gives nothing and the sheet says it can't be shared.
 - [~] Asks go to the paired agent when it's online, else to the on-device agent when the phone has one (`chooseRoute`). End-to-end test against the stand-in agent: screen text and screenshot upload on the first ask, a plain follow-up in the same chat.
-- [!] Manual check on a real phone (owner). This machine has no Android system image or AVD, so it can't be done here.
+- [x] Manual check on a real phone: the owner set the debug build as default assistant (2026-12-14) and long-press opens the sheet over the home screen with "Use screen · POCO Launcher". Owner report: tapping the text box threw the sheet to the top of the screen, leaving a gap above the keyboard (BUG-33, fixed: Android shows the assistant window with `adjust=pan` and overrides a mode set in `onCreate`, so the window was panned for the keyboard and Compose's `imePadding` lifted the sheet again. The mode is now set again after the window shows (`adjust=nothing` confirmed in `dumpsys window`), and if pan still wins the sheet stops lifting itself (`isPan`). A first fix only looked right because the keyboard was already up when the sheet opened.) Checked on the phone: open listening → tap the text box → the sheet sits right on the keyboard.
+- [~] **Starts listening as it opens** (owner request 2026-12-14): long-press, tile, bubble and widget open Quick Ask with the mic on; Share opens to type; tapping the text box stops listening. Settings → Assistant → Quick Ask → "Start listening when it opens" (on by default) asks for the microphone; without it the sheet opens with the keyboard and says how to allow it (seen on the phone). `listensOnOpen()` + test. Checked on the phone after the owner allowed the mic: long-press opens listening (no keyboard), Google's on-device recogniser returns the words, a second long-press opens a fresh sheet listening again (the last answer is cleared unless it's still running). Typing cancels listening silently (BUG-34).
+- [~] Quick Ask in phone-only mode: `chooseRoute` sends asks to the on-device agent when it is the active link (tested with the stand-in agent); not seen on the phone, which needs a model key typed into it.
 
 **19.5 Android quick surfaces** [B1]
 - [~] Quick Settings tile (`AskTileService`), added from Settings → Assistant on Android 13+ (`requestAddTileService`).
 - [~] Home-screen widget: an ask box and a mic, as plain `RemoteViews` rather than Glance (see the decision log). Not done: the "next brief item" line (needs Phase 21's brief) and lock-screen widgets (phones have none since Android 5).
 - [~] Bubble: a Quick Ask bubble from Settings → Assistant (Android 11+). Not done: a bubble per running task.
-- [~] Share target: text, links, images and PDFs open the sheet with the share attached ("Ask Namma Agent"). Resolution tested; not shared on a device.
+- [x] Share target: text, links, images and PDFs open the sheet with the share attached ("Ask Namma Agent"). Seen on a real phone 2026-12-14: shared text lands quoted in the ask box.
 
 **Done when:** Alt+Space on Windows and a long-press on Android both open the assistant
 over another app, with the selected text or screen as context, verified on real devices.
@@ -3457,7 +3459,7 @@ over another app, with the selected text or screen as context, verified on real 
 
 ---
 
-#### Phase 20 — Proactive engine [E1–E4, A6, D6] — `[~]` (all parts built 2026-12-14 and the desktop card seen live; left: the Android surfaces on a real phone — no phone or emulator image here — and the owner's week of real use)
+#### Phase 20 — Proactive engine [E1–E4, A6, D6] — `[~]` (all parts built 2026-12-14; desktop card and the Android surfaces seen on real devices; left: DND and spoken nudge on the owner's phone, BUG-31 push delay, and the owner's week of real use)
 **20.1 Attention budget** [E1]
 - [x] Add `core/attention.py`: a candidate nudge has `urgency`, `relevance`, `confidence`
   and `category`; `score = urgency × relevance × confidence × weight − interruption_cost(context)`.
@@ -3470,7 +3472,7 @@ over another app, with the selected text or screen as context, verified on real 
   The server holds it 20 min unless re-reported, so a silent phone never leaves you muted, and it
   never ends focus you started yourself (`focus_source` "phone" / "you"; Settings shows "Your phone
   is on Do Not Disturb"). Server side checked live (scratch); the Android side is built and
-  unit-tested, not yet seen on a phone.
+  unit-tested; turning Do Not Disturb on is the owner's phone setting, so not seen yet.
 - [x] Decision: `now`, `batch` (next brief) or `drop`, each with a "why" holding the maths.
   Daily push budget (default 6); over budget, the rest batch. A repeat (same dedupe key
   within 24 h) is dropped.
@@ -3515,7 +3517,7 @@ over another app, with the selected text or screen as context, verified on real 
 - [x] Shown as a toast in the web shell, and as a **card in chat** (the empty chat screen shows
   today's brief under 14 h old: first 4 lines, "Show all", dismiss; expanding counts as opened —
   checked live). [~] On the phone: the brief lands in the inbox marked "Brief" and on top of the
-  Tasks screen (built + unit-tested, not seen on a phone).
+  Tasks screen — seen on a real phone 2026-12-14 (first 4 lines, Show all; expanding recorded `opened`).
 - [x] Tests with mocked sources: `test_proactive_engine.py`.
 
 **20.4 Tasks inbox** [A6]
@@ -3524,7 +3526,8 @@ over another app, with the selected text or screen as context, verified on real 
   proposed, commitments, in progress, recently done). `tools/tasks.py` moved onto it (the old
   `tasks.json` is migrated once). [~] **Android Tasks screen** (a ✓ list button on Chats; same
   groups as the web: needs you → Approve / Dismiss, suggested → Accept, commitments → Confirm /
-  Done, in progress → Done; today's brief on top) — built + unit-tested, not seen on a phone.
+  Done, in progress → Done; today's brief on top) — seen on a real phone 2026-12-14: every group,
+  Approve ran the draft's action, Accept / Confirm / Done changed the status on the server.
 - [x] The agent proposes, drafts and progresses tasks (`add_task proposed=true`, `update_task`,
   `propose_action`). **Only the user marks a task done**: `update_task` refuses `done`, the store
   raises `TaskDoneByAgent`, `complete_task`/`remove_task` are approval-gated, and the API's PATCH
@@ -3563,7 +3566,9 @@ over another app, with the selected text or screen as context, verified on real 
   routine) go to a "Time-sensitive" channel — heads-up, shown in full on the lock screen
   (`VISIBILITY_PUBLIC`), filed as a reminder/event — with Useful / Not useful buttons. Decision: no
   Live Update — Android's Live Updates are for ongoing progress (a ride, a delivery), not a one-off
-  nudge. Built + unit-tested, not seen on a phone.
+  nudge. Seen on a real phone 2026-12-14: a reminder posted on `agent_time_sensitive` (importance
+  high, category reminder, public on the lock screen) with both buttons; Useful from the shade
+  recorded `acted` and cleared it; a brief went to `agent_messages` (default, private).
 - [x] **Desktop nudge card** (the Phase 19 overlay idea): when no messaging channel reached you
   and the app window isn't in front, an always-on-top card in the bottom-right (`/nudge`, no focus
   steal) with Open / Why? / 👍 / 👎; urgent ones stay until handled, others close after 12 s (a
@@ -3572,7 +3577,8 @@ over another app, with the selected text or screen as context, verified on real 
   closed; the same brief reached the phone inbox as kind `brief` with its meta.
 - [~] **Spoken nudge only on earbuds or in the car**: a time-sensitive nudge is read aloud when a
   wired/Bluetooth/BLE headset or hearing aid is the output, or the phone is in car mode — never on
-  the speaker; switch in Settings → Notifications (on by default). Built + unit-tested, not heard on a phone.
+  the speaker; switch in Settings → Notifications (on by default). The switch is on the phone
+  (seen 2026-12-14); not heard yet: it needs earbuds or a car connected.
 - [x] Telegram/WhatsApp delivery (now behind the budget); Telegram nudges carry 👍 / 👎 buttons.
 
 **20.8 Draft first, act second** [E4]
@@ -3590,36 +3596,470 @@ Approve on a draft ran its action and closed it; a confirmed commitment became a
 Read-only on the live-test Google profile: the quiet-thread and recent-mail helpers returned
 16 and 13 items; MiniMax M3.1 Flash found no commitments in that day's 13 inbound mails (returned
 `[]`, parsed). Later the same day (synthetic messages, same model) it caught all 4 real promises —
-see 20.6. The desktop card was seen working in the running app (20.7). The Android surfaces are
-built and unit-tested but not seen on a phone: no phone is connected and the SDK here has no
-emulator system image.
+see 20.6. The desktop card was seen working in the running app (20.7). The Android surfaces were
+checked on the owner's phone on 2026-12-14 (below); DND reporting and the spoken nudge wait on the
+owner's phone settings and earbuds.
+
+**Phone check of Phases 15–20 (2026-12-14):** the debug build (`com.namma.agent.debug`, beside
+the owner's app) on the owner's Redmi (Android 16), linked by pairing link over USB
+(`adb reverse`) to a scratch server with its own data and the free NVIDIA Mistral Large 4 model.
+- **15:** reply footer "36.8s to first token · 14,813 tokens (+13,120 cached)" with the 33.7 s
+  approval wait left out; no cost shown for an unpriced free model (intended); a sub-agent turn
+  showed "incl. sub-agents 1,978" and the run card "1 / 40 rounds · 2.0K tokens · budget 40 rounds".
+  The setup-switch card did not show: for Telegram and WhatsApp the agent opened the secure field
+  instead, which suppresses the card by design (the field worked on the phone).
+- **16:** Settings → Routines & watchers: list with last status / next run / success rate, history,
+  run detail with the full error, Retry, All activity with kind filters; the "Automation failed"
+  notice in the inbox. Retry on a watcher wrote no new row: BUG-29, fixed.
+- **17:** Rules: add / remove a rule (labels fixed to name the rule, not its id); "Why? · You
+  approved it" on a gated step; Vault add and edit (the API never returns the password; an edit
+  hint added). The phone's own vault needs on-device mode with a model key typed into the phone,
+  which is the owner's.
+- **18:** Connectors list and Google detail (redirect URL, client ID step). The chat sign-in card
+  did not show: with no OAuth app on the test server the agent used the `gws` command line, which
+  opened Google sign-in in the PC's browser (BUG-32). Real sign-in is the owner's.
+- **19:** Quick Ask sheet, Open in app, Share (above).
+- **20:** Tasks, brief card, inbox "Why:" + Useful / Not useful, the two channels, Useful from the
+  shade, Settings → Notifications → Nudges. A fired reminder took 12 min to reach the shade (the
+  app polls every 15 min): BUG-31. The agent promised "I'll remind you in 3 minutes" with the
+  reminder runner off: BUG-30, fixed.
+- Fixed on the phone too: an expanded sub-agent card squeezed the message box to a sliver while
+  the keyboard was open (now capped at 140 dp with the keyboard up).
+- **Owner's, not done:** set Namma as default assistant and long-press; add the Quick Settings tile,
+  the widget and the bubble; turn on Do Not Disturb (check "Your phone is on Do Not Disturb" in
+  Settings → Proactivity); an urgent nudge with earbuds in; on-device mode and its vault; Google
+  sign-in from the chat card with the OAuth app set up.
 
 ---
 
-#### Phase 21 — Android hands [§5, D5] — `[ ]`
-**21.1 Platform APIs (T1)**
-- [ ] Calendar Provider insert/update (replaces the `calendar_event` intent hand-off).
-- [ ] Contacts lookup.
-- [ ] Alarms (AlarmManager for Namma's own, the clock intent for user alarms).
-- [ ] Media control via `MediaSessionManager`.
-- [ ] DND / ringer mode.
-- [ ] Health Connect read (steps, sleep).
-- [ ] MediaStore photo search.
-- [ ] UsageStats (battery and storage helpers).
-- [ ] Geofences and activity recognition.
+#### Phase 25 — The phone on its own: on-device parity [A4, E0–E4, A2] — `[~]` approved by the owner 2026-12-14 (scope, order and P-1…P-5 → D-9…D-13); 25.0–25.8 built, unit-tested and checked on the phone (2026-12-14); open: the owner's OAuth apps and tokens, D-19
+> Numbered 25 so that 21–24 keep their numbers. It sits here because, if approved, it runs
+> **before** Phase 21: 21.1's Calendar/Contacts/Alarms tools are folded into 25.1–25.3 below.
+> The parity table was made on 2026-12-14 by reading the server
+> (`namma_agent/`), the Android screens (`ui/`) and the on-device agent (`device/`).
+
+**Goal.** In on-device mode (no linked desktop or VPS), the Android app runs the connectors,
+automations, Tasks, nudges, trust gate and memory itself. There is one UI: the existing
+screens keep calling `/api/*`, and `DeviceApi` answers them with the same shapes the server
+uses. Every write or send goes through `PhoneGate`. Every feature has JVM unit tests, and is
+checked on the owner's Redmi (Android 16, debug build `com.namma.agent.debug`).
+
+**What on-device mode has today** (`device/`): chat with BYO model keys (`LlmClient`: Anthropic,
+OpenAI, Google, OpenAI-compatible), sub-agent runs, about 25 phone tools (web search/fetch,
+workspace files, open_url, compose email/SMS, dial, calendar *intent*, alarm/timer intents,
+maps, clipboard, notify, `schedule_reminder` on WorkManager, remember/recall/forget,
+update_todos), the Keystore vault, `PhoneGate` (taint, canary, read-URL exfiltration), one
+built-in persona, and facts. Every other route answers "Not available when the agent runs on
+this phone". **Findings:**
+- `DeviceDb.onUpgrade` is a no-op, so no new table can ship until real migrations exist.
+- `DeviceApi.route` is a single `when` block, and it would grow past readability.
+- There is no headless (no-UI) agent turn for background work.
+- `/api/devices/inbox` returns an empty list, so the inbox screen is empty on the phone.
+
+**Parity table.** "As is" = runs on the phone today or with only routing. "Phone version" = it
+needs Kotlin code, and the "how" column says what with. "Can't" = it can't run on a phone, with the reason.
+
+| Feature (server) | Android screen | On the phone | How |
+|---|---|---|---|
+| Chat, models, sub-agents, uploads, voice in/out | Chat, Settings → Model, Voice | **As is** | Already on-device (`DeviceAgent`, `SpeechRecognizer`, `ReadAloud`) |
+| Vault (Phase 17.5) | Settings → Vault | **As is** | `DeviceVault` (Keystore AES-GCM), same `/api/vault` shapes |
+| Google **Calendar** read/write, **Contacts** | Connectors → Google; chat | **Phone version, no sign-in** | `CalendarContract` + `ContactsContract` (the phone already syncs the Google calendar and contacts). `READ/WRITE_CALENDAR` and `READ_CONTACTS` are asked for at first use. Replaces the calendar intent (21.1) |
+| Google **Gmail**, Drive, Tasks, Docs, Sheets | Connectors → Google; chat sign-in card | **Phone version** | Google's Authorization API (`play-services-auth` `AuthorizationClient.authorize(scopes)`): an access token for the Android OAuth client (package + SHA-1), with no redirect URI, renewed silently by calling it again. Then the same REST operations as `core/connectors/presets.py` over OkHttp. Fallback for phones without Play services: Custom Tabs + PKCE with Google's "iOS"-type client (custom-scheme redirect) |
+| Microsoft 365, Notion, Slack, GitHub, Todoist, Spotify, Zoom, Dropbox | Connectors | **Phone version** | A Kotlin port of `core/connectors/broker.py`: authorization code + PKCE in a Custom Tab (`androidx.browser`) with a `namma://oauth/<id>` deep link, or the https relay (18.4b) for providers that only allow https redirects (Slack, Zoom, Notion). Token exchange over OkHttp. Tokens and BYO client secrets live in `DeviceVault`. Presets come from a generated `assets/connectors.json` (one source: `presets.py`; a test checks they match). Read tools on, write tools off by default, the same as on the server |
+| Remote MCP servers (HTTP + OAuth) | Settings → MCP | **Phone version** | Streamable-HTTP JSON-RPC over OkHttp (SSE included), plus MCP OAuth (RFC 9728 → 8414, DCR) through the same broker. Tools become phone tools, and their output is untrusted (`PhoneGate.UNTRUSTED_TOOLS`) |
+| stdio MCP servers (`npx`, `uvx`, local binaries) | Settings → MCP | **Can't** | Android apps can't spawn Node/Python toolchains. The MCP screen shows only HTTP ones in on-device mode |
+| Reminders | chat; inbox | **Phone version** | `AlarmManager.setExactAndAllowWhileIdle` (exact-alarm permission, inexact fallback, and the reply says which) instead of the WorkManager delay. List and remove them. Local notification, so BUG-31's poll delay doesn't apply |
+| Routines (scheduled prompts) | Settings → Routines & watchers | **Phone version** | SQLite store; an exact alarm wakes an expedited `CoroutineWorker` that runs a **headless agent turn**; result → notification + inbox. Destructive steps in an unattended run become a "needs you" Task (draft first), never auto-run unless the category is "Run on its own" |
+| Watchers (email, calendar, web page, file) | Settings → Routines & watchers | **Phone version** | Periodic WorkManager (15 min floor): Gmail via the connector, calendar via `CalendarContract`, web via fetch + hash, workspace file via mtime/hash. The same retry/auto-pause rules as `core/watchers.py` |
+| Run history, catch-up, auto-pause (Phase 16) | Routines → history, All activity | **Phone version** | `automation_runs` table with the same shapes as `core/automation_runs.py` (`/api/automations/runs*`) |
+| Rules / trust gate (Phase 17) | Settings → Rules; "Why?" | **Phone version** | `PhoneGate` gains the user's rules (allow/ask/never per tool + argument match, port of `policy.decide`) and the phone-relevant hard blocks. `/api/policy` shapes |
+| Audit | Settings → Security | **Phone version** | `audit` table (tool, args digest, verdict, why); `/api/security/overview` |
+| Tasks inbox, `propose_action`, Approve (Phase 20.4/20.8) | Tasks | **Phone version** | `tasks` table + `/api/tasks*`. Approve runs the action through `PhoneGate`. Only the user marks a task done (same rule) |
+| Attention budget, nudges, feedback (20.1/20.2/20.7) | Notifications, Settings → Notifications | **Phone version** | Kotlin port of `core/attention.py` (pure; tests mirror `test_attention.py`). DND is read locally from `NotificationManager`. The calendar cost comes from `CalendarContract`. The Time-sensitive channel and buttons already exist (`work/NudgeAlerts.kt`) |
+| Morning/evening brief, bills (20.3) | Tasks (brief card), inbox | **Phone version** | Exact alarm at 08:00/19:00 → worker. Calendar, unread Gmail, tasks and held nudges, built with no model call. Bills by the same patterns. Weather from Open-Meteo, if the user opts in to sending a location |
+| Quiet-thread follow-ups, commitments (20.5/20.6) | Tasks | **Phone version** (after Gmail) | Gmail connector + a model call with the untrusted-data prompt. A confirmed commitment goes into phone memory |
+| Commute line (20.3) | brief | **Phone version, later** | Nominatim + OSRM over OkHttp, opt-in |
+| Facts | Memory | **As is** (search improved) | Facts table exists; add FTS4 search |
+| Notes, core memory, pending memories | Memory | **Phone version** | SQLite tables + `/api/memory/core`, `/api/memory/pending*` |
+| Engram graph, consolidator | Memory → Graph | **Phone version, large** | Port the graph tables. Extraction and consolidation are model calls on the user's selected model (no hard-coded model), run in a nightly worker on Wi-Fi + charging |
+| Project document RAG (`docindex`) | Learning/Projects upload | **Phone version, partial** | Chunk + SQLite FTS4 (framework SQLite has no FTS5) with BM25 ranking done in Kotlin. txt/md/html now. PDF/DOCX need a parser library (decide when it comes) |
+| Skills (`SKILL.md`) | Settings → Skills | **Phone version** | `skills/` in the workspace, an index in the prompt, `/api/skills` toggle. Skill capture (learning loop) later |
+| Personas | Settings → Persona | **Phone version** | User personas as JSON in DeviceDb; `/api/personas` CRUD; generate with a model call |
+| Weather, news (RSS), Home Assistant, goals | chat | **Phone version, small** | OkHttp; the Home Assistant token goes in the vault |
+| Telegram **outbound** (nudges, brief to your chat) | Settings → Messaging | **Phone version, small** | Bot API `sendMessage` over OkHttp, token in vault |
+| Telegram/Slack/Discord **inbound** bots | Settings → Messaging | **Can't (reliably)** | They need an always-on process. Doze and app standby kill long polls, and push needs a server (D-6: no hosted service) |
+| WhatsApp bridge | Settings → Messaging | **Can't** | `whatsapp_qr` runs a WhatsApp Web client (Node + Chromium) |
+| Signal bridge | — | **Can't** | `signal-cli` (JVM CLI + daemon) |
+| IMAP/SMTP mail (`tools/mail.py`) | chat | **Phone version, optional** | Needs a mail library (Jakarta Mail). The Gmail/Microsoft connectors cover most uses, so it waits until asked |
+| Learning Room (Magister/Paedagogus, study tree, media) | Learn | **Phone version, large, later** | It's model calls plus stores, so it's portable, but it is the biggest port. Recommend it stays a linked-server feature in this phase |
+| Projects coding agent (Faber, shell, git, tests, checkpoints) | Projects | **Can't** | It needs a shell, git, language toolchains and a real file system. Not possible in an Android app sandbox |
+| Shell, desktop file ops, `open_app`, desktop screenshot/OCR | — | **Can't** (phone equivalents elsewhere) | No shell on Android. Phone equivalents: workspace files (have), Quick Ask "Use screen" (have), Hands mode (Phase 21.5) |
+| Visible browser control (Playwright) | — | **Can't** | Needs a desktop Chromium driver. Phone: `web_fetch` + Custom Tabs; cloud browser on own VPS is 24.4 |
+| Network/security tools (ping sweep, port scan, dir enum) | — | **Can't** (by design) | Raw sockets aren't available to apps, and these tools don't belong on a phone |
+| Self-review proposals | Settings → Behavior | **Phone version, later** | Model call over recent turns; low priority |
+| Devices, pairing, gateway, server self-update | Settings → Devices | **Not applicable** | The phone isn't a server for other devices (D-6) |
+
+**Decisions** (proposed as P-1…P-5, approved by the owner 2026-12-14; in §6 as D-9…D-13):
+- **D-9 (P-1) Google on Android uses the Authorization API, not Credential Manager or AppAuth.**
+  Credential Manager returns an identity token, not API scopes. The Authorization API is
+  Google's supported path for an Android-type client, and it needs no redirect URI.
+  New dependency: `play-services-auth`.
+- **D-10 (P-2) Calendar and Contacts use the phone's own providers**, not Google's REST API. They
+  need no sign-in, they work with any account synced to the phone, and they work offline.
+- **D-11 (P-3) Other providers sign in through a Custom Tab with PKCE.** This adds the dependency
+  `androidx.browser`. Google and most providers block sign-in inside a WebView, and a Custom
+  Tab keeps the user's own browser session.
+- **D-12 (P-4) One connector catalogue.** `assets/connectors.json` is generated from `presets.py`,
+  and a test fails if they differ.
+- **D-13 (P-5) Unattended runs on the phone never perform a destructive step on their own.** It
+  becomes a "needs you" Task, unless the user switched that category to "Run on its own".
+  Even then the gate still applies.
+
+**Owner actions `[!]`** (I never type keys, passwords or sign-ins):
+- In the Namma Google Cloud project, create **two Android OAuth clients**:
+  - `com.namma.agent` with the release keystore's SHA-1;
+  - `com.namma.agent.debug` with the debug keystore's SHA-1, which I print from
+    `~/.android/debug.keystore` (it isn't secret).
+- Enable the Gmail, Drive and Tasks APIs.
+- Add your own Google account as a test user. The app is unverified, so Gmail's restricted
+  scopes work only for test users until 18.4a verification.
+- Sign in on the phone yourself.
+- For 25.5: register BYO apps at the providers you want to test (Microsoft first). Redirect URI:
+  `namma://oauth/<id>` (e.g. `namma://oauth/microsoft`) where the provider allows a custom scheme;
+  providers that accept only https redirects need the landing relay deployed (`landing/public/oauth/relay.html`)
+  and its URL saved on the phone. Paste the client ID (and secret where the provider needs one) in
+  Settings → Connectors → the provider on the phone; never in chat. GitHub and Microsoft also offer the
+  device-code sign-in, which needs no redirect at all.
+- For 25.6: MCP servers that ask you to sign in register the app themselves (dynamic registration);
+  ones that don't support it need a client ID pasted the same way.
+- For 25.8: Home Assistant URL + long-lived token, and Telegram bot token + chat ID, go in
+  Settings → Integrations on the phone.
+
+**Order proposed** (each step ends with a phone check, `assembleDebug testDebugUnitTest`, and an update to this file):
+
+**25.0 Foundation** (S–M) — `[x]` done 2026-12-14 (code, unit tests, phone check; the inbox round trip with a real turn waits for the owner's model key)
+- [x] `DeviceDb` versioned migrations (onUpgrade per version, tested on an old-schema DB).
+  → `DeviceDb.MIGRATIONS` (append-only; index i takes version i+1 → i+2), `createV1` frozen as
+  the shipped schema, `onCreate` = v1 + every migration, so fresh and upgraded files match
+  (the test compares `sqlite_master`). Version 2 adds `inbox` and `held_actions`.
+- [x] Split `DeviceApi` into route modules behind the same `route()`.
+  → `device/DeviceRoutes.kt`: `DeviceRequest` + `fun interface DeviceRoutes` (null = not mine);
+  modules `CoreRoutes`, `ChatRoutes`, `MemoryRoutes`, `DeviceSettingsRoutes`, `VaultRoutes`,
+  `InboxRoutes`. Later steps add their own module (connectors, automations, tasks, policy).
+- [x] Headless agent turn (`DeviceAgent.runUnattended`): no UI, with a time limit and the result
+  returned. → An ordinary chat titled after the run; every destructive step, and every step the
+  gate would confirm, is saved as a `held_actions` row instead of asking, even in Auto mode
+  (D-13), and the model is told it waits for the user; a block still blocks; stops after 8 min
+  (`UNATTENDED_TIMEOUT_MS`) with an error turn. Held steps become Tasks in 25.4. `runTurn` now
+  returns a `TurnOutcome`.
+- [x] Local inbox: delivered notifications are stored and served at `/api/devices/inbox`.
+  → `PhoneTools.notifyNow(…, db, kind)` stores before posting (the `notify` tool, reminders,
+  security alerts), server row shape (`id, created, title, body, kind, session_id, meta`), newest
+  first, `after`/`limit`, last 500 kept. With notifications off the `notify` tool now says it's in
+  the inbox instead of failing.
+- Ongoing, not a box: Settings in on-device mode shows each section once its feature lands
+  (`DEVICE_GROUPS`); 25.0 adds none (the bell on Chats already opens the inbox).
+- Tests: `Phase25Test.kt` (11): old-schema upgrade keeps facts/settings and matches a fresh
+  schema; inbox shape, order, `after`, meta → `nudgeMeta`, retention; `notify` with
+  notifications off; route modules + server-only 404; unattended run holds `delete_file` in Auto
+  mode with no approval card, read-only tools still run, time limit, no model; an interactive turn
+  still asks afterwards. Android 122 tests, 0 failures, 1 skipped; APK builds (123 with the Quick Ask session's 2 new tests).
+- [x] Phone check (2026-12-14, owner's Redmi, Android 16, debug build over adb): Servers → "Run the
+  agent on this phone" → Later (no key typed); the bell opens the on-device inbox ("Nothing yet",
+  no error); the new file is at `user_version` 2 with `inbox` and `held_actions`. **Real upgrade:** a
+  version-1 file with one fact, put in place of that fresh, empty file, opened as version 2 with
+  the fact kept and listed on the Memory screen (then forgotten). The app was switched back to the
+  scratch server afterwards; the on-device entry stays for the owner's key.
+  Still open: a `notify`/reminder → inbox round trip needs a model key on the phone (owner); the
+  unattended turn is first exercised on the phone by 25.3's routines.
+
+**25.1 Google first** (M) — `[x]` done 2026-12-14 (code, unit tests, all three phone checks); owed: the release Android OAuth client
+- [x] Calendar + Contacts phone tools (`CalendarContract`, `ContactsContract`). Runtime
+  permission at first use, with a clear message when refused.
+  → `device/PhoneCalendar.kt`: `calendar_events` (Instances, so recurring events expand; from/to/
+  query/max; all-day read in UTC), `calendar_create_event` (destructive: direct insert into the
+  primary writable calendar or one named; all-day as UTC midnights; refused → points to the
+  `add_calendar_event` intent hand-off, which stays), `contacts_lookup` (names, numbers, emails).
+  Manifest: `READ_CALENDAR`, `WRITE_CALENDAR`, `READ_CONTACTS`.
+  → `device/UiBridge.kt`: a tool asks through the app's main screen (`MainActivity` is the host
+  while resumed): an "Allow access?" dialog with the tool's reason, then the system prompt; with no
+  screen (Quick Ask, background) it never asks and the tool says what to allow. Also launches
+  Google's consent sheet. 3-minute answer limit. (The Phase 21 session's photo tool uses it too.)
+- [x] Google sign-in via `AuthorizationClient` (D-9), in Connectors → Google, and on first use from
+  chat (Google's own consent sheet pops up over the chat; no separate card).
+  → `device/GoogleConnector.kt`: `PlayGoogleAuth` (`play-services-auth` 21.5.1; no redirect URI, no
+  client secret on the phone; silent `authorize()` renews tokens; `DEVELOPER_ERROR` explained as the
+  missing Android OAuth client); `ConnectorRoutes` in `DeviceRoutes.kt` answer `/api/connectors`,
+  `PATCH` read/write, `POST …/connect` (`mode: done`), `…/test`, `DELETE` (revokes at Google) in
+  the server's shapes, so `ConnectorScreens.kt` is unchanged.
+- [x] Gmail search/read/send, Drive files and Tasks as phone tools. Send needs write on plus
+  `PhoneGate`, and mail text is untrusted.
+  → Read (on by default): `gmail_unread_count` (exact, INBOX label), `gmail_search` (metadata
+  fetched in parallel), `gmail_read` (text/plain, else HTML → text; attachments named; ids checked),
+  `drive_files` (drive.file scope), `tasks_list`. Write (off by default, destructive):
+  `gmail_send` (RFC 2822, CR/LF stripped from headers, addresses validated), `tasks_add`. A 401
+  retries once with a fresh token; 403 "API not enabled" / missing scope / 429 are explained.
+  `PhoneGate.UNTRUSTED_TOOLS` gains `gmail_search`, `gmail_read`, `drive_files`, `tasks_list`,
+  `calendar_events`. The phone persona lists the new tools.
+- [x] Unit tests: `Phase25GoogleTest.kt` (14): refused permission with no screen; the why-dialog then
+  grant (contacts, duplicates folded); events from a fake calendar provider (timed + all-day,
+  query filter); insert into the primary writable calendar (timed + all-day UTC); helpers; unread
+  count + search (bearer token, encoded query); read plain/HTML/attachments and a bad id; 401 →
+  fresh token, 403 "API not enabled"; first use signs in and stores the account; no screen to sign
+  in; write tools only with Write on, a safe MIME message (no header injection), Read off; tasks due
+  date; the Connectors routes end to end (connect, test, write on, disconnect revokes); the untrusted
+  set. Android **145 tests, 0 failures, 1 skipped** (with the Phase 21 session's tests); APK builds.
+- [x] Settings → Connectors in on-device mode: `Section("connectors", …)` in `DEVICE_GROUPS` plus the
+  `"connectors" -> ConnectorsSettings(nav)` route in the on-device `when` (`SettingsScreens.kt`; two
+  lines, agreed with the Phase 21 session). Checked on the Redmi: the screen lists Google.
+- [~] Phone check (Redmi, Android 16, debug build, on-device mode, NVIDIA
+  `mistralai/mistral-large-4-1t-a52b`; `mistral-large-2-instruct` is retired at NVIDIA since
+  2026-11-15). Owner steps done: Android OAuth client for `com.namma.agent.debug` (debug SHA-1
+  `58:4B:09:79:81:37:DE:9B:5D:A0:01:82:AA:5B:6F:9D:1F:87:E3:09`), APIs, test user, model key, and
+  the Google sign-in (Google's own account sheet opened from Connectors → Google: no
+  `DEVELOPER_ERROR`). Still owed: an Android client for `com.namma.agent` with the release SHA-1.
+  - [x] Connectors → Google → Test: "Gmail answered: 4768 unread in the inbox".
+  - [x] "How many unread emails do I have?" → `gmail_unread_count` → "4,768 unread emails across
+    4,601 conversations — out of 19,085 messages" (the free model took 188 s to its first token).
+  - [x] "What is on my calendar tomorrow?" → the "Allow access?" dialog with the tool's reason →
+    Android's calendar prompt → Allow → two `calendar_events` calls → "Tuesday, 15 December has no
+    events"; next, Thu 17 Dec 15:00–17:30 "Avengers: Doomsday" at Parvi Cinemas (matches the
+    owner's Google Calendar, synced to the phone).
+  - [x] "Send an email to <owner> with subject Namma phone test…" → the "Allow Gmail send?" card
+    (to/subject/body shown) → Allow (once; owner pre-approved mail approvals) → `gmail_send` → Gmail
+    id `1a273a83d7fdba42`; the step's decision is recorded as asked + approved.
+  - [x] Re-checked with calendar access revoked: "Any events on Thursday?" → dialog → prompt → Allow
+    → correct answer (51.8 s to first token). The earlier "missing reply" was not lost: it sat just
+    below the visible area with the keyboard up (the chat list doesn't follow a new reply after a
+    dialog). Minor; the chat screen belongs to the shared UI, noted for the Phase 21 session.
+
+**25.2 Trust parity** (S–M) — `[x]` done 2026-12-14 (checked on the Redmi)
+- [x] Rules in `PhoneGate` plus the Settings → Rules routes.
+  → `device/PhonePolicy.kt`: the port of `policy.py` (facts: recipients, URLs, domains, amounts,
+  paths; `Rule` with tool/connector/domain/recipient/amount constraints and fnmatch globs; most
+  specific wins, a tie goes to the stricter level; `cleanRules`; the two built-in defaults).
+  `PhoneGate.decide` now runs the server's order: canary → hard blocks → rules (else the default)
+  → never → taint → exfiltration → the level, and says which kind of ask it is: `default` (Auto
+  mode and "always here" skip it), `rule` (the user's own ask / only-when-asked: Auto mode doesn't
+  skip it) or `warning` (taint: never skipped). No quote check on the phone (it needs a second
+  model call): "Only when I asked" asks, as on the server with the check off. A user's `auto` rule
+  is the one way an unattended run performs a destructive step (D-13 "Run on its own").
+  `PolicyRoutes` answers `GET`/`POST /api/policy` in the server's shape (+ `quote_check_available:
+  false`, `runs_on: device`, `recent`); rules live in kv `policy_rules`, taint in `policy_taint`.
+  Settings → Rules is in on-device Settings (`SettingsScreens.kt`: the section, the route, the
+  quote toggle hidden when unavailable). Also fixed: on-device Settings → Vault had no route and
+  showed "Not on the phone".
+- [x] The phone-relevant hard blocks: all five categories, the same name and "what to click"
+  patterns as `hard_block.py` (message bodies and queries are never read).
+- [x] Audit table with "Why?": `DeviceDb` migration 2 → 3 adds `audit` (every tool call: args,
+  result, ok, the gate's decision; 2,000 kept). Settings → Rules on the phone lists "Recent
+  decisions"; tapping one opens its "Why?".
+- [x] Tests ported from `test_policy`: `PhonePolicyTest.kt` 17 (defaults, facts, most specific,
+  tie → stricter, domain + amount, never on a read-only tool, validation, globs, rule kinds, every
+  hard-block category, writing about it isn't one, taint beats an auto rule; in the loop: a never
+  rule blocks and the audit says why, an auto rule lets an unattended run act, a user ask rule asks
+  in Auto mode; the Rules routes; the audit shape). `PhoneGateTest` updated (an untainted
+  destructive call is now an explicit `default` ask). `ScreensTest.onDeviceMode` scrolls before
+  tapping Voice (the longer list put it under the nav bar). Android **170 tests, 0 failures, 1
+  skipped** (with the Phase 21 session's tests).
+- [x] Phone check (Redmi, on-device mode, Mistral Large 4): Settings → Rules opened on the phone
+  (taint switch, no quote check, the five hard blocks, both built-ins). The old database upgraded
+  to version 3 in place. A "Never" rule on `remember` blocked "Remember that I like filter coffee"
+  and the audit row says why. But the model retried the call once and then told the user "the save
+  didn't go through on my end". Fixed: the blocked tool result now says the tool did NOT run,
+  that the user's own rule in Settings → Rules blocked it, not to call it again, and to tell the
+  user plainly. After that fix, "Remember that I like masala dosa" made one call, and the reply was
+  "I tried to save that to memory, but it was blocked. You have a rule set in Settings → Rules
+  that says 'never' for saving memories". An "Ask me" rule on `remember` (a tool that normally
+  runs without asking) showed "Allow Remember? … Your rule '…' says ask". Allowed, it saved. The
+  audit row is "You approved it". "Recent decisions" listed all three. Tapping a blocked one
+  opened its "Why?" (level, reason, rule, result). The test rules were removed afterwards. The
+  test fact "Goes to the gym at 6:00 AM" is left in the phone's memory; the owner can delete it.
+  Note: rules added on the screen get generated ids (`rule-mxn1b5pa`), so the "Why?" reads "Your
+  rule 'rule-…'"; the server does the same.
+
+**25.3 Reminders, routines, watchers, run history** (M) — `[x]` done 2026-12-14, checked on the second phone
+- [x] Exact alarms for reminders. `schedule_reminder` moved from a WorkManager delay to a `reminders` table plus
+  one `AlarmManager` alarm for the next reminder or routine (`setExactAndAllowWhileIdle` when "Alarms & reminders"
+  is allowed; otherwise inexact, and the reply says it may be late). The alarm's receiver shows due reminders at
+  once. New: `list_reminders`, `cancel_reminder` (destructive). The receiver also sets the alarm again after a
+  reboot, an app update or a clock change (`RECEIVE_BOOT_COMPLETED`, `SCHEDULE_EXACT_ALARM`). Reminders set by
+  older builds still fire (`ReminderWorker` kept).
+- [x] Routine and watcher stores: DeviceDb migration 3 → 4 (`routines`, `watchers`: one server-shaped JSON record
+  per row; `reminders`; `automation_runs` with the server's columns). `device/Automations.kt` ports the server's
+  routine and watcher runners and tools (`create_/list_/toggle_/delete_/run_*_now`, the same names, schemas and
+  destructive flags). The pure parts are in `AutoSchedule` (next/missed occurrences, due lists, cadence, trigger
+  validation, the gate verdict parser, the failure notice). A routine runs as an unattended turn
+  (`runUnattended`, D-13: a step needing an OK is held, and the result says "Waiting for your OK: …"), in its
+  own chat that later runs continue. Results go to the inbox and a notification. Watchers on the phone:
+  `email` (Gmail through the 25.1 connector, never prompting to sign in in the background), `web` (fetch +
+  SHA-256), `calendar` (`CalendarContract`, only if access was granted), `file` (a glob in the agent's
+  workspace). The "only if it matters" gate is one plain model call (`DeviceAgent.quickAnswer`, the server's
+  prompt, change text treated as data); a gate failure notifies anyway.
+- [x] Workers (`device/AutomationWork.kt`): `AutomationAlarmReceiver` → `AutomationWorker` (expedited: catch-up,
+  reminders, due routines side by side, prune, next alarm) and `WatcherWorker` (periodic, 15 min, Android's floor,
+  only while a watcher is on; so a watcher is checked at most every 15 min on the phone).
+- [x] `automation_runs` with retry, auto-pause and catch-up: the server's statuses and stats (success rate,
+  failures in a row), stale `running` rows cancelled, pruning (200 per automation / 90 days). Auto-pause after 3
+  failed runs in a row with the failure notice. Catch-up records each missed time (up to 10 rows, the rest
+  counted), then `run_once` or `skip`. On the phone a time counts as missed after 20 min (an inexact alarm may
+  be late), not the server's 2 min.
+- [x] The existing Routines & watchers screens work unchanged: on-device Settings lists "Routines & watchers"
+  (`SettingsScreens.kt`), and `AutomationRoutes` answers `/api/routines`, `/api/watchers` (list with run stats,
+  toggle, delete, run), `/api/automations/runs` (filters, paging), `…/runs/{id}` (reply, steps, the gate's "why"
+  from the audit) and `…/retry`. Run and Retry start in the background.
+- [x] Tests: `Phase25AutomationsTest.kt` 19 (schedules, missed times, due lists, cadence floor, trigger
+  validation, gate parser, failure text; in the engine: a recorded and delivered run that keeps its chat, three
+  failures pause it, a success resets the streak, a destructive step is held, catch-up run_once and skip, watcher
+  baseline → gate ignore/notify, gate failure still notifies, check errors recorded once, reminders fire once,
+  the reminder tools, stale/prune, the routes' shapes, the next wake-up). Android **198 tests, 0 failures,
+  1 skipped** (with the Phase 21 session's tests).
+- [x] Checked on the second phone (Redmi Note 5 Pro, Android 9, on-device mode, NVIDIA Mistral Large 4), 2026-12-14:
+  a chat reminder ("in 2 minutes") rang at 17:36:53, exactly when due, through the exact alarm, and left an inbox entry and a run;
+  `create_routine` and `create_watcher` asked first and ran once allowed; Run on the routine (23 s, recall tool) →
+  Notifications + inbox; the **unattended scheduled run** fired from the exact alarm at 17:54:27 and succeeded
+  (next alarm set for 18:09:27); a web watcher baselined, then on `httpbin.org/uuid` the page changed, the gate (one
+  model call, ~30 s) chose notify and the alert reached the notification shade; the periodic `WatcherWorker` ran
+  every 15 min; Activity, per-routine History and run detail (reply, tool calls, "Why was this allowed?",
+  delivery chips, Open transcript) all showed on the phone; Retry reran the routine (as the server does). Auto-pause and catch-up are covered by unit tests
+  only. Found on the phone and fixed: the Routines screen showed a routine's schedule as raw JSON (`{"kind":
+  "interval",…}`; linked mode too, since the server sends an object): `AutomationRow` now shows
+  `AutoSchedule.describe` ("every 15 min", "daily 08:00", "Wed 18:30") — unit-tested, on the phone after the next
+  sideload (`/sdcard/Download/namma-debug-2.apk`). Phone note: this MIUI build refuses `adb shell input`
+  (INJECT_EVENTS; "USB debugging (Security settings)" needs a SIM); `adb shell run-as com.namma.agent.debug input …`
+  works for the app's own window.
+
+**25.4 Tasks, budget, brief, nudges** (M) — `[x]` code + tests 2026-12-14 (`Phase25ProactiveTest.kt` 18); phone check: checked on the Redmi Note 5 Pro 2026-12-14: "Send the brief now" delivered a brief with calendar, 5 unread Gmail, 3 follow-up Tasks, the Mysuru weather line and held items (inbox + notification); Tasks lists the drafted follow-ups with Approve/Dismiss. Not done on the phone: Approve (it would send real mail to third parties; the owner decides) and feedback
+- [x] `attention` port (`device/Attention.kt`: daily budget, quiet hours, focus, Do Not Disturb, Beta-mean weights).
+- [x] Tasks routes + Approve through the gate (`/api/tasks` on the phone; held unattended steps from D-13 are Tasks).
+- [x] Brief worker (morning/evening, "Send the brief now"; weather from 25.8 when a place is set).
+- [x] Bills (due dates from bill mail, in the brief, a nudge two days out).
+- [x] Follow-ups and commitments from Gmail (through the 25.1 connector; commitments are one model call a day).
+- [x] Feedback updates the weights (`/api/proactivity/nudges/{id}/feedback`); Settings → Proactivity on the phone.
+
+**25.5 Connector broker + the other eight presets** (M–L) — `[x]` code + tests 2026-12-14 (`Phase25ConnectorsTest.kt` 12, `test_android_connectors.py` 3, relay cases in `test_connectors.py`); phone check: checked on the phone: Connectors lists Google (connected) and the eight presets as "Needs an OAuth app first"; Microsoft 365 shows the `namma://oauth/microsoft` redirect and the client-ID field. A real sign-in waits for the owner's OAuth apps
+- [x] Custom Tab + PKCE + relay (`device/Connectors.kt` `OAuthBroker`: S256 PKCE, HMAC-signed single-use state, 10-min sealed flows, device-code grant, refresh, revoke; `namma://oauth/<id>` deep link, or the landing relay when `connectors_relay_url` is set — `relay.js` now accepts `namma://oauth/<id>` targets).
+- [x] Generated catalogue (`scripts/gen_android_connectors.py` writes `assets/connectors.json` from `presets.py`, Google left out per D-9; a Python test fails if they drift).
+- [x] Microsoft, Todoist, Spotify, Dropbox, GitHub, Notion, Slack, Zoom: read tools on, write tools off and asking; output untrusted (`connector:<id>` group).
+- [x] Mocked authorization server tests.
+- [!] Signing in for real needs the owner's own OAuth apps (client IDs) at each provider — see "Owner actions".
+
+**25.6 Remote MCP** (M) — `[x]` code + tests 2026-12-14 (`Phase25McpTest.kt` 6); phone check: checked on the phone: DeepWiki added from the catalogue connected live over HTTP with 3 tools. Not tried: a sign-in server (Notion/Linear) end to end
+- [x] HTTP client (`device/DeviceMcp.kt`: Streamable HTTP JSON-RPC, SSE replies, session header; stdio servers can't run on the phone).
+- [x] OAuth (RFC 9728 protected-resource → RFC 8414 / OpenID discovery → RFC 7591 dynamic registration → the 25.5 broker with PKCE and `resource`).
+- [x] Settings → MCP in on-device mode (catalogue of 9 remote presets from `mcp_catalog.json`, "Add by URL", per-server Sign in, tool toggles).
+- [x] Mocked server tests. Every MCP tool's output is untrusted (D-18).
+
+**25.7 Memory and knowledge** (L) — `[x]` code + tests 2026-12-14 (`Phase25MemoryTest.kt` 8; DeviceDb 5 → 6); phone check: checked on the phone: DeviceDb upgraded 5 → 6 on the real phone (FTS4 tables present); a real turn saved "User lives in Mysuru…", and Memory → search "mysore" found it; Core memory tab shows both blocks. Not tried: adding a document through the file picker
+- [x] FTS facts, notes, core and pending memories (FTS4 + BM25 in Kotlin from `matchinfo`; write approval holds the agent's facts as pending; core blocks with the server's budgets; injection screening on every write).
+- [x] Skills and personas (`SKILL.md` drafts the user enables; personas of the user's own, "core" immutable; Settings → Skills / Persona on the phone).
+- [x] Document RAG (txt/md/html; 1,200-char chunks; flagged documents held back until trusted; `docs_search` output untrusted; Memory → Documents tab).
+- [ ] Engram graph: not ported (D-19, proposed; the owner decides). The phone reports no entities and `/api/memory/graph` is empty.
+
+**25.8 Small tools** (S) — `[x]` code + tests 2026-12-14 (`Phase25SmallToolsTest.kt` 6); phone check: checked on the phone: one real turn ran `remember`, `get_weather` (live Open-Meteo: Mysuru, overcast 27.2°C) and `get_news` (live RSS headlines) with Mistral; Settings → Integrations opens. Home Assistant and Telegram wait for the owner's tokens
+- [x] Weather (Open-Meteo geocoder + forecast, keyless, 30-min cache; feeds the brief through `PhoneSources.weather`), news (RSS/Atom, screened, untrusted), Home Assistant (URL + sealed token in Settings → Integrations; state changes ask), goals.
+- [x] Telegram outbound (`telegram_send` to the owner's own chat through their bot; token sealed; asks first).
+
+**Done when:** the owner approves this plan; each step above works from the existing screens
+in on-device mode on the owner's phone, with the linked server switched off; and
+`./gradlew assembleDebug testDebugUnitTest` passes.
+
+---
+
+#### Phase 21 — Android hands [§5, D5] — `[~]` (round 1, 2026-12-14: the phone-tools bridge and the phone controls, checked on the owner's phone; round 2, same day: 21.2 notifications, checked on the phone; round 3: Health Connect, location and movement, checked on a second phone; 21.3 waits (D-17); next: 21.9 daily jobs, then 21.4/21.5)
+**21.0 Phone tools over the link** (added 2026-12-14; D-14, D-15, D-16)
+- [x] The phone's tools were reachable only by the on-device agent (which needs a model key typed
+  into the phone), so in the owner's normal linked mode Phase 21 would have done nothing. Now the
+  app, while connected, sends `phone_hello` with its tools over `/ws`; the server
+  (`core/phone_bridge.py`) registers each as `phone_<name>` (category `phone`, the phone's
+  destructive flag kept) and runs calls as `phone_tool_call` → `phone_tool_result` (90 s limit,
+  for a permission prompt). Only a linked device key may offer tools; the tools go when that
+  socket closes; a newer phone replaces an older one.
+- [x] Owner-only: phone tools are hidden from any non-owner turn and the bridge refuses calls
+  whose message trust isn't owner (covers tool search and parallel calls). Setting changes are
+  destructive → the approval card.
+- [x] Offered: `PlatformTools` (21.1) + the app hand-offs (alarm, timer, map, compose email/SMS,
+  dial, open link, share, clipboard) + `device_info`. Web, files, memory and reminders stay the
+  server's own. Settings → This phone: "Namma can use this phone" (on by default) and the three
+  accesses Android grants (Photos, Do Not Disturb, Usage access) with Allow buttons.
+- [x] Tests: `test_phone_bridge.py` 9 (incl. over the real `/ws`: the desktop's own socket can't
+  offer tools, a device key can, tools go on disconnect), Android `Phase21Test` 8.
+- [x] On the owner's Redmi (free NVIDIA Mistral Large 4 on the scratch server): the app linked 23
+  tools on connect; "sound status and free storage" → `phone_sound_status` + `phone_storage_breakdown`
+  answered with the real ringer, DND, volumes and 137 of 224 GB free; "open the Clock app" →
+  `phone_open_app` brought Clock to the front; "turn on Do Not Disturb" → approval card, Deny →
+  "declined, nothing changed", `zen_mode` still 0.
+- [ ] Works only while the app is connected (no push; same limit as BUG-31). A call while the app is
+  in the background times out with a clear message.
+
+**21.1 Platform APIs (T1)** (`device/PlatformTools.kt`)
+- [→] Calendar Provider, Contacts, Alarms: moved to Phase 25.1–25.3 (owned by that work).
+- [x] Media control: `media_control` (play / pause / next / previous / stop) with media key events
+  through `AudioManager` — works with any player, no special access. `MediaSessionManager` (what's
+  playing, per-app control) needs notification access: comes with 21.2.
+- [x] Volume and DND / ringer: `set_volume` (per stream, % or up/down/mute), `sound_status`,
+  `set_do_not_disturb` (priority / alarms / total), `set_ringer_mode`. The last two are destructive
+  and need Do Not Disturb access, which the tool opens in Settings and says so.
+- [~] MediaStore photo search: `find_photos` (date range, file name, album; it can't see what's in
+  a photo) + `show_photo`. Asks for photo access through the shared `UiBridge` (Phase 25's
+  permission host). Not tried on the phone yet: the photo prompt is the owner's to answer.
+  Play policy note: `READ_MEDIA_IMAGES` needs a declaration on Play; the `play` build may have to
+  use the photo picker instead (21.4).
+- [x] Storage and usage helpers: `storage_breakdown` (free/total, photos/videos/audio/downloads)
+  seen on the phone; `app_usage` (screen time per app, 1–7 days) needs Usage access (opens
+  Settings) — not tried on the phone yet (owner grants it).
+- [x] Apps: `list_apps`, `open_app` (best name match; LAUNCHER `<queries>`, not QUERY_ALL_PACKAGES).
+- [x] Health Connect read (`device/HealthTools.kt`, `connect-client` 1.1.0, owner-approved download):
+  `steps` (per day, 1-30 days, average) and `sleep` (sessions grouped by the morning they ended,
+  1-14 nights), read only. Android 14+: runtime permissions through `UiBridge`; 13 and older:
+  Health Connect is a Play Store app and access is granted inside it (the tool opens it). A
+  `HealthPrivacyActivity` (rationale + `VIEW_PERMISSION_USAGE` alias) is required for Health
+  Connect's permission screen. On the owner's second phone (Redmi Note 5 Pro, Android 9): without
+  Health Connect the tool said so and opened the Play Store; without access it opened Health
+  Connect; with access both read cleanly and said no app writes steps or sleep there.
+- [~] Location (`device/LocationTools.kt`, `play-services-location` 21.4.0, owner-approved):
+  `my_location` (address + coordinates), `add_place_reminder` (an address looked up with
+  `Geocoder`, or `here`; arrive/leave; one geofence, fires once as a notification with the app
+  closed), `list_place_reminders`, `remove_place_reminder`, `current_activity` (Activity
+  Recognition transitions: still/walking/running/cycling/vehicle and since when). Geofences
+  and the movement watch are set again after a reboot or app update (`Rearm`). Place reminders
+  need location "Allow all the time" on Android 10+. On the Note 5 Pro: the in-app "why" then
+  Android's prompt (the first try timed out unanswered at 85 s), `my_location` answered,
+  a reminder was saved and accepted by Play services, listed and removed; movement reported
+  "still" about 2 minutes after the watch started. Not seen on a phone: a place reminder
+  firing (needs leaving the place), and the Android 10+ "all the time" step.
 
 Each tool asks for its runtime permission at first use, explains why, and degrades with a
 clear message when refused. Add a unit test per tool.
 
-**21.2 Notifications (T1+)**
-- [ ] `NotificationListenerService` with a prominent disclosure and per-app allowlist.
-- [ ] Tools: summarize unread notifications per app or group; **reply in place** through
-  the notification's `RemoteInput` action; dismiss.
-- [ ] Replies go through the Phase 17 gate. Notification text is untrusted (taint).
-- [ ] Settings → Phone → Notifications: allowlist, history of what was read.
-- [ ] Tests with fake `StatusBarNotification` objects.
+**21.2 Notifications (T1+)** (`device/NotificationTools.kt`; code + tests 2026-12-14, checked on the owner's phone the same day)
+- [x] `NammaNotificationListener` (`NotificationListenerService`) with a prominent disclosure
+  (a dialog before Android's settings page: what is read, that it goes to the model, codes
+  hidden, how to allow a "restricted setting") and a per-app allowlist (empty by default:
+  nothing is read until the owner picks apps). On the Redmi: disclosure shown, the owner
+  turned access on (an adb-installed build needed no "restricted setting" step), the listener
+  is enabled, and the bridge linked 26 tools.
+- [~] Tools (bridged and on-device): `read_notifications` (allowed apps only, newest first,
+  grouped by app, conversation title + last 4 messages, ids; says how many from other apps
+  were skipped), `reply_to_notification` (in place through the Reply action's `RemoteInput`),
+  `dismiss_notification`. Group summaries and ongoing ones are skipped; one-time codes are
+  hidden (`[code hidden]`). On the phone: with no apps chosen, the tool refused with how to
+  fix it; with apps chosen, "what did I miss?" read 7 notifications from 4 apps, grouped by
+  app with times, and "What it read" logged it. A reply named for the phone tool showed the
+  approval card; Deny left it unsent (the tool never ran). Not tried on the phone: a reply
+  actually sent through `RemoteInput`, and `dismiss_notification`; both would act on the
+  owner's real notifications.
+- [x] Replying and clearing are destructive (approval card). Notification text is untrusted:
+  a warning line heads the result, `read_notifications` is in `PhoneGate.UNTRUSTED_TOOLS`,
+  and over the bridge it's registered as category `phone_untrusted`, a default untrusted
+  category in `core/policy.py`, so the 17.4 taint check covers replies drafted from it.
+- [x] Settings → This phone → Notifications: access row, apps picker, "What it read" history
+  (last 50, clearable). "This phone" is also in the on-device Settings now.
+- [x] Tests: `NotificationToolsTest` 8 (Robolectric, fake `StatusBarNotification`s:
+  messages, MessagingStyle, skipped kinds, codes, RemoteInput fill, summary, allowlist,
+  flags) + `test_phone_bridge.py` taint test.
 
-**21.3 AppFunctions (T2)**
+**21.3 AppFunctions (T2)** — waits (D-17: needs AGP 9.1 + compileSdk 37 first)
 - [ ] Expose Namma's own functions (ask, add task, start routine) through AppFunctions
   so Gemini and other agents can call them.
 - [ ] Track `EXECUTE_APP_FUNCTIONS` availability for calling other apps; add a decision
@@ -3958,6 +4398,13 @@ background, reduced-motion support.
 | BUG-25 | High | Owner report 2026-12-12: sub-agents fail partway. Installed app: 8 of 37 runs ended `partial / step_limit`, all with a parent-chosen budget of 8 steps / 40K tokens; `delegate_task` still returned ok, so the parent redid the work or delegated again; `error` empty; the step counter (tool calls) disagrees with the limit (rounds) | `core/delegation.py`, Runs panel | `[~]` Phase 15.2 (2026-12-13) |
 | BUG-26 | Critical (cost) | Owner report 2026-12-12: after "read this project and understand it", the very next related question re-reads everything and burns the tokens again. `recent_turns(with_actions=True)` keeps only final text + an `[actions]` list; tool results are dropped when the turn ends | `core/memory.py`, `core/agent.py` | `[~]` Phase 15.3 (2026-12-13) |
 | BUG-27 | High | Owner report 2026-12-12: token stats are wrong and there is no cost. The headline leaves out cache reads; sub-agent usage (kind `delegate`) is never added to the turn; background calls aren't attributed; Gemini thinking tokens are likely uncounted; OpenAI-compatible streams without `stream_options` report no usage; no price table | `core/providers/base.py`, `core/usage.py`, `core/agent.py`, providers | `[~]` Phase 15.4 (2026-12-13) |
+| BUG-29 | Medium | Phone check 2026-12-14: Retry (or Run) on a watcher that failed with the same error as last time wrote no history row, while the app said "the newest run shows in History". The "only record a new error" rule against polling floods also swallowed runs by hand | `core/watchers.py` `check_watcher` | `[x]` fixed 2026-12-14: a manual run is always recorded (`test_automation_runs.py`) |
+| BUG-30 | Medium | Phone check 2026-12-14: "Remind me in 3 minutes" → "Done — I'll remind you" while `scheduler.run_in_background` was off, so nothing ever fired | `tools/scheduler.py` `add_reminder` | `[x]` fixed 2026-12-14: the tool result says when nothing will fire it (runner off, or no concrete time) so the reply doesn't promise (`test_reminder_runner.py`) |
+| BUG-31 | Medium | Phone check 2026-12-14: a time-sensitive reminder reached the phone's shade 12 min after it fired. The app polls the inbox every 15 min (WorkManager); there is no push | `work/InboxWorker.kt` | `[ ]` open: needs a push path (FCM, or a kept-alive connection while the phone is on the same network) — owner decision |
+| BUG-32 | Medium | Phone check 2026-12-14: from the phone, "how many unread emails" with no Google OAuth app set up → the agent ran `gws_auth_login`, which opened sign-in in the PC's browser, and said "I've opened the sign-in page in your browser". The Connector Hub sign-in card was never offered | `tools/` gws path, Phase 18 card | `[ ]` open: on a phone turn, prefer the connector card (or say sign-in needs the computer) |
+| BUG-33 | Medium | Owner report 2026-12-14: the long-press Quick Ask sheet jumped to the top of the screen when the text box was tapped, with an empty gap above the keyboard | `assist/AssistService.kt` | `[x]` fixed 2026-12-14 (second try): Android re-applies `adjust=pan` as the assistant window shows; the mode is set again after showing and the sheet skips `imePadding` if pan still wins; checked on the phone (owner reported the first fix didn't hold) |
+| BUG-34 | Medium | Owner report 2026-12-14: "Voice input stopped (error 5)" after tapping the text box while Quick Ask listened. Stopping the recogniser on purpose ends it with ERROR_CLIENT | `ui/chat/Voice.kt` | `[x]` fixed 2026-12-14: typing cancels listening (`SpeechInput.cancel()`, late callbacks ignored), and ERROR_CLIENT after a requested stop isn't shown; checked on the phone |
+| BUG-35 | Medium | Phone check 2026-12-14: long-press with the app not running → the sheet said "Reconnecting to your agent…" for good. It picked the agent before the saved servers were read; a reopened sheet also kept the last answer and didn't listen again | `assist/AskController.kt`, `assist/AssistService.kt` | `[x]` fixed 2026-12-14: waits for `AppState.ready`; each show resets the sheet; checked on the phone from a cold start |
 | BUG-28 | Medium | Owner report 2026-12-12: time to first token is wrong. The clock starts inside `process_turn` (misses transit and same-chat queue wait), and any text through the sink stamps it, including Namma's own planner fence, cards and reflex text | `core/agent.py`, web/Android footers | `[~]` Phase 15.5 (2026-12-13) |
 
 ---
@@ -3966,6 +4413,17 @@ background, reduced-motion support.
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-14 | **D-9: on the phone, Google's Gmail/Drive/Tasks use Google's Authorization API (`play-services-auth`)** | Credential Manager returns an identity token, not API scopes. The Authorization API is Google's supported path for an Android-type OAuth client and needs no redirect URI |
+| 2026-12-14 | **D-10: phone Calendar and Contacts use the phone's own providers** (`CalendarContract`, `ContactsContract`) | No sign-in, any account synced to the phone, works offline |
+| 2026-12-14 | **D-11: other providers sign in on the phone through a Custom Tab with PKCE** (`androidx.browser`) | Google and most providers block sign-in inside a WebView; a Custom Tab keeps the user's browser session |
+| 2026-12-14 | **D-12: one connector catalogue** — the phone's `assets/connectors.json` is generated from `presets.py`, and a test fails if they differ | One source of truth for endpoints, scopes and operations |
+| 2026-12-14 | **D-13: an unattended phone run never performs a destructive step by itself**; it is held for the user (a Task from 25.4) unless the category is "Run on its own", and the gate still applies | Nobody is there to answer an approval card |
+| 2026-12-14 | **D-14: the linked agent reaches the phone through a tools bridge over `/ws`** (`phone_hello` → `phone_<name>` tools; `phone_tool_call` / `phone_tool_result`), owner-only, setting changes destructive | Phase 21's phone tools were otherwise usable only by the on-device agent; the owner's main agent runs on the desktop/VPS |
+| 2026-12-14 | **D-15: build flavors (21.4) wait for Hands mode (21.5)** | Flavors rename every gradle task while two sessions build the same tree; nothing in round 1 needs a Play-restricted permission |
+| 2026-12-14 | **D-16: 21.1's Calendar, Contacts and Alarms are Phase 25.1–25.3's** | Built there for the phone-only app; the bridge offers whatever the phone has |
+| 2026-12-14 | **D-17: 21.3 AppFunctions waits for the AGP 9.1 / compileSdk 37 upgrade**, done as its own change | Every `androidx.appfunctions` release (alpha13 through 1.0.0) declares minCompileSdk 37 and AGP 9.1.0 in its AAR metadata; the app is on AGP 8.13 / SDK 36, and AGP 9 changes the build both sessions share. The owner's Redmi has the `app_function` service but no `cmd app_function` shell, and Gemini calls third-party functions only in a developer preview |
+| 2026-12-14 | **D-18: the phone runs remote MCP servers over HTTP only, and every MCP tool's output is untrusted**; a tool asks first when the server marks it `destructiveHint` and not `readOnlyHint` | The phone can't start stdio processes; a remote server's text is written by someone else, so it taints the turn like web pages and connector output |
+| 2026-12-14 | **D-19 (proposed, waits for the owner's OK): the Engram graph is not ported to the phone** — phone memory is FTS4 + BM25 facts and notes, core blocks, pending approval and documents; `/api/memory/graph` answers empty | Entity extraction is a model call per write and the graph store is large; recall on the phone works without it. Revisit if owners ask for the graph view in on-device mode |
 | 2026-12-13 | A server install updates itself as the service user: `deploy/self-update.sh <tag>` (checked UI download, rollback on any failure), then the agent exits 75 and systemd's `Restart=on-failure` restarts it. No root, no path unit | A root helper would run code from a checkout the agent's own shell tool can write: a privilege escalation. Exit-and-restart works with the existing unit on the VPS |
 | 2026-12-13 | A linked device may start an update (`/api/update/apply` left the device deny-list) | The desktop linked to a server is how the owner manages it; the update only moves to a signed release tag and can't run other code |
 | 2026-12-13 | `GET /api/devices/access-key` echoes only the key the caller presented; the standalone desktop shows none | Lets a user see the key they're signed in with, without ever revealing the owner key to a device; the desktop's per-launch key is never needed by hand |
@@ -4164,6 +4622,22 @@ From `STAND_OUT.md`:
 
 ## 10. Change log
 
+- **2026-12-14 (Phase 25.4–25.8: the rest of on-device parity):** the phone now runs, with no server: proactivity (attention budget, quiet hours, brief, bills, Gmail follow-ups and commitments, Tasks, feedback weights; `device/Attention.kt`, `ProactiveText.kt`, `Proactive.kt`, Settings → Proactivity); the connector broker and the eight presets (`device/Connectors.kt`, PKCE + signed single-use state + device-code grant, `namma://oauth/<id>` deep link and Custom Tab, catalogue generated from `presets.py` by `scripts/gen_android_connectors.py`, relay accepts the app); remote MCP (`device/DeviceMcp.kt`, HTTP + SSE, RFC 9728 / 8414 / 7591 sign-in, Settings → MCP with "Add by URL"); memory and knowledge (`device/DeviceMemory.kt`: FTS4 + BM25 facts, notes, core blocks, pending approval, injection screening, skills, personas, document RAG; DeviceDb 5 → 6; Memory tabs, Settings → Memory / Skills / Persona); small tools (`device/SmallTools.kt`: weather into the brief, news, Home Assistant, goals, Telegram outbound; Settings → Integrations). Decisions D-18 (phone MCP: HTTP only, output untrusted) and D-19 (proposed: no Engram graph on the phone). Tests: Android 247 (0 failures, 1 skipped); Python 2,875 passed, 3 skipped (`.venv`). Checked on the Redmi Note 5 Pro (details under 25.4–25.8). Owed by the owner: OAuth apps for the presets, Home Assistant / Telegram tokens, and the D-19 call. Left on the phone from the check: the fact "User lives in Mysuru…", brief weather place Mysuru, the DeepWiki MCP server.
+- **2026-12-14 (Phase 25.3: checked on the phone):** on the Redmi Note 5 Pro in on-device mode, the reminder rang exactly on time via the exact alarm, the routine ran on its own from its alarm, the web watcher's gate notified on a real change, and History, run detail and Retry worked. Fix from the check: the Routines list shows a routine's schedule in words (`AutoSchedule.describe`) instead of JSON (`MoreScreens.kt`, also in linked mode). Android 198 tests (0 failures, 1 skipped).
+- **2026-12-14 (Phase 25.3: reminders, routines, watchers, run history — code + tests):** `device/Automations.kt` (engine + tools, `AutoSchedule` pure helpers), `device/AutomationWork.kt` (alarm receiver, expedited and periodic workers), DeviceDb 3 → 4 (routines, watchers, reminders, automation_runs), `AutomationRoutes`, on-device Settings → Routines & watchers. Reminders now use exact alarms. Tests: `Phase25AutomationsTest.kt` 19; Android 198 (0 failures, 1 skipped). Phone check pending (USB installs blocked on the second phone).
+- **2026-12-14 (Phase 25.2: trust parity — code + tests):** the phone's gate takes the user's standing rules and the five hard blocks in the server's order (`PhonePolicy.kt`, port of `policy.py` + `hard_block.py`), with `default` / `rule` / `warning` asks; Settings → Rules works on the phone (`/api/policy` on the device) with a "Recent decisions" audit list (DeviceDb 2 → 3 `audit`); on-device Vault route fixed. Tests: `PhonePolicyTest.kt` 17; Android 170 (0 failures, 1 skipped). Checked on the Redmi: a never rule blocks with its "Why?", an ask rule asks for a read-only tool; the blocked tool result was reworded after Mistral retried a blocked call and glossed over it.
+- **2026-12-14 (Phase 25.1 done):** last phone check passed: an approved `gmail_send` from the on-device agent to the owner's address (Gmail id 1a273a83d7fdba42, decision asked + approved); the suspected missing calendar reply was only scrolled out of view under the keyboard. The debug app is linked back to the 8030 scratch server (adb reverse restored). Owed: the release Android OAuth client (`com.namma.agent` + release SHA-1).
+- **2026-12-14 (Phase 25.1: phone check, part 1):** on the Redmi in on-device mode, Google sign-in through the Authorization API works with the owner's new Android OAuth client; Connectors → Google is reachable in on-device Settings (2 lines in `SettingsScreens.kt`); "how many unread emails" (4,768) and "what's on my calendar tomorrow" (permission asked with the why-dialog, then the system prompt) both answered correctly from the phone. Left: the approved send and a possible chat-refresh gap after permission prompts (phone disconnected). Android 145 tests at the time (the Phase 21 session's later run: 153).
+- **2026-12-14 (Phase 21.1 round 2: Health Connect, location, movement):** `device/HealthTools.kt` (`steps`, `sleep`), `device/LocationTools.kt` (`my_location`, place reminders through geofences, `current_activity`), with Health Connect 1.1.0 and Play services location 21.4.0 (downloads the owner approved), a Health Connect privacy screen, three receivers (place reminder, movement, re-arm after reboot/update) and Health / Location / Movement rows in Settings → This phone; the bridge now offers 33 tools. Checked on the owner's second phone (Redmi Note 5 Pro, Android 9, sideloaded because MIUI blocks USB installs without a SIM): steps and sleep read through Health Connect (no data on that phone), location after the owner allowed it, a place reminder saved, listed and removed, and movement reported "still". Fix from the check: the model called `current_activity` three times in a row, so its "just started" answer now says not to call it again yet. 21.3 AppFunctions waits for AGP 9.1 / compileSdk 37 (D-17). A Gradle run that overlapped the other session's left `kotlin-classes/debug` half-deleted while the task said UP-TO-DATE; deleting it fixed the build. Android **198 tests, 0 failures, 1 skipped** (`HealthLocationTest` 9, with Phase 25.3's files); backend unchanged.
+- **2026-12-14 (Phase 21.2: notifications checked on the phone):** on the owner's Redmi with the free model and the scratch server: the disclosure showed, the owner turned on Notification access, and the bridge linked 26 tools. With no apps chosen, `phone_read_notifications` refused with how to fix it; with apps chosen, "what did I miss?" read 7 notifications from 4 apps, grouped by app, and "What it read" logged it. A reply through `phone_reply_to_notification` showed the approval card; Deny left it unsent. Two fixes from what the agent did: with no apps chosen it opened Settings and the release app to fix it itself, so the error now says only the owner can and not to open anything; asked to "reply" to an email notification it went to Gmail (`gmail_list`/`gmail_read` on the owner's own test mail, and the send card was denied), so the reply tool now says to use it rather than an email or chat connector. Not tried on the phone: a reply actually sent, and `dismiss_notification`. Android **170 tests, 0 failures, 1 skipped** (with Phase 25.2's files); backend unchanged.
+- **2026-12-14 (Phase 21.2: notifications — code + tests):** `device/NotificationTools.kt`: a `NotificationListenerService` plus `read_notifications`, `reply_to_notification` (in place through `RemoteInput`) and `dismiss_notification`, for the on-device agent and over the bridge. Only apps on the owner's allowlist (empty by default) are read; one-time codes hidden; group summaries and ongoing ones skipped. Reply and clear ask first; the text is untrusted (warning line, `PhoneGate.UNTRUSTED_TOOLS`, server category `phone_untrusted` added to the default untrusted categories). Settings → This phone gets a disclosure dialog, the apps picker and a "What it read" history, and appears in on-device Settings too. Found by a test: a code followed by a full stop wasn't hidden; fixed. Backend **2,872 passed, 3 skipped**, ruff clean; Android **153 tests, 0 failures, 1 skipped** (`NotificationToolsTest` 8). Not yet checked on the phone: Notification access and the allowlist are the owner's to turn on.
+- **2026-12-14 (Phase 21 round 1: Android hands over the link):** the linked agent can now use the phone (D-14): the app offers its tools over `/ws` (`phone_hello`), the server registers them as `phone_<name>` and calls them (`core/phone_bridge.py`; `server/api.py` only takes tools from a device key; `core/agent.py` hides them from non-owner turns). New phone controls `device/PlatformTools.kt` (21.1): media keys, volume, sound status, Do Not Disturb, ringer, photo search, storage, screen time, list/open apps; photo access through Phase 25's `UiBridge`; Settings → This phone (switch + Photos / DND / Usage access). Tests: `test_phone_bridge.py` 9, `Phase21Test.kt` 8. Backend **2,871 passed, 3 skipped**, ruff clean; Android **145 tests, 0 failures, 1 skipped**. On the owner's Redmi with the free model: 23 tools linked; sound status + storage answered from the phone; Clock opened; DND asked first and Deny left it off. Not tried on the phone: find_photos and app_usage (the owner grants those accesses). Next: 21.2 notifications. Phase 20 stays code-complete with owner-side checks left.
+- **2026-12-14 (Phase 25.1: Google first — code + tests):** on-device Calendar and Contacts from the phone's providers (`PhoneCalendar.kt`: `calendar_events`, `calendar_create_event`, `contacts_lookup`), asked at first use through a new `UiBridge` (why-dialog on `MainActivity`, then the system prompt; never from the background). Google through the Authorization API (`GoogleConnector.kt`, `play-services-auth` 21.5.1, D-9): Gmail unread count/search/read/send, Drive files, Tasks list/add; read on and write off by default; writes destructive; mail, files, tasks and calendar output untrusted in `PhoneGate`; Settings → Connectors works on the phone through `ConnectorRoutes`. Tests: `Phase25GoogleTest.kt` 14. Counts: Android 145 (0 failures, 1 skipped; includes the Phase 21 session's tests), APK builds; backend unchanged. Not checked on the phone: needs the owner's Android OAuth client (debug SHA-1 recorded under 25.1), APIs, test user and a model key on the phone; the Connectors entry in on-device Settings waits on the other session's file.
+- **2026-12-14 (Phase 25.0: on-device groundwork):** owner approved Phase 25's scope and order; P-1…P-5 recorded as D-9…D-13. `DeviceDb` gets numbered migrations (v2: `inbox`, `held_actions`); `DeviceApi` routes split into modules (`device/DeviceRoutes.kt`); `DeviceAgent.runUnattended` runs a headless turn that holds every destructive or confirm-worthy step for the user (D-13) with an 8-min limit; notifications from the on-device agent (notify, reminders, security alerts) are kept in a local inbox served at `/api/devices/inbox`. Tests: `Phase25Test.kt` 11. Counts: Android 123 (0 failures, 1 skipped; includes the Quick Ask session's 2 new tests), APK builds; backend unchanged. Phone: on-device inbox opens, the database is at version 2, and a real version-1 file upgraded with its fact kept (Memory screen).
+- **2026-12-14 (Phase 25 proposed: the phone on its own):** parity table of server features vs the on-device agent (runs as is / phone version and how / can't and why), five proposed decisions (P-1 Google Authorization API, P-2 phone Calendar/Contacts providers, P-3 Custom Tab + PKCE, P-4 one connector catalogue, P-5 no unattended destructive steps), owner actions (two Android OAuth clients: release and debug SHA-1) and the order 25.0–25.8, Google first. Found: `DeviceDb.onUpgrade` is a no-op, so migrations come first. Waiting for the owner's OK; no code changed, counts unchanged.
+- **2026-12-14 (Quick Ask fixes, round 2):** owner reports: BUG-33 came back (the first fix only held when the keyboard was up from the start; Android re-applies `adjust=pan` on show — now set again after show, with an `isPan` fallback), BUG-34 "error 5" when typing during listening (now a silent cancel), BUG-35 cold-start "Reconnecting" and a reopened sheet keeping the old answer. All checked on the owner's phone with the mic allowed. Built from a separate worktree because the Phase 25 session's in-progress `device/` work didn't compile yet. Android 112 tests (0 failures, 1 skipped).
+- **2026-12-14 (Quick Ask on the phone):** BUG-33 fixed (the long-press sheet jumped to the top with the keyboard up; checked on the phone). Quick Ask now starts listening as it opens from long-press, tile, bubble or widget (Settings → Assistant → Quick Ask, on by default, asks for the mic; Share still opens to type). `listensOnOpen()` + test. Android 111 tests (0 failures, 1 skipped), APK builds. Backend unchanged.
+- **2026-12-14 (phone check of Phases 15–20):** the debug build on the owner's Redmi (Android 16) against a scratch server over USB; results per phase under Phase 20. Fixed: BUG-29 (watcher Retry wrote no history row), BUG-30 (reminder promised with the runner off), the sub-agent card squeezing the message box with the keyboard up, rule labels showing an internal id, the vault edit form looking empty. Opened: BUG-31 (phone nudges up to 15 min late: polling, no push), BUG-32 (Google sign-in from the phone opens the PC browser; no connector card). Owner-side still: default assistant, tile, widget, bubble, DND, spoken nudge, on-device vault, real Google sign-in. Counts: backend 2,862 passed, 3 skipped; Android 110 (0 failures, 1 skipped), APK builds. Real `data/` and `~/.namma_agent` unchanged; the `gws` CLI sign-in is machine-wide, so the scratch turn reached real Gmail (count only).
 - **2026-12-14 (Phase 20: desktop card seen live):** a scratch desktop app (own userData + data dir, a scratch linked-device key to call the API) showed the nudge card bottom-right for a brief while the window was behind; 👎 recorded `not_useful` and the card closed; the phone-inbox copy carried its meta. `npm test` in `desktop/` now includes `nudgecard.test.js`. Real `data/`, `~/.namma_agent` and the installed app's folder unchanged. Left for Phase 20: the Android surfaces on a real phone, and the owner's week of use.
 - **2026-12-14 (Phase 20: the open parts):** nudges now carry their id, why and urgency to every surface (the id is assigned before delivery). Phone: the device inbox stores it as `meta` (kind nudge/brief; old stores migrate); Android shows Useful / Not useful buttons, a tap counts as opened and opens Tasks or the inbox, urgent ones go to a new Time-sensitive channel (heads-up, full on the lock screen), and are read aloud only on earbuds/headset or in car mode (Settings → Notifications switch); the app reports Do Not Disturb every poll and on foreground (`POST /api/proactivity/device`, 20-min lapse, separate from your own focus); a new Tasks screen with today's brief on top; inbox marks briefs. Desktop: `desktop_nudge` → a bottom-right always-on-top card (`/nudge`) when no messaging channel reached you and the window isn't in front. Telegram: 👍 / 👎 buttons under a nudge feed the budget. Web: today's brief as a card on the empty chat; toast actions and opening an automation run (nudge ↔ run id) count as opened. Brief: bills due from Gmail (pattern-parsed due date + amount; nudge 2 days before) and an opt-in commute line (OSM Nominatim + OSRM, straight-line fallback). Commitments also from your own chat messages and notes; due phrases like "before the 20th". Declined: quiet-thread follow-ups from Telegram/WhatsApp (those are your chats with the assistant). Live: scratch UI showed the brief card with synthetic bills, expand → opened, phone DND → "Your phone is on Do Not Disturb"; MiniMax caught 4/4 synthetic promises (mail ×2, chat, note) and ignored a newsletter and an injection. The first Android build failed on a stale Kotlin incremental cache (every error a missing same-package symbol); `-Pkotlin.incremental=false` built clean. Not seen on a real phone or in the running desktop app; the owner's week of use is still open. Tests: `test_nudge_delivery.py` 6, engine +5, API +2, web +3, desktop `nudgecard.test.js` 4, Android `NudgesTest` 6. Counts: backend 2,861 passed, 3 skipped; web 286; desktop shell 53; Android 110 (0 failures, 1 skipped), APK builds; ruff clean.
 - **2026-12-14 (Phase 20: proactive engine — backend + web):** every proactive message now goes through an attention budget (`core/attention.py`, store `core/proactive_store.py`): scored urgency × relevance × confidence × learned weight − interruption cost (meeting from the Google calendar, focus, quiet hours, recent dismissals), then sent now, held for the brief, or dropped, with the maths in a "why"; 6 pushes a day by default; reminders bypass it. Routines, watchers, reminders and Learning Room nudges route through it. `core/proactive.py`: morning/evening brief (calendar, unread mail, tasks, commitments, weather, everything held), Gmail quiet-thread follow-ups (≤ 3 a day, questions first — a real mailbox had 16 at once), commitment extraction from mail (untrusted-data prompt; confirmed ones become Engram event nodes). Tasks inbox: `tools/tasks.py` moved onto the store (old `tasks.json` migrated once), the agent can propose/progress but never mark done, `propose_action` drafts with one-tap Approve through the Phase 17 gate, "run on its own" categories. API `/api/proactivity*`, `/api/tasks*`, `nudge` event. Web: Tasks page (sidebar), Settings → Proactivity, nudge toast. Fixed on the way: a draft made inside a routine run was treated as watched (routine turns have a session) — now announced. Live (scratch instance): why on every nudge, brief folded both held nudges, feedback moved a weight 1.0 → 0.5, Approve ran a draft and closed it, a confirmed commitment became an Engram node; read-only on the live-test Google profile the new Gmail helpers returned 16 / 13 items and MiniMax M3.1 Flash returned `[]` for that day's mail. Not done: Android (DND signal, Tasks view, lock-screen card), desktop overlay toast, spoken nudges, commute/bills in the brief, follow-ups from messages, a week of real use. Tests: `test_attention.py` 12, `test_proactive_sources.py` 4, `test_proactive_engine.py` 9, `test_tasks_inbox.py` 9, `test_proactivity_api.py` 4, web `proactivity.test.jsx` 4. Counts: backend 2,847 passed, 3 skipped; web UI 283 passed, build OK; ruff clean.

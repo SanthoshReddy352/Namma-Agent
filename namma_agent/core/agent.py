@@ -1244,6 +1244,11 @@ class Agent:
                              "actions": planner.actions})
             if setup_mode and planner.tools is not None:
                 tool_defs = [d for d in tool_defs if d["name"] in planner.tools]
+        if trust != "owner":
+            # Phase 21.0: the linked phone's tools are the owner's alone (the bridge
+            # also refuses them at call time).
+            tool_defs = [d for d in tool_defs
+                         if not str(getattr(self.registry.get(d["name"]), "category", "") or "").startswith("phone")]
         if untrusted:
             # Same rule as sub-agents: no destructive tools without an owner to
             # approve them. Stripped from the model's view here, and declined at

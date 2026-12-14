@@ -26,7 +26,10 @@ class PhoneGateTest {
     @Test fun whatTheUserTypedPasses() {
         val v = PhoneGate.decide("delete_file", true, jsonOf("path" to "/sdcard/Download/notes.txt"), page,
             listOf("delete /sdcard/Download/notes.txt please"), "")
-        assertEquals("allow", v.outcome)
+        // Phase 25.2: no taint, so only the built-in "destructive tools ask" applies (Auto mode may skip it).
+        assertEquals("ask", v.outcome)
+        assertEquals("default", v.kind)
+        assertTrue(v.taint.isEmpty())
     }
 
     @Test fun aFetchBuiltToCarryDataOutAsks_aCopiedLinkDoesNot() {

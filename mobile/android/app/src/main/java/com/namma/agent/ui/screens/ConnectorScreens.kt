@@ -175,13 +175,18 @@ internal fun ConnectorsSettings(nav: Nav) {
     var disconnecting by remember { mutableStateOf<Pair<String, String>?>(null) }
     var label by remember { mutableStateOf("") }
     var clientId by remember { mutableStateOf("") }
+    var clientSecret by remember { mutableStateOf("") }
+    // Back from a browser sign-in: show the new account.
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { data.reload() }
 
     fun startSignIn(c: JsonObject, useDevice: Boolean) {
         actions.run(after = { data.reload() }) { api ->
             val r = api.post("/api/connectors/${enc(c.s("id"))}/connect", jsonOf("label" to label, "device" to useDevice))
             if (!r.b("ok")) throw IllegalStateException(r.s("error").ifBlank { "Couldn't start the sign-in" })
             when (r.s("mode")) {
-                "redirect" -> runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(r.s("authorize_url")))) }
+                // Phase 25.5 (D-11): a Custom Tab, so the sign-in returns to the app (namma://oauth/…); a plain browser otherwise.
+                "redirect" -> runCatching { androidx.browser.customtabs.CustomTabsIntent.Builder().build().launchUrl(ctx, Uri.parse(r.s("authorize_url"))) }
+                    .recoverCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(r.s("authorize_url")))) }
                 "device" -> device = c.s("id") to r
             }
         }
@@ -251,7 +256,14 @@ internal fun ConnectorsSettings(nav: Nav) {
                         DeskButton("Save client ID", enabled = clientId.isNotBlank()) {
                             actions.run("Saved", after = { data.reload(); open = null }) { it.patch("/api/connectors/${enc(id)}", jsonOf("client_id" to clientId.trim())) }
                         }
-                        if (c.s("client_secret_env").isNotBlank() && c.s("client_auth") != "none")
+                        if (c.s("runs_on") == "device" && c.s("client_auth") != "none") {
+                            // On the phone the secret is sealed by the Keystore (Phase 25.5); the owner types it.
+                            OutlinedTextField(clientSecret, { clientSecret = it }, label = { Text(if (c.b("has_secret")) "Client secret (saved)" else "Client secret") },
+                                singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                            DeskButton("Save client secret", enabled = clientSecret.isNotBlank()) {
+                                actions.run("Saved", after = { data.reload(); open = null; clientSecret = "" }) { it.patch("/api/connectors/${enc(id)}", jsonOf("client_secret" to clientSecret.trim())) }
+                            }
+                        } else if (c.s("client_secret_env").isNotBlank() && c.s("client_auth") != "none")
                             Text("Then save the client secret (${c.s("client_secret_env")}) in Settings → Security → Keys.",
                                 style = MaterialTheme.typography.bodySmall, color = t.fgMuted)
                     } else {

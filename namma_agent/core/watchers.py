@@ -359,8 +359,9 @@ class WatcherRunner:
         Run history (Phase 16): a check that fired is recorded with the gate's
         decision and reason (``ignore`` → ``gated_out``); a check error is
         recorded as ``failed`` when it differs from the previous result (a broken
-        watcher polled every minute must not flood the history). Quiet polls only
-        bump ``quiet_checks``."""
+        watcher polled every minute must not flood the history) or when it was run
+        by hand (Run / Retry promise a new row). Quiet polls only bump
+        ``quiet_checks``."""
         from namma_agent.core.automation_runs import maybe_pause
 
         now = time.time() if now is None else now
@@ -377,7 +378,7 @@ class WatcherRunner:
                 return "baseline"
             if note:
                 result = f"check error: {note}"[:300]
-                if watcher.get("last_result") != result:
+                if watcher.get("last_result") != result or trigger == "manual":
                     with self.recorder.run("watcher", watcher.get("id"), name,
                                            trigger=trigger) as run:
                         run.fail(result)

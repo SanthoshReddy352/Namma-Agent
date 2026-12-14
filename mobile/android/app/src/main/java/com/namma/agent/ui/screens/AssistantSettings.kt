@@ -32,6 +32,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import com.namma.agent.LocalApp
 import com.namma.agent.assist.QuickSurfaces
 import com.namma.agent.ui.Nav
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import com.namma.agent.ui.components.ListRow
 import com.namma.agent.ui.components.RowGroup
 import com.namma.agent.ui.components.SectionLabel
@@ -73,6 +76,14 @@ internal fun AssistantSettings(nav: Nav) {
                else "Allow notifications for this app to use the bubble."
     }
 
+    val scope = rememberCoroutineScope()
+    val listens by app.store.askListens.collectAsState(initial = true)
+    var micOk by remember { mutableStateOf(ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) }
+    val mic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        micOk = ok
+        if (!ok) note = "Without the microphone, Quick Ask opens with the keyboard instead."
+    }
+
     SubScreen("Assistant", nav) {
         LazyColumn(contentPadding = PaddingValues(bottom = 40.dp)) {
             item {
@@ -92,6 +103,21 @@ internal fun AssistantSettings(nav: Nav) {
                             }) { Text("Make default") }
                         },
                         onClick = { openSettings() }, onClickLabel = "Open Android's assistant settings")
+                }
+            }
+            item { SectionLabel("Quick Ask") }
+            item {
+                RowGroup {
+                    ToggleRow("Start listening when it opens", listens,
+                        if (listens && !micOk) "Needs the microphone: tap to allow" else "Speak right away; tap the text box to type instead. Share always opens with the keyboard.") { v ->
+                        scope.launch { app.store.setAskListens(v) }
+                        if (v && !micOk) mic.launch(Manifest.permission.RECORD_AUDIO)
+                    }
+                    if (listens && !micOk) {
+                        HorizontalDivider(Modifier.padding(start = 20.dp), color = t.borderSoft)
+                        ListRow("Allow the microphone", "So Quick Ask can listen as it opens", T.Microphone,
+                            onClick = { mic.launch(Manifest.permission.RECORD_AUDIO) })
+                    }
                 }
             }
             item { SectionLabel("Quicker ways in") }

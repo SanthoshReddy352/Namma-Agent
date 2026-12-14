@@ -2639,13 +2639,15 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
         # awkward from browsers). 4401 = our "unauthorized" close code.
         # The desktop shell injects X-Namma-Token on every request to its
         # backend (including this upgrade), so the page never holds the token.
-        if authorize(service, _auth_token(),
-                     supplied_token(websocket.headers, websocket.query_params),
-                     is_remote(websocket.client, websocket.headers),
-                     client_address(websocket.client, websocket.headers)) is None:
+        principal = authorize(service, _auth_token(),
+                              supplied_token(websocket.headers, websocket.query_params),
+                              is_remote(websocket.client, websocket.headers),
+                              client_address(websocket.client, websocket.headers))
+        if principal is None:
             await websocket.close(code=4401)
             return
         await websocket.accept()
+        conn = object()  # this socket, for the phone bridge
         loop = asyncio.get_running_loop()
         outgoing: asyncio.Queue = asyncio.Queue()
 
@@ -2727,9 +2729,23 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
                     push({"type": "stop_speaking"})  # barge-in: cancel browser TTS
                 elif mtype == "ping":
                     push({"type": "pong"})
+                elif mtype == "phone_hello":
+                    # Phase 21.0: only a linked phone (its own device key) offers phone tools.
+                    bridge = getattr(service, "phone", None)
+                    if bridge is not None and principal.get("kind") == "device":
+                        names = bridge.attach(conn, push, str(msg.get("label") or ""),
+                                              msg.get("tools") or [])
+                        push({"type": "phone_ready", "tools": names})
+                elif mtype == "phone_tool_result":
+                    bridge = getattr(service, "phone", None)
+                    if bridge is not None:
+                        bridge.resolve(msg)
         except WebSocketDisconnect:
             pass
         finally:
+            bridge = getattr(service, "phone", None)
+            if bridge is not None:
+                bridge.detach(conn)
             if sub["unsubscribe"] is not None:
                 sub["unsubscribe"]()
             push(None)

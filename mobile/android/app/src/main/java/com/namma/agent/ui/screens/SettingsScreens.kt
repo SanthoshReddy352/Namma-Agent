@@ -115,6 +115,7 @@ private val GROUPS: List<Pair<String, List<Section>>> = listOf(
         Section("voice", "Voice", "Read-aloud voice, speed and languages") { T.Volume },
         Section("notifications", "Notifications", "Messages from your agent on this phone") { T.Bell },
         Section("assistant", "Assistant", "Default assistant, Quick Settings tile, widget, bubble") { T.Sparkles },
+        Section("phone", "This phone", "What your agent can do on this phone") { T.DeviceMobile },
     ),
     "Intelligence" to listOf(
         Section("model", "Model", "Providers, API keys and your models") { T.Cpu },
@@ -149,7 +150,17 @@ private val DEVICE_GROUPS: List<Pair<String, List<Section>>> = listOf(
     "On this phone" to listOf(
         Section("model", "Model", "The provider and API key the phone calls") { T.Cpu },
         Section("tools", "Phone tools", "What the agent can do here, and what asks first") { T.Tool },
+        Section("phone", "This phone", "Sound, photos, apps and the notifications it may read") { T.DeviceMobile },
+        Section("connectors", "Connectors", "Google, Microsoft 365, Todoist, Spotify and more, signed in on this phone") { T.Link },
+        Section("mcp", "MCP servers", "Remote tool servers, signed in on this phone") { T.Plug },
         Section("vault", "Vault", "Logins and one-time codes, sealed on this phone") { T.Lock },
+        Section("rules", "Rules", "What runs, what asks, what's never done, and why") { T.ListCheck },
+        Section("routines", "Routines & watchers", "Scheduled runs, event triggers and their history, on this phone") { T.CalendarRepeat },
+        Section("proactivity", "Proactivity", "Brief, quiet hours, message budget, follow-ups and bills") { T.Bell },
+        Section("memory", "Memory", "Recall, approvals for facts the agent saves") { T.Brain },
+        Section("skills", "Skills", "Procedures the agent saved; turn drafts on here") { T.Bolt },
+        Section("persona", "Persona", "Who the assistant is on this phone") { T.UserCircle },
+        Section("integrations", "Integrations", "Home Assistant and Telegram, set up on this phone") { T.Home },
         Section("behavior", "Behavior", "Name, default mode, auto mode") { T.AdjustmentsHorizontal },
         Section("voice", "Voice", "Read-aloud voice, speed and languages") { T.Volume },
         Section("appearance", "Appearance", "Theme and dark mode") { T.Palette },
@@ -228,11 +239,22 @@ fun SettingsSection(section: String, nav: Nav) {
         when (section) {
             "model" -> DeviceModelSettings(nav)
             "tools", "toolsets" -> DeviceToolsSettings(nav)
+            "connectors" -> ConnectorsSettings(nav)
+            "mcp" -> McpSettings(nav)
+            "vault" -> VaultSettings(nav)
+            "rules" -> RulesSettings(nav)
+            "routines" -> AutomationsScreen(nav)
+            "proactivity" -> ProactivitySettings(nav)
+            "memory" -> MemorySettings(nav)
+            "skills" -> SkillsScreen(nav)
+            "persona" -> SubScreen("Persona", nav) { AgentsScreen(nav, embedded = true) }
+            "integrations" -> IntegrationsSettings(nav)
             "behavior" -> DeviceBehaviorSettings(nav)
             "appearance" -> AppearanceScreen(nav)
             "voice" -> VoiceSettings(nav)
             "servers" -> ServersScreen(nav)
             "assistant" -> AssistantSettings(nav)
+            "phone" -> PhoneSettings(nav)
             "about" -> AboutSettings(nav)
             else -> SubScreen("Settings", nav) {
                 EmptyState(T.Server, "Not on the phone", "This setting belongs to an agent on your computer or server. Switch to it in Settings, Agents.")
@@ -247,6 +269,7 @@ fun SettingsSection(section: String, nav: Nav) {
         "voice" -> VoiceSettings(nav)
         "notifications" -> NotificationSettings(nav)
         "assistant" -> AssistantSettings(nav)
+        "phone" -> PhoneSettings(nav)
         "model" -> ModelSettings(nav)
         "skills" -> SkillsScreen(nav)
         "toolsets" -> ToolsScreen(nav)
@@ -698,7 +721,11 @@ private fun McpSettings(nav: Nav) {
     val actions = rememberActions()
     val data = rememberLoaded { it.get("/api/mcp/catalog").objs("presets") }
     var preset by remember { mutableStateOf<JsonObject?>(null) }
-    SubScreen("MCP catalogue", nav, actions = { TextButton(onClick = { adding = false }) { Text("Done") } }) {
+    var byUrl by remember { mutableStateOf(false) }
+    SubScreen("MCP catalogue", nav, actions = {
+        TextButton(onClick = { byUrl = true }) { Text("Add by URL") }
+        TextButton(onClick = { adding = false }) { Text("Done") }
+    }) {
         Body(data) { presets ->
             LazyColumn(contentPadding = PaddingValues(bottom = 40.dp)) {
                 item { Hint("Tool servers your agent can run. Tip: Setup mode in a chat can do this for you, step by step.") }
@@ -707,6 +734,27 @@ private fun McpSettings(nav: Nav) {
                 }
             }
         }
+    }
+    if (byUrl) {
+        var name by remember { mutableStateOf("") }
+        var url by remember { mutableStateOf("https://") }
+        AlertDialog(onDismissRequest = { byUrl = false }, title = { Text("Add a remote MCP server") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(url, { url = it }, label = { Text("Server URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Text("If it asks you to sign in, a Sign in button appears next to it.", style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = name.isNotBlank() && url.startsWith("https://"), onClick = {
+                    actions.run("Added $name", after = { byUrl = false; adding = false }) {
+                        val r = it.post("/api/mcp/server/add", jsonOf("server" to jsonOf("name" to name.trim(), "url" to url.trim())))
+                        if (r["ok"] != null && !r.b("ok")) throw IllegalStateException(r.s("error").ifBlank { "Couldn't add it" })
+                    }
+                }) { Text("Add") }
+            },
+            dismissButton = { TextButton(onClick = { byUrl = false }) { Text("Cancel") } })
     }
     preset?.let { p ->
         val params = p.objs("params")
@@ -952,6 +1000,7 @@ private fun RulesSettings(nav: Nav) {
     val data = rememberLoaded { it.get("/api/policy") }
     var adding by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<String?>(null) }
+    var auditOpen by remember { mutableStateOf<JsonObject?>(null) }
     fun save(body: JsonObject, done: String) =
         actions.run(done, after = { data.reload() }) { api ->
             val r = api.post("/api/policy", body)
@@ -964,7 +1013,8 @@ private fun RulesSettings(nav: Nav) {
                 item { SectionLabel("Checks") }
                 item {
                     RowGroup {
-                        ToggleRow("Quote check", p.b("quote_check", true),
+                        // Phase 25.2: the phone has no quote check (it needs a second model call).
+                        if (p.b("quote_check_available", true)) ToggleRow("Quote check", p.b("quote_check", true),
                             "Auto mode runs only what your own words ask for") { save(jsonOf("quote_check" to it), "Saved") }
                         ToggleRow("Ask when a target came from outside content", p.b("taint", true),
                             "A recipient, link, amount or path from an email or web page") { save(jsonOf("taint" to it), "Saved") }
@@ -977,7 +1027,7 @@ private fun RulesSettings(nav: Nav) {
                         rules.forEach { r ->
                             ListRow(com.namma.agent.data.LEVEL_LABEL[r.s("level")] ?: r.s("level"),
                                 com.namma.agent.data.ruleSummary(r) + (if (r.b("enabled", true)) "" else " · off"), T.ListCheck,
-                                trailing = { IconButton(onClick = { removing = r.s("id") }) { Icon(T.Trash, "Remove rule ${r.s("id")}", tint = t.fgSubtle) } })
+                                trailing = { IconButton(onClick = { removing = r.s("id") }) { Icon(T.Trash, "Remove rule: ${com.namma.agent.data.ruleSummary(r)}", tint = t.fgSubtle) } })
                         }
                     }
                 }
@@ -989,6 +1039,36 @@ private fun RulesSettings(nav: Nav) {
                         p.objs("builtin").forEach { r -> ListRow(com.namma.agent.data.LEVEL_LABEL[r.s("level")] ?: r.s("level"), r.s("note"), T.InfoCircle) }
                     }
                 }
+                // Phase 25.2: the phone's audit trail — each tool call and why the gate let it (or not).
+                val recent = p.objs("recent")
+                if (recent.isNotEmpty()) {
+                    item { SectionLabel("Recent decisions") }
+                    item {
+                        RowGroup {
+                            recent.take(30).forEach { a ->
+                                val why = com.namma.agent.data.decisionWhy(a.o("decision"))
+                                ListRow(a.s("tool") + " · " + (why?.headline ?: if (a.b("ok", true)) "Ran" else "Failed"),
+                                    relativeTime(((a.d("at") ?: 0.0) * 1000).toLong()) + " · " + a.s("args"),
+                                    if (why?.outcome == "block") T.ShieldCheck else T.ListCheck,
+                                    iconTint = when (why?.outcome) { "block" -> t.danger; "ask" -> t.warning; else -> t.fgSubtle },
+                                    onClick = { auditOpen = a })
+                            }
+                        }
+                    }
+                }
+            }
+            auditOpen?.let { a ->
+                val why = com.namma.agent.data.decisionWhy(a.o("decision"))
+                AlertDialog(onDismissRequest = { auditOpen = null }, title = { Text(a.s("tool")) },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(why?.headline ?: "No gate record", style = MaterialTheme.typography.labelLarge)
+                            why?.body?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                            Text("Arguments: " + a.s("args"), style = MaterialTheme.typography.bodySmall, color = t.fgMuted)
+                            Text("Result: " + a.s("summary"), style = MaterialTheme.typography.bodySmall, color = t.fgMuted)
+                        }
+                    },
+                    confirmButton = { TextButton(onClick = { auditOpen = null }) { Text("Close") } })
             }
             if (adding) {
                 var tool by remember { mutableStateOf("") }
@@ -1018,7 +1098,7 @@ private fun RulesSettings(nav: Nav) {
                     dismissButton = { TextButton(onClick = { adding = false }) { Text("Cancel") } })
             }
             removing?.let { id ->
-                ConfirmDialog("Remove rule $id?", "The next matching rule, or the built-in default, applies instead.", "Remove", destructive = true,
+                ConfirmDialog("Remove the rule for ${rules.firstOrNull { it.s("id") == id }?.let { com.namma.agent.data.ruleSummary(it) } ?: "this tool"}?", "The next matching rule, or the built-in default, applies instead.", "Remove", destructive = true,
                     onConfirm = { save(jsonOf("rules" to kotlinx.serialization.json.JsonArray(rules.filter { it.s("id") != id })), "Rule removed"); removing = null },
                     onDismiss = { removing = null })
             }
@@ -1105,6 +1185,10 @@ private fun VaultSettings(nav: Nav) {
         AlertDialog(onDismissRequest = { editing = null }, title = { Text("Edit ${e.s("handle")}") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // The placeholder only shows on a focused field, so say it up front
+                    // (phone check 2026-12-14: the form looked like it had lost the entry).
+                    Text("Leave a field blank to keep what's saved.", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                     VAULT_FORMS[kind].orEmpty().forEach { (key, label, secret) ->
                         OutlinedTextField(vals[key].orEmpty(), { vals[key] = it }, label = { Text(label) }, singleLine = true,
                             placeholder = { Text(if (secret) "unchanged — type to replace" else "unchanged") },

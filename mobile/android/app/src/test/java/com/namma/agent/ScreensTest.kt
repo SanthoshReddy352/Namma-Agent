@@ -168,6 +168,8 @@ class ScreensTest {
         rule.onNodeWithText("Phone tools").performClick()
         waitText("Device info"); shot("22_device_tools")
         back()
+        // The phone's list grew (This phone, Connectors, Rules): bring Voice out from under the nav bar.
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Versions"))
         rule.onNodeWithText("Voice").performClick()
         waitText("Read each language in its own voice"); shot("23_voice_settings")
         back()

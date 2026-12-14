@@ -41,6 +41,7 @@ _STRICT = {"auto": 0, "only_when_asked": 1, "ask": 2, "never": 3}
 DEFAULT_UNTRUSTED_CATEGORIES: tuple[str, ...] = (
     "web", "browser", "mail", "gws", "news", "documents", "convert", "mcp",
     "vision", "delegation", "comms_inbox", "notifications", "connectors",
+    "phone_untrusted",
 )
 
 # Argument keys that name where an action goes or what it touches.
