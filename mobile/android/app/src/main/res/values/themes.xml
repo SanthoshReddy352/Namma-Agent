@@ -16,8 +16,9 @@
     </style>
     <style name="Theme.Namma.Splash" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/splash_bg</item>
-        <item name="windowSplashScreenIconBackgroundColor">@color/launcher_bg</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
+        <!-- No logo: the system's launch screen is just the app's own background,
+             so opening reads as the app simply appearing. -->
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_blank</item>
         <item name="postSplashScreenTheme">@style/Theme.Namma</item>
     </style>
 </resources>

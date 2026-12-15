@@ -51,6 +51,16 @@ contextBridge.exposeInMainWorld("nammaDesktop", {
       ...(typeof opts?.shortcut === "string" ? { shortcut: opts.shortcut } : {}),
       ...(typeof opts?.selection === "boolean" ? { selection: opts.selection } : {}) }),
   },
+  // The voice orb (Phase 22.3): only its own window may use these; the shell checks.
+  orb: {
+    hide: () => ipcRenderer.invoke("orb:hide"),
+    openFull: (sessionId) => ipcRenderer.invoke("orb:open-full", String(sessionId || "")),
+  },
+  // The wake word's on/off (Settings → Voice); the tray has the same switch.
+  wake: {
+    status: () => ipcRenderer.invoke("wake:status"),
+    set: (on) => ipcRenderer.invoke("wake:set", !!on),
+  },
   // The nudge card (Phase 20.7): only its own window may use these; the shell checks.
   nudge: {
     current: () => ipcRenderer.invoke("nudge:current"),

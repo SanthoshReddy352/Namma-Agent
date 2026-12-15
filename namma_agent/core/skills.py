@@ -488,10 +488,50 @@ class SkillStore:
         md_path = skill.directory / "SKILL.md"
         content = md_path.read_text(encoding="utf-8", errors="replace")
         fm, old_body = parse_frontmatter(content)
-        if description is not None:
-            fm["description"] = description.strip()
+        new_desc = description.strip() if description is not None else fm.get("description")
         new_body = (body if body is not None else old_body).strip()
+        if new_body == old_body.strip() and new_desc == fm.get("description"):
+            return skill                                   # nothing changed: no new version
+        # Phase 21.8 (D5): every change is a new version; the old SKILL.md is kept.
+        version = self._version_of(fm)
+        vdir = skill.directory / "versions"
+        vdir.mkdir(exist_ok=True)
+        (vdir / f"v{version}.md").write_text(content, encoding="utf-8")
+        if description is not None:
+            fm["description"] = new_desc
+        fm["version"] = version + 1
         front = yaml.safe_dump(fm, sort_keys=False, default_flow_style=False).strip()
         md_path.write_text(f"---\n{front}\n---\n\n{new_body}\n", encoding="utf-8")
         self.reload()
         return self.get(skill.name)
+
+    @staticmethod
+    def _version_of(fm: dict) -> int:
+        try:
+            return max(1, int(fm.get("version") or 1))
+        except (TypeError, ValueError):
+            return 1
+
+    def versions(self, name: str) -> list[int]:
+        """Kept versions of a skill, oldest first, the current one last."""
+        skill = self.get(name)
+        if not skill:
+            return []
+        fm, _ = parse_frontmatter((skill.directory / "SKILL.md").read_text(encoding="utf-8", errors="replace"))
+        kept = []
+        for p in (skill.directory / "versions").glob("v*.md"):
+            m = re.fullmatch(r"v(\d+)\.md", p.name)
+            if m:
+                kept.append(int(m.group(1)))
+        return sorted(set(kept)) + [self._version_of(fm)]
+
+    def restore(self, name: str, version: int) -> Optional[Skill]:
+        """Make an older version current again (as a new version, so nothing is lost)."""
+        skill = self.get(name)
+        if not skill:
+            return None
+        old = skill.directory / "versions" / f"v{int(version)}.md"
+        if not old.is_file():
+            return None
+        fm, body = parse_frontmatter(old.read_text(encoding="utf-8", errors="replace"))
+        return self.update(skill.name, body=body, description=fm.get("description"))

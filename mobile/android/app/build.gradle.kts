@@ -2,9 +2,9 @@ import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.ksp)
 }
 
 // One version for every Namma Agent build: read namma_agent/version.py.
@@ -19,7 +19,7 @@ val nammaVersionCode: Int = nammaVersion.split(".", "-").take(3)
 
 android {
     namespace = "com.namma.agent"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.namma.agent"
@@ -28,6 +28,22 @@ android {
         versionCode = nammaVersionCode
         versionName = nammaVersion
         vectorDrawables { useSupportLibrary = true }
+    }
+
+    // Phase 21.4 (D-1): two builds from one source. `full` (GitHub / winget sideload, the
+    // default) adds hands mode (accessibility), Shizuku and SMS reading; `play` leaves
+    // out what Play policy restricts. Same app id and signing keys: install one or the other.
+    flavorDimensions += "dist"
+    productFlavors {
+        create("full") {
+            dimension = "dist"
+            isDefault = true
+            buildConfigField("boolean", "FULL", "true")
+        }
+        create("play") {
+            dimension = "dist"
+            buildConfigField("boolean", "FULL", "false")
+        }
     }
 
     signingConfigs {
@@ -56,6 +72,16 @@ android {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
         }
+        // Release speed (R8, not debuggable) for the test app: same package and key as
+        // the debug build, so judging smoothness on a phone never touches the installed
+        // release. `./gradlew :app:installFullFast`
+        create("fast") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-fast"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+        }
     }
 
     compileOptions {
@@ -72,16 +98,24 @@ android {
     packaging {
         resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "/META-INF/versions/9/previous-compilation-data.bin")
     }
-    // The on-device agent speaks with the desktop's own default persona: one source of truth.
-    sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/personaAssets"))
 }
 
+// The on-device agent speaks with the desktop's own default persona: one source of truth.
 // Copy namma_agent/personas/core.yaml into the APK (assets/persona/core.yaml) at build time.
-val copyPersona by tasks.registering(Copy::class) {
-    from(rootProject.file("../../namma_agent/personas/core.yaml"))
-    into(layout.buildDirectory.dir("generated/personaAssets/persona"))
+abstract class CopyPersona : DefaultTask() {
+    @get:InputFile abstract val source: RegularFileProperty
+    @get:OutputDirectory abstract val outputDir: DirectoryProperty
+    @TaskAction fun copy() {
+        val dir = outputDir.get().asFile.resolve("persona").apply { mkdirs() }
+        source.get().asFile.copyTo(dir.resolve("core.yaml"), overwrite = true)
+    }
 }
-tasks.named("preBuild") { dependsOn(copyPersona) }
+val copyPersona = tasks.register<CopyPersona>("copyPersona") {
+    source.set(rootProject.file("../../namma_agent/personas/core.yaml"))
+}
+androidComponents {
+    onVariants { v -> v.sources.assets?.addGeneratedSourceDirectory(copyPersona, CopyPersona::outputDir) }
+}
 
 kotlin {
     compilerOptions {
@@ -122,6 +156,18 @@ dependencies {
     // Phase 21.1: Health Connect (steps, sleep) and Play services location (geofences, movement).
     implementation(libs.health.connect)
     implementation(libs.play.services.location)
+    // Phase 22.2: the wake word's feature models on TFLite from Google Play services (unbundled, D-23).
+    implementation(libs.play.services.tflite.java)
+    // Phase 21.9: screenshot → reminder reads text on the phone (owner-approved download). The Play services
+    // version: Google Play services fetches the engine on the phone (bundled added 11 MB per ABI, D-22).
+    implementation(libs.mlkit.text.latin)
+    implementation(libs.mlkit.text.devanagari)
+    // Phase 21.3: Namma's own functions for Gemini and other agents (AppFunctions).
+    implementation(libs.appfunctions)
+    ksp(libs.appfunctions.compiler)
+    // Phase 21.6: Shizuku (shell-level access the owner grants), sideload build only.
+    "fullImplementation"(libs.shizuku.api)
+    "fullImplementation"(libs.shizuku.provider)
     debugImplementation(libs.compose.ui.tooling)
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)

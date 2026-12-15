@@ -33,7 +33,9 @@ import kotlinx.serialization.json.JsonObject
 class PhoneBridge(private val context: Context, private val app: AppState, private val scope: CoroutineScope) {
 
     private val tools: List<PhoneTool> by lazy { bridgedTools(app.device.tools.all(), PlatformTools(context).all() + NotificationTools(context).all() +
-        HealthTools(context).all() + LocationTools(context).all()) }
+        HealthTools(context).all() + LocationTools(context).all() +
+        com.namma.agent.daily.DailyTools(context) { app.device.automations }.all() +     // 21.9
+        com.namma.agent.flavor.FlavorTools(context).all()) }                              // 21.4-21.8 (full build)
 
     fun start() {
         scope.launch {
@@ -82,7 +84,9 @@ class PhoneBridge(private val context: Context, private val app: AppState, priva
             return try {
                 val out = withTimeoutOrNull(CALL_TIMEOUT_MS) { tool.handler(args) }
                     ?: return refuse(msg, "It took too long on the phone.")
-                jsonOf("type" to "phone_tool_result", "id" to id, "ok" to true, "result" to out)
+                val (text, image) = com.namma.agent.device.PhoneImage.split(out)
+                if (image == null) jsonOf("type" to "phone_tool_result", "id" to id, "ok" to true, "result" to text)
+                else jsonOf("type" to "phone_tool_result", "id" to id, "ok" to true, "result" to text, "image" to image)
             } catch (e: ToolError) {
                 refuse(msg, e.message ?: "The phone couldn't do that.")
             } catch (e: Exception) {

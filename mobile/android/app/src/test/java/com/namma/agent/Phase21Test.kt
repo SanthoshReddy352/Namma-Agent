@@ -71,8 +71,9 @@ class Phase21Test {
     @Test fun photoSearchSelection() {
         assertEquals(null to null, PlatformTools.photoSelection(null, null, "", ""))
         val (sel, args) = PlatformTools.photoSelection(1000L, 2000L, "Screenshot", "WhatsApp")
-        assertEquals("datetaken >= ? AND datetaken < ? AND _display_name LIKE ? AND bucket_display_name LIKE ?", sel)
-        assertEquals(listOf("1000", "2000", "%Screenshot%", "%WhatsApp%"), args!!.toList())
+        val w = "COALESCE(datetaken, date_added * 1000)"   // photos copied in without a taken date still count
+        assertEquals("$w >= 1000 AND $w < 2000 AND _display_name LIKE ? AND bucket_display_name LIKE ?", sel)
+        assertEquals(listOf("%Screenshot%", "%WhatsApp%"), args!!.toList())
         val zone = ZoneId.of("Asia/Kolkata")
         assertEquals(java.time.LocalDate.of(2026, 12, 1).atStartOfDay(zone).toInstant().toEpochMilli(), PlatformTools.dayStart("2026-12-01", zone))
         assertNull(PlatformTools.dayStart("", zone))

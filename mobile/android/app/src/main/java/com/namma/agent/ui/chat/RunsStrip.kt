@@ -98,7 +98,7 @@ fun RunsStrip(runs: List<SubRun>, onCancel: (String) -> Unit) {
                 Column(
                     // With the keyboard up the strip must leave room for the composer below it
                     // (phone check 2026-12-14: an open run squeezed the message box to a sliver).
-                    Modifier.heightIn(max = if (WindowInsets.isImeVisible) 140.dp else 380.dp).verticalScroll(rememberScrollState()).padding(bottom = 10.dp),
+                    Modifier.heightIn(max = if (com.namma.agent.ui.components.rememberImeOpen()) 140.dp else 380.dp).verticalScroll(rememberScrollState()).padding(bottom = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     orderRuns(runs).forEach { r ->

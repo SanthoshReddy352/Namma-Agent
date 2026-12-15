@@ -339,12 +339,7 @@ fun DeviceMemoryScreen(nav: Nav) {
     val t = NammaTheme.tokens
     var tab by rememberSaveable { mutableStateOf("facts") }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Memory", style = MaterialTheme.typography.headlineMedium)
-                Text("What the agent on this phone remembers about you", style = MaterialTheme.typography.bodyMedium, color = t.fgMuted)
-            }
-        }
+        com.namma.agent.ui.components.ScreenTitle("Memory", "What the agent on this phone remembers about you")
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("facts" to "Facts & notes", "core" to "Core memory", "docs" to "Documents").forEach { (id, label) ->
                 androidx.compose.material3.FilterChip(selected = tab == id, onClick = { tab = id }, label = { Text(label) })

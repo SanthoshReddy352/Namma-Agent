@@ -96,7 +96,7 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v6
-      - run: chmod +x gradlew && ./gradlew --no-daemon testDebugUnitTest assembleDebug
+      - run: chmod +x gradlew && ./gradlew --no-daemon testFullDebugUnitTest testPlayDebugUnitTest assembleFullDebug assemblePlayDebug
       - name: Screen screenshots
         if: always()
         uses: actions/upload-artifact@v7

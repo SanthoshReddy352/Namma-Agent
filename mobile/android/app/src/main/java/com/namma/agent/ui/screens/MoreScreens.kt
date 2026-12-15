@@ -4,6 +4,7 @@ import com.namma.agent.ui.components.T
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -496,6 +497,7 @@ fun ServersScreen(nav: Nav) {
     val scope = rememberCoroutineScope()
     val servers by app.servers.collectAsState(initial = emptyList())
     val link by app.link.collectAsState()
+    val switching by app.switching.collectAsState()
     var renaming by remember { mutableStateOf<ServerProfile?>(null) }
     var forgetting by remember { mutableStateOf<ServerProfile?>(null) }
     var adding by remember { mutableStateOf(false) }
@@ -510,15 +512,34 @@ fun ServersScreen(nav: Nav) {
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(20.dp))
             }
             items(servers, key = { it.id }) { s ->
-                val active = s.id == link?.profile?.id
+                // The tapped agent shows as chosen at once, while its settings load.
+                val active = s.id == (switching ?: link?.profile?.id)
+                // The name never changes while you switch: the state shows beside it and fades.
+                val status = when { s.id == switching -> 1; active -> 2; else -> 0 }
                 ListRow(
-                    s.displayName + if (active) " · active" else "",
+                    s.displayName,
                     if (s.isDevice) "Runs on this phone: no computer or server needed"
                     else (listOf(s.url) + s.altUrls.map { "also $it" }).joinToString("\n"),
                     leading = { RadioButton(active, onClick = { app.switchTo(s.id) }, modifier = Modifier.semantics { contentDescription = "Use ${s.displayName}" }) },
                     onClick = { app.switchTo(s.id) },
                     trailing = {
-                        Row {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.width(64.dp), contentAlignment = Alignment.CenterEnd) {
+                                androidx.compose.animation.AnimatedContent(
+                                    targetState = status,
+                                    transitionSpec = {
+                                        androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220, delayMillis = 60)) togetherWith
+                                            androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160))
+                                    },
+                                    label = "agentState",
+                                ) { st ->
+                                    when (st) {
+                                        1 -> androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                                        2 -> Text("Active", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                        else -> Spacer(Modifier.size(1.dp))
+                                    }
+                                }
+                            }
                             IconButton(onClick = { renaming = s }) { Icon(T.Pencil, "Rename") }
                             IconButton(onClick = { forgetting = s }) { Icon(T.Trash, "Unlink") }
                         }
@@ -566,9 +587,9 @@ fun AppearanceScreen(nav: Nav) {
             }
             item { SectionLabel("Theme") }
             items(Palettes, key = { it.id }) { p ->
-                Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).selectable(theme == p.id, role = Role.RadioButton) { scope.launch { app.store.setTheme(p.id) } }
+                Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).selectable(com.namma.agent.ui.theme.normalizeThemeId(theme) == p.id, role = Role.RadioButton) { scope.launch { app.store.setTheme(p.id) } }
                     .padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(theme == p.id, null)
+                    RadioButton(com.namma.agent.ui.theme.normalizeThemeId(theme) == p.id, null)
                     Spacer(Modifier.width(14.dp))
                     Box(Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(p.brand))
                     Spacer(Modifier.width(12.dp))

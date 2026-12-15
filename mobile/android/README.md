@@ -67,14 +67,24 @@ Switch between this phone and your other agents in Settings → Agents.
 
 ## Develop
 
-Requirements: Android Studio (Ladybug or newer) or its bundled JBR (JDK 21+), and Android SDK 36.
+Requirements: Android Studio (Ladybug or newer) or its bundled JBR (JDK 21+), and Android SDK 37 (AGP 9.1, Gradle 9.3).
 
 ```bash
 cd mobile/android
-./gradlew assembleDebug          # app/build/outputs/apk/debug/app-debug.apk
-./gradlew installDebug           # onto a connected phone (USB debugging on)
-./gradlew testDebugUnitTest      # unit + screen tests (Robolectric), no device needed
+./gradlew assembleFullDebug      # app/build/outputs/apk/full/debug/app-full-debug.apk
+./gradlew assemblePlayDebug      # the Play Store build (no hands mode, Shizuku or SMS)
+./gradlew installFullDebug       # onto a connected phone (USB debugging on)
+./gradlew testFullDebugUnitTest  # unit + screen tests (Robolectric), no device needed
 ```
+
+There are two builds from one source (Phase 21.4), with the same app id and signing keys, so
+a phone has one or the other:
+
+- **full** (the default; GitHub releases and winget): everything, plus hands mode (an
+  accessibility service that reads and drives the apps you allow), recorded skills, Shizuku
+  actions, and bills / expenses / tickets / missed calls from SMS and the call log.
+- **play** (the Play Store): leaves those out, because Play allows accessibility automation,
+  SMS and call-log reading only for apps whose core purpose they are.
 
 On Windows, use `gradlew.bat`. If your default `java` is very new, point
 `JAVA_HOME` at Android Studio's JBR first (`C:\Program Files\Android\Android Studio\jbr`).

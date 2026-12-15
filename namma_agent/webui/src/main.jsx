@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import App from "./App.jsx";
 import QuickAsk from "./components/QuickAsk.jsx";
 import NudgeCard from "./components/NudgeCard.jsx";
+import VoiceOrb from "./components/VoiceOrb.jsx";
 import { Agentation } from "agentation";
 import { installClickSounds } from "./sounds.js";
 import "highlight.js/styles/github.css";
@@ -24,10 +25,12 @@ installClickSounds();
 const quick = window.location.pathname === "/quick";
 // Phase 20.7: the desktop's nudge card window loads /nudge — just the card.
 const nudge = window.location.pathname === "/nudge";
+// Phase 22.3: the desktop's voice orb window ("Hey <name>") loads /orb.
+const orb = window.location.pathname === "/orb";
 
 createRoot(document.getElementById("root")).render(
   <React.StrictMode>
-    {quick ? <QuickAsk /> : nudge ? <NudgeCard /> : <App />}
-    {!quick && !nudge && __NAMMA_AGENTATION__ && <Agentation />}
+    {quick ? <QuickAsk /> : nudge ? <NudgeCard /> : orb ? <VoiceOrb /> : <App />}
+    {!quick && !nudge && !orb && __NAMMA_AGENTATION__ && <Agentation />}
   </React.StrictMode>
 );

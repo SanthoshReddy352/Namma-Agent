@@ -254,6 +254,8 @@ class TtsBody(BaseModel):
     text: str
     voice: str = ""
     rate: int = 0
+    engine: str = ""        # "" = the saved preference; "indic" = Indian-language voices (22.5)
+    language: str = ""      # with engine indic: kn, hi, … or auto (from the script)
 
 
 class AutostartBody(BaseModel):
@@ -318,6 +320,12 @@ class LearningSettingsBody(BaseModel):
     # {"self_review": {enabled, weekday, at}, "learning": {notify_progress,
     #  nudge_after_days}} — only the keys present are changed.
     settings: dict = {}
+
+
+class WakeBody(BaseModel):
+    """POST /api/wake — turn the wake word on/off, or report the screen lock (Phase 22.3)."""
+    enabled: Optional[bool] = None
+    locked: Optional[bool] = None
 
 
 class PlanBody(BaseModel):
@@ -688,13 +696,28 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
     # speech engines (Windows SAPI, macOS `say`, espeak-ng), not the browser's.
     @app.get("/api/voice")
     def voice_status():
-        from namma_agent.core import os_voice
-        return os_voice.status(service.config)
+        from namma_agent.core import indic_voice, os_voice
+        out = os_voice.status(service.config)
+        prefs = service.config.get("voice") or {}
+        # Phase 22.5: Indian-language voices (edge-tts) and Whisper dictation (Groq).
+        out["indic"] = {"languages": indic_voice.LANGUAGES, "stt": indic_voice.stt_configured(service.config)}
+        out["prefs"]["language"] = prefs.get("language", "auto")
+        out["prefs"]["voice_gender"] = ((prefs.get("indic") or {}).get("voice_gender")) or "female"
+        return out
 
     @app.post("/api/voice/tts")
     def voice_tts(body: TtsBody):
         from namma_agent.core import os_voice
         prefs = service.config.get("voice") or {}
+        if (body.engine or prefs.get("tts_engine", "auto")) == "indic":
+            from namma_agent.core import indic_voice
+            try:
+                mp3 = indic_voice.synthesize(body.text, body.language or prefs.get("language", "auto"),
+                                             ((prefs.get("indic") or {}).get("voice_gender")) or "female",
+                                             rate=body.rate or int(prefs.get("tts_rate", 0) or 0))
+            except indic_voice.IndicVoiceError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
+            return Response(content=mp3, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
         try:
             wav = os_voice.synthesize(body.text, voice=body.voice or prefs.get("tts_voice", ""),
                                       rate=body.rate or int(prefs.get("tts_rate", 0) or 0))
@@ -717,11 +740,74 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
         engine = request.query_params.get("engine") or prefs.get("stt_engine", "auto")
         if engine == "browser":
             engine = "auto"
+        if engine == "indic":
+            from namma_agent.core import indic_voice
+            lang = request.query_params.get("language") or prefs.get("language", "auto")
+            try:
+                return await asyncio.to_thread(indic_voice.transcribe, b"".join(chunks), lang, service.config)
+            except indic_voice.IndicVoiceError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
         try:
             return await asyncio.to_thread(os_voice.transcribe, b"".join(chunks), engine,
                                            prefs.get("stt_language", ""))
         except os_voice.VoiceError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    # -- Phase 22.4: realtime voice (Gemini Live / OpenAI Realtime) when the chat's
+    # provider has it; the orb falls back to dictation → agent → read-aloud otherwise.
+    def _realtime_spec():
+        from namma_agent.core import realtime
+        conn = service.connection_for()
+        return realtime.resolve(service.config, conn.get("type", ""), conn.get("api_key_env", ""),
+                                conn.get("base_url", ""))
+
+    @app.get("/api/voice/realtime")
+    def voice_realtime():
+        spec, why = _realtime_spec()
+        return {"available": spec is not None, "provider": spec.provider if spec else "",
+                "model": spec.model if spec else "", "reason": why}
+
+    @app.websocket("/ws/realtime")
+    async def ws_realtime(websocket: WebSocket):
+        principal = authorize(service, _auth_token(),
+                              supplied_token(websocket.headers, websocket.query_params),
+                              is_remote(websocket.client, websocket.headers),
+                              client_address(websocket.client, websocket.headers))
+        if principal is None:
+            await websocket.close(code=4401)
+            return
+        await websocket.accept()
+        from namma_agent.config import assistant_name
+        from namma_agent.core import realtime
+        spec, why = _realtime_spec()
+        if spec is None:
+            await websocket.send_json({"type": "unavailable", "message": why})
+            await websocket.close()
+            return
+        adapter = realtime.make_adapter(spec, assistant_name())
+        await realtime.bridge(adapter, websocket.receive, websocket.send_json, websocket.send_bytes)
+        try:
+            await websocket.close()
+        except Exception:  # noqa: BLE001 — already closed by the browser
+            pass
+
+    # -- Phase 22.3: the desktop wake word ("Hey <name>") — status, on/off, lock state.
+    @app.get("/api/wake")
+    def wake_status():
+        from namma_agent.core import wake_spotter
+        return wake_spotter.status()
+
+    @app.post("/api/wake")
+    def wake_set(body: WakeBody):
+        from namma_agent.config import update_config
+        from namma_agent.core import wake_spotter
+
+        def persist(on: bool):
+            update_config({"voice": {"wake_word": {"enabled": on}}})
+            service.config.setdefault("voice", {}).setdefault("wake_word", {})["enabled"] = on
+        if body.locked is not None:
+            return wake_spotter.set_locked(body.locked)
+        return wake_spotter.set_enabled(bool(body.enabled), persist)
 
     @app.get("/api/tools")
     def tools():

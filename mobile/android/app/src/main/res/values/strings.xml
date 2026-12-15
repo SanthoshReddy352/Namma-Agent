@@ -1,6 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="quick_ask">Quick Ask</string>
+    <!-- Phase 22.2: the wake word -->
+    <string name="wake_title">Wake word</string>
+    <string name="wake_listening">Listening for “%1$s”</string>
+    <string name="wake_stop">Stop</string>
+    <string name="wake_channel">Wake word</string>
+    <string name="wake_talk_channel">Wake word: tap to talk</string>
+    <string name="wake_talk">Tap to talk</string>
     <string name="quick_ask_hint">Ask your agent…</string>
     <string name="quick_ask_bubble_text">Tap to ask</string>
     <string name="quick_ask_mic">Speak</string>

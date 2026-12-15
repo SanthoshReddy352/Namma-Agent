@@ -139,7 +139,9 @@ export const Input = ({ value, onChange, ...p }) => (
 export const Select = ({ value, onChange, options }) => (
   <select value={value} onChange={(e) => onChange(e.target.value)}
           className="w-full rounded-lg border border-border bg-bg px-2 py-1.5 outline-none focus:border-brand">
-    {options.map((o) => <option key={o} value={o}>{o}</option>)}
+    {options.map((o) => (typeof o === "object"
+      ? <option key={o.value} value={o.value}>{o.label}</option>
+      : <option key={o} value={o}>{o}</option>))}
   </select>
 );
 export const Toggle = ({ label, checked, onChange }) => (

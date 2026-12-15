@@ -28,6 +28,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -82,6 +84,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.onFocusChanged
+import com.namma.agent.ui.components.pressScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -137,13 +141,18 @@ val MODES = listOf(
     ModeSpec("setup", "Setup", "Architectus", "Connects models, MCP servers, email and messaging for you."),
 )
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun ChatScreen(
     sessionId: String?, onBack: () -> Unit, onOpenSession: (String) -> Unit,
     initialPrompt: String? = null, initialMode: String? = null,
+    /** Home mode (Ember shell): no own top bar; the shell's bar and capsule float over it. */
+    embedded: Boolean = false, instance: String? = null,
+    onSessionId: (String?) -> Unit = {},
+    onSignal: (busy: Boolean, listening: Boolean, level: Float) -> Unit = { _, _, _ -> },
 ) {
     val app = LocalApp.current
-    val vm: ChatViewModel = viewModel(key = "chat-${sessionId ?: "new"}-${app.link.value?.profile?.id}") {
+    val vm: ChatViewModel = viewModel(key = "chat-${sessionId ?: "new"}-${app.link.value?.profile?.id}" + (instance?.let { "-$it" } ?: "")) {
         ChatViewModel(app, sessionId).also { v -> initialMode?.let { v.setMode(it) } }
     }
     val ctx = LocalContext.current
@@ -210,6 +219,10 @@ fun ChatScreen(
         if (uri != null) vm.attach(ctx, uri, input) { input = "" }
     }
     LaunchedEffect(stt.error) { stt.error?.let { snack.showSnackbar(it); stt.error = null } }
+    val liveSessionId by vm.sessionId.collectAsState()
+    LaunchedEffect(liveSessionId) { onSessionId(liveSessionId) }
+    androidx.compose.runtime.SideEffect { onSignal(busy, stt.listening, stt.level) }
+    val imeOpen = com.namma.agent.ui.components.rememberImeOpen()
     // Read replies aloud while they stream: the first sentence starts as soon as it's written.
     val live = vm.messages.lastOrNull()?.takeIf { it.role == "assistant" && it.id.startsWith("live-") }
     LaunchedEffect(live?.id, autoSpeak) { if (autoSpeak && live != null && live.streaming) autoFor = live.id }
@@ -250,9 +263,10 @@ fun ChatScreen(
     )
 
     Box(Modifier.fillMaxSize()) {
-        ChatBackdrop(mode = if (role.isNotBlank()) "agent" else mode, busy = busy)
+        if (t.ember) Box(Modifier.fillMaxSize().background(t.bg))
+        else ChatBackdrop(mode = if (role.isNotBlank()) "agent" else mode, busy = busy)
         Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
-            ChatTopBar(
+            if (!embedded) ChatTopBar(
                 title = title.ifBlank { if (sessionId == null) "New chat" else "Chat" },
                 subtitle = listOf(role, subtitle).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { null },
                 onBack = onBack,
@@ -282,18 +296,19 @@ fun ChatScreen(
                     }
                 },
             )
+            if (embedded) Spacer(Modifier.size(com.namma.agent.ui.components.ShellBarHeight))
             if (linkState != LinkState.Online) ConnectionStrip(linkState)
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when {
                     loading && vm.messages.isEmpty() -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
                     loadError != null && vm.messages.isEmpty() -> ErrorState(loadError!!, { vm.load() })
-                    vm.messages.isEmpty() -> Welcome(name, mode, isLearning) { input = it }
+                    vm.messages.isEmpty() -> Welcome(name, mode, isLearning, embedded) { input = it }
                     else -> CompositionLocalProvider(LocalFenceRenderers provides fences,
                         com.namma.agent.ui.components.LocalRenderErrors provides { k, err, snip -> vm.reportRenderError(k, err, snip) }) {
                         LazyColumn(
                             state = list, reverseLayout = true, modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalArrangement = if (t.ember) Arrangement.spacedBy(16.dp, Alignment.Bottom) else Arrangement.spacedBy(16.dp),
                         ) {
                             moduleDone?.let { md -> item(key = "module-done") { ModuleDoneCard(md) { vm.continueToNext(onOpenSession) } } }
                             if (queued) item(key = "queued") {
@@ -328,7 +343,17 @@ fun ChatScreen(
             AnimatedVisibility(dockRuns.isNotEmpty()) { RunsStrip(dockRuns, onCancel = { vm.cancelRun(it) }) }
             AnimatedVisibility(dockPlan.isNotEmpty()) { TodoStrip(dockPlan) }
             vm.approvals.forEach { a -> ApprovalCard(a, onAnswer = { ok, session -> vm.answerApproval(a, ok, session) }) }
+            val extras = if (!embedded) emptyList() else buildList {
+                add(MenuAction("Workspace: runs, plan, files", T.LayoutGrid) { workspace = if (vm.runs.isNotEmpty()) "runs" else if (vm.todos.isNotEmpty()) "plan" else "files" })
+                add(MenuAction(if (autoSpeak) "Stop reading replies aloud" else "Read replies aloud", T.Volume) { scope.launch { app.store.setAutoSpeak(!autoSpeak) } })
+                if (vm.sessionId.value != null) {
+                    add(MenuAction("Rename chat", T.Pencil) { renaming = true })
+                    add(MenuAction("Refresh", T.Refresh) { vm.load() })
+                    add(MenuAction("Delete chat", T.Trash) { deleting = true })
+                }
+            }
             Composer(
+                extras = extras,
                 value = input, onChange = { input = it }, busy = busy, uploading = uploading,
                 listening = stt.listening, level = stt.level,
                 placeholder = when {
@@ -358,8 +383,10 @@ fun ChatScreen(
                 },
                 onAttach = { picker.launch("*/*") },
             )
+            // Room for the shell's capsule under the composer (it hides while typing).
+            if (embedded && !imeOpen) Spacer(Modifier.size(74.dp))
         }
-        SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).padding(bottom = 120.dp))
+        SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).padding(bottom = if (embedded) 190.dp else 120.dp))
     }
 
     workspace?.let { startTab ->
@@ -397,6 +424,17 @@ private fun quickReplies(text: String): List<String> {
 @Composable
 private fun ChatTopBar(title: String, subtitle: String?, onBack: () -> Unit, menu: @Composable () -> Unit) {
     val t = NammaTheme.tokens
+    if (t.ember) {
+        Box(Modifier.fillMaxWidth().height(68.dp).padding(horizontal = 14.dp)) {
+            com.namma.agent.ui.components.ChromeCircle(T.ArrowLeft, "Back", Modifier.align(Alignment.CenterStart), onClick = onBack)
+            Column(Modifier.align(Alignment.Center).padding(horizontal = 104.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.labelMedium, color = t.fgMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Box(Modifier.align(Alignment.CenterEnd)) { menu() }
+        }
+        return
+    }
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onBack) { Icon(T.ArrowLeft, contentDescription = "Back") }
         Column(Modifier.weight(1f)) {
@@ -429,7 +467,7 @@ private fun ConnectionStrip(state: LinkState) {
 
 /** The desktop's empty-chat hero: the solid coin, "Hey, I'm …", persona coins, ideas. */
 @Composable
-private fun Welcome(name: String, mode: String, learning: Boolean, onPick: (String) -> Unit) {
+private fun Welcome(name: String, mode: String, learning: Boolean, embedded: Boolean = false, onPick: (String) -> Unit) {
     val app = LocalApp.current
     val t = NammaTheme.tokens
     val ideas = when {
@@ -450,9 +488,9 @@ private fun Welcome(name: String, mode: String, learning: Boolean, onPick: (Stri
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 24.dp),
         verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Medallion(84.dp, solid = true, contentDescription = name)
-        Spacer(Modifier.size(20.dp))
-        Text("Hey, I'm $name.", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+        if (!t.ember) { Medallion(84.dp, solid = true, contentDescription = name); Spacer(Modifier.size(20.dp)) }
+        else if (!embedded) { com.namma.agent.ui.components.NammaOrb(96.dp, contentDescription = name); Spacer(Modifier.size(22.dp)) }
+        Text("Hey, I'm $name.", style = if (t.ember) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
         Spacer(Modifier.size(4.dp))
         Text(
             when (mode) {
@@ -483,8 +521,8 @@ private fun Welcome(name: String, mode: String, learning: Boolean, onPick: (Stri
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ideas.forEach { idea ->
                 Surface(
-                    onClick = { onPick(idea) }, shape = RoundedCornerShape(10.dp),
-                    color = t.surfaceRaised.copy(alpha = 0.85f), border = BorderStroke(1.dp, t.border),
+                    onClick = { onPick(idea) }, shape = if (t.ember) CircleShape else RoundedCornerShape(10.dp),
+                    color = if (t.ember) t.surface else t.surfaceRaised.copy(alpha = 0.85f), border = if (t.ember && t.dark) null else BorderStroke(1.dp, t.border),
                     modifier = Modifier.heightIn(min = TouchTarget),
                 ) {
                     Box(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
@@ -545,6 +583,9 @@ private fun UserBubble(text: String) {
                     )
                 }
             }
+            t.ember -> Surface(color = t.userBubble, shape = RoundedCornerShape(22.dp), modifier = Modifier.widthIn(max = 310.dp)) {
+                SelectionContainer { Text(text, style = MaterialTheme.typography.bodyLarge, color = t.userBubbleFg, modifier = Modifier.padding(horizontal = 18.dp, vertical = 11.dp)) }
+            }
             else -> Surface(
                 color = t.accentWash.copy(alpha = 0.88f), shape = RoundedCornerShape(18.dp, 18.dp, 6.dp, 18.dp),
                 border = BorderStroke(1.dp, t.border.copy(alpha = 0.8f)), modifier = Modifier.widthIn(max = 320.dp),
@@ -568,17 +609,24 @@ private fun AssistantMessage(m: Msg, name: String, speaking: Boolean, quickRepli
     val clipboard = LocalClipboardManager.current
     val ctx = LocalContext.current
     val t = NammaTheme.tokens
-    Column(Modifier.fillMaxWidth().animateContentSize()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxWidth().animateContentSize(androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 380f))) {
+        if (!t.ember) Row(verticalAlignment = Alignment.CenterVertically) {
             Medallion(26.dp, glow = false)
             Spacer(Modifier.width(8.dp))
             Text(name, style = MaterialTheme.typography.labelLarge, color = t.fg)
             if (m.streaming) { Spacer(Modifier.width(8.dp)); TypingDots() }
         }
-        if (m.steps.isNotEmpty()) { Spacer(Modifier.size(8.dp)); StepsBlock(m.steps, m.streaming) }
+        if (m.steps.isNotEmpty()) { if (!t.ember) Spacer(Modifier.size(8.dp)); StepsBlock(m.steps, m.streaming); if (t.ember) Spacer(Modifier.size(6.dp)) }
+        if (t.ember && m.streaming && m.text.isBlank() && m.steps.isEmpty()) {
+            com.namma.agent.ui.components.ShimmerText("Thinking…", Modifier.padding(horizontal = 6.dp, vertical = 8.dp))
+        }
         if (m.text.isNotBlank()) {
-            Spacer(Modifier.size(8.dp))
-            SelectionContainer { Markdown(m.text + if (m.streaming) " ▍" else "") }
+            if (t.ember) Surface(color = t.bubble, shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+                Box(Modifier.padding(horizontal = 18.dp, vertical = 13.dp)) { SelectionContainer { Markdown(m.text) } }
+            } else {
+                Spacer(Modifier.size(8.dp))
+                SelectionContainer { Markdown(m.text + if (m.streaming) " ▍" else "") }
+            }
         }
         if (quickReplies.isNotEmpty()) {
             Spacer(Modifier.size(10.dp))
@@ -627,14 +675,15 @@ private fun StepsBlock(steps: List<Step>, live: Boolean) {
         tools > 0 -> "Used $tools tool${if (tools == 1) "" else "s"}"
         else -> "Thought it through"
     }
-    Surface(shape = RoundedCornerShape(12.dp), color = t.surfaceRaised.copy(alpha = 0.85f), border = BorderStroke(1.dp, t.border), modifier = Modifier.fillMaxWidth()) {
+    Surface(shape = RoundedCornerShape(if (t.ember) 20.dp else 12.dp), color = if (t.ember) t.bubble else t.surfaceRaised.copy(alpha = 0.85f),
+        border = if (t.ember) null else BorderStroke(1.dp, t.border), modifier = Modifier.fillMaxWidth()) {
         Column {
             Row(
-                Modifier.fillMaxWidth().heightIn(min = TouchTarget).clickable(onClickLabel = if (open) "Hide steps" else "Show steps") { open = !open }.padding(horizontal = 12.dp),
+                Modifier.fillMaxWidth().heightIn(min = TouchTarget).clickable(onClickLabel = if (open) "Hide steps" else "Show steps") { open = !open }.padding(horizontal = if (t.ember) 16.dp else 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (running != null || live) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                else Icon(T.Tool, null, Modifier.size(16.dp), tint = t.accent)
+                else Icon(T.Tool, null, Modifier.size(16.dp), tint = if (t.ember) t.fgMuted else t.accent)
                 Spacer(Modifier.width(10.dp))
                 Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Icon(if (open) T.ChevronUp else T.ChevronDown, null, tint = t.fgSubtle)
@@ -776,10 +825,10 @@ private fun ApprovalCard(a: Approval, onAnswer: (approved: Boolean, forSession: 
 fun DeskButton(text: String, ghost: Boolean = false, enabled: Boolean = true, icon: ImageVector? = null, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val t = NammaTheme.tokens
     Surface(
-        onClick = onClick, enabled = enabled, shape = RoundedCornerShape(10.dp),
-        color = if (ghost) Color.Transparent else t.accent,
-        contentColor = if (ghost) t.fg else t.accentFg,
-        border = if (ghost) BorderStroke(1.dp, t.border) else null,
+        onClick = onClick, enabled = enabled, shape = if (t.ember) CircleShape else RoundedCornerShape(10.dp),
+        color = if (ghost) Color.Transparent else if (t.ember) t.fg else t.accent,
+        contentColor = if (ghost) t.fg else if (t.ember) t.bg else t.accentFg,
+        border = if (ghost) BorderStroke(1.dp, if (t.ember) t.fg.copy(alpha = 0.2f) else t.border) else null,
         modifier = modifier.heightIn(min = TouchTarget).alpha(if (enabled) 1f else 0.5f),
     ) {
         Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
@@ -809,11 +858,14 @@ private fun Composer(
     mode: String, lockedRole: String, onMode: (String) -> Unit, modes: List<ModeSpec> = MODES,
     modelLabel: String, models: List<JsonObject>, modelId: String, defaultLabel: String = "", onModel: (String) -> Unit,
     onSend: () -> Unit, onStop: () -> Unit, onMic: () -> Unit, onAttach: () -> Unit,
-    listening: Boolean = false, level: Float = 0f,
+    listening: Boolean = false, level: Float = 0f, extras: List<MenuAction> = emptyList(),
 ) {
     val t = NammaTheme.tokens
-    var modeMenu by remember { mutableStateOf(false) }
-    var modelMenu by remember { mutableStateOf(false) }
+    if (t.ember) {
+        EmberComposer(value, onChange, busy, uploading, placeholder, mode, lockedRole, onMode, modes, modelLabel, models, modelId, defaultLabel,
+            onModel, onSend, onStop, onMic, onAttach, listening, level, extras)
+        return
+    }
     Surface(
         shape = RoundedCornerShape(18.dp), color = t.surfaceRaised.copy(alpha = 0.92f), border = BorderStroke(1.dp, t.border.copy(alpha = 0.8f)),
         modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)
@@ -834,64 +886,8 @@ private fun Composer(
                     if (uploading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                     else Icon(T.Paperclip, contentDescription = "Attach a file or photo", tint = t.fgMuted, modifier = Modifier.size(20.dp))
                 }
-                if (lockedRole.isNotBlank()) {
-                    Row(Modifier.heightIn(min = 36.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        EmblemTile(lockedRole)
-                        Spacer(Modifier.width(6.dp))
-                        Text(lockedRole, style = MaterialTheme.typography.bodyMedium)
-                        Spacer(Modifier.width(4.dp))
-                        Icon(T.Lock, "locked", Modifier.size(12.dp), tint = t.fgSubtle)
-                    }
-                } else Box {
-                    val cur = modes.firstOrNull { it.id == mode } ?: modes[0]
-                    Row(
-                        Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Change mode") { modeMenu = true }
-                            .heightIn(min = 40.dp).padding(horizontal = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        EmblemTile(cur.role)
-                        Spacer(Modifier.width(6.dp))
-                        Text(cur.label, style = MaterialTheme.typography.bodyMedium)
-                        Icon(T.ChevronDown, null, Modifier.size(14.dp), tint = t.fgSubtle)
-                    }
-                    AnchoredMenu(expanded = modeMenu, onDismiss = { modeMenu = false }) {
-                        modes.forEach { m ->
-                            DropdownMenuItem(
-                                leadingIcon = { EmblemTile(m.role) },
-                                text = {
-                                    Column(Modifier.widthIn(max = 260.dp)) {
-                                        Text("${m.label} · ${m.role}", style = MaterialTheme.typography.labelLarge)
-                                        Text(m.description, style = MaterialTheme.typography.bodySmall, color = t.fgMuted)
-                                    }
-                                },
-                                trailingIcon = { if (m.id == mode) Icon(T.Check, null, tint = t.accent) },
-                                onClick = { onMode(m.id); modeMenu = false },
-                            )
-                        }
-                    }
-                }
-                Box(Modifier.weight(1f)) {
-                    Row(
-                        Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Choose a model") { modelMenu = true }
-                            .heightIn(min = 40.dp).padding(horizontal = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(modelLabel, style = MaterialTheme.typography.bodyMedium, color = t.fgMuted, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.widthIn(max = 150.dp))
-                        Icon(T.ChevronDown, null, Modifier.size(14.dp), tint = t.fgSubtle)
-                    }
-                    AnchoredMenu(expanded = modelMenu, onDismiss = { modelMenu = false }) {
-                        DropdownMenuItem(text = { Text(if (defaultLabel.isNotBlank()) "Default · $defaultLabel" else "Default model") }, trailingIcon = { if (modelId.isBlank()) Icon(T.Check, null, tint = t.accent) },
-                            onClick = { onModel(""); modelMenu = false })
-                        models.forEach { m ->
-                            DropdownMenuItem(
-                                text = { Column { Text(m.s("label").ifBlank { m.s("model") }); Text(listOf(m.s("provider"), m.s("model")).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = t.fgMuted) } },
-                                trailingIcon = { if (m.s("id") == modelId) Icon(T.Check, null, tint = t.accent) },
-                                onClick = { onModel(m.s("id")); modelMenu = false },
-                            )
-                        }
-                    }
-                }
+                ModeChip(mode, lockedRole, onMode, modes)
+                ModelChip(modelLabel, models, modelId, defaultLabel, onModel, Modifier.weight(1f))
                 val pulse by animateFloatAsState(if (listening) 1f + level * 0.25f else 1f, label = "micPulse")
                 IconButton(onClick = onMic, modifier = Modifier.scale(pulse)) {
                     Icon(if (listening) T.PlayerStop else T.Microphone, contentDescription = if (listening) "Stop dictation" else "Speak a message",
@@ -902,6 +898,186 @@ private fun Composer(
                     else -> SquareButton(T.Send, "Send", t.accent, t.accentFg, onSend, enabled = value.isNotBlank())
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ModeChip(mode: String, lockedRole: String, onMode: (String) -> Unit, modes: List<ModeSpec>) {
+    val t = NammaTheme.tokens
+    var modeMenu by remember { mutableStateOf(false) }
+    if (lockedRole.isNotBlank()) {
+        Row(Modifier.heightIn(min = 36.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            EmblemTile(lockedRole)
+            Spacer(Modifier.width(6.dp))
+            Text(lockedRole, style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.width(4.dp))
+            Icon(T.Lock, "locked", Modifier.size(12.dp), tint = t.fgSubtle)
+        }
+    } else Box {
+        val cur = modes.firstOrNull { it.id == mode } ?: modes[0]
+        Row(
+            Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Change mode") { modeMenu = true }
+                .heightIn(min = 40.dp).padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            EmblemTile(cur.role)
+            Spacer(Modifier.width(6.dp))
+            Text(cur.label, style = MaterialTheme.typography.bodyMedium)
+            Icon(T.ChevronDown, null, Modifier.size(14.dp), tint = t.fgSubtle)
+        }
+        AnchoredMenu(expanded = modeMenu, onDismiss = { modeMenu = false }, focusable = false) {
+            modes.forEach { m ->
+                DropdownMenuItem(
+                    leadingIcon = { EmblemTile(m.role) },
+                    text = {
+                        Column(Modifier.widthIn(max = 260.dp)) {
+                            Text("${m.label} · ${m.role}", style = MaterialTheme.typography.labelLarge)
+                            Text(m.description, style = MaterialTheme.typography.bodySmall, color = t.fgMuted)
+                        }
+                    },
+                    trailingIcon = { if (m.id == mode) Icon(T.Check, null, tint = t.accent) },
+                    onClick = { onMode(m.id); modeMenu = false },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModelChip(modelLabel: String, models: List<JsonObject>, modelId: String, defaultLabel: String, onModel: (String) -> Unit, modifier: Modifier = Modifier) {
+    val t = NammaTheme.tokens
+    var modelMenu by remember { mutableStateOf(false) }
+    Box(modifier) {
+                        Row(
+                            Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Choose a model") { modelMenu = true }
+                                .heightIn(min = 40.dp).padding(horizontal = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(modelLabel, style = MaterialTheme.typography.bodyMedium, color = t.fgMuted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.widthIn(max = 150.dp))
+                            Icon(T.ChevronDown, null, Modifier.size(14.dp), tint = t.fgSubtle)
+                        }
+                        AnchoredMenu(expanded = modelMenu, onDismiss = { modelMenu = false }, focusable = false) {
+                            DropdownMenuItem(text = { Text(if (defaultLabel.isNotBlank()) "Default · $defaultLabel" else "Default model") }, trailingIcon = { if (modelId.isBlank()) Icon(T.Check, null, tint = t.accent) },
+                                onClick = { onModel(""); modelMenu = false })
+                            models.forEach { m ->
+                                DropdownMenuItem(
+                                    text = { Column { Text(m.s("label").ifBlank { m.s("model") }); Text(listOf(m.s("provider"), m.s("model")).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = t.fgMuted) } },
+                                    trailingIcon = { if (m.s("id") == modelId) Icon(T.Check, null, tint = t.accent) },
+                                    onClick = { onModel(m.s("id")); modelMenu = false },
+                                )
+                            }
+                        }
+                    }
+}
+
+/** One entry of the composer's "+" menu. */
+data class MenuAction(val label: String, val icon: ImageVector, val run: () -> Unit)
+
+/**
+ * Ember's composer: one calm pill (+ · message · voice) that opens into two
+ * rows the moment you start — the message on top, then mode, model, mic and
+ * a round send button. The field never moves, so focus and the keyboard stay put.
+ */
+@OptIn(androidx.compose.animation.ExperimentalAnimationApi::class)
+@Composable
+private fun EmberComposer(
+    value: String, onChange: (String) -> Unit, busy: Boolean, uploading: Boolean, placeholder: String,
+    mode: String, lockedRole: String, onMode: (String) -> Unit, modes: List<ModeSpec>,
+    modelLabel: String, models: List<JsonObject>, modelId: String, defaultLabel: String, onModel: (String) -> Unit,
+    onSend: () -> Unit, onStop: () -> Unit, onMic: () -> Unit, onAttach: () -> Unit,
+    listening: Boolean, level: Float, extras: List<MenuAction>,
+) {
+    val t = NammaTheme.tokens
+    var focused by remember { mutableStateOf(false) }
+    // Collapse only once focus has really gone (not for a blip while a menu
+    // or the mode/model change redraws), so the rows never flicker shut and back.
+    var settledFocus by remember { mutableStateOf(false) }
+    LaunchedEffect(focused) { if (focused) settledFocus = true else { kotlinx.coroutines.delay(220); settledFocus = false } }
+    val open = focused || settledFocus || value.isNotEmpty()
+    val tick = com.namma.agent.ui.components.rememberTick()
+    val spec = androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntSize>(dampingRatio = 0.86f, stiffness = 520f)
+    Surface(
+        shape = RoundedCornerShape(28.dp), color = t.surface,
+        border = if (t.dark) null else BorderStroke(1.dp, t.border),
+        modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 14.dp, vertical = 8.dp)
+            .shadow(if (t.dark) 0.dp else 10.dp, RoundedCornerShape(28.dp), ambientColor = Color.Black.copy(alpha = 0.10f), spotColor = Color.Black.copy(alpha = 0.10f))
+            .animateContentSize(spec),
+    ) {
+        Column(Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+                AnimatedVisibility(!open, enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandHorizontally(),
+                    exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkHorizontally()) {
+                    PlusMenu(uploading, onAttach, extras)
+                }
+                TextField(
+                    value = value, onValueChange = onChange, maxLines = 6,
+                    placeholder = { Text(placeholder, color = t.fgSubtle, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp)) },
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp),
+                    colors = TextFieldDefaults.colors(
+                        focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, disabledIndicatorColor = Color.Transparent,
+                        focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent, cursorColor = t.fg,
+                    ),
+                    modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused }.semantics { contentDescription = "Message" },
+                )
+                AnimatedVisibility(!open, enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandHorizontally(),
+                    exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkHorizontally()) {
+                    // Closed: one round button — stop a reply, or talk.
+                    if (busy) RoundAction(T.PlayerStop, "Stop the reply") { tick(true); onStop() }
+                    else RoundAction(if (listening) T.PlayerStop else com.namma.agent.ui.components.EmberIcons.Wave,
+                        if (listening) "Stop dictation" else "Speak a message", pulse = if (listening) level else 0f) { tick(false); onMic() }
+                }
+            }
+            AnimatedVisibility(open, enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180, delayMillis = 60)) + androidx.compose.animation.expandVertically(),
+                exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)) + androidx.compose.animation.shrinkVertically()) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    PlusMenu(uploading, onAttach, extras)
+                    ModeChip(mode, lockedRole, onMode, modes)
+                    ModelChip(modelLabel, models, modelId, defaultLabel, onModel, Modifier.weight(1f))
+                    val pulse by animateFloatAsState(if (listening) 1f + level * 0.25f else 1f, label = "micPulse")
+                    IconButton(onClick = { tick(false); onMic() }, modifier = Modifier.scale(pulse)) {
+                        Icon(if (listening) T.PlayerStop else T.Microphone, contentDescription = if (listening) "Stop dictation" else "Speak a message",
+                            tint = if (listening) t.danger else t.fg, modifier = Modifier.size(22.dp))
+                    }
+                    if (busy && value.isBlank()) RoundAction(T.PlayerStop, "Stop the reply") { tick(true); onStop() }
+                    else RoundAction(com.namma.agent.ui.components.EmberIcons.ArrowUp, "Send", enabled = value.isNotBlank()) { tick(true); onSend() }
+                }
+            }
+        }
+    }
+}
+
+/** The ink-on-paper round button (send / talk / stop). */
+@Composable
+private fun RoundAction(icon: ImageVector, label: String, enabled: Boolean = true, pulse: Float = 0f, onClick: () -> Unit) {
+    val t = NammaTheme.tokens
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val bg by androidx.compose.animation.animateColorAsState(if (enabled) t.fg else t.fg.copy(alpha = 0.22f), label = "sendBg")
+    Box(
+        Modifier.padding(start = 2.dp, end = 4.dp).size(42.dp).scale(1f + pulse * 0.2f)
+            .pressScale(source, 0.88f)
+            .clip(CircleShape).background(bg)
+            .clickable(source, indication = androidx.compose.material3.ripple(color = t.bg), enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, null, Modifier.size(20.dp), tint = t.bg) }
+}
+
+/** "+" : attach, and (at home) the chat's own actions. */
+@Composable
+private fun PlusMenu(uploading: Boolean, onAttach: () -> Unit, extras: List<MenuAction>) {
+    val t = NammaTheme.tokens
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { if (extras.isEmpty()) onAttach() else open = true }, enabled = !uploading) {
+            if (uploading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            else Icon(T.Plus, contentDescription = if (extras.isEmpty()) "Attach a file or photo" else "Attach, workspace and chat options", tint = t.fg, modifier = Modifier.size(24.dp))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = RoundedCornerShape(20.dp), containerColor = t.surfaceRaised,
+            properties = androidx.compose.ui.window.PopupProperties(focusable = false)) {
+            DropdownMenuItem(text = { Text("Attach a file or photo") }, leadingIcon = { Icon(T.Paperclip, null) }, onClick = { open = false; onAttach() })
+            extras.forEach { a -> DropdownMenuItem(text = { Text(a.label) }, leadingIcon = { Icon(a.icon, null) }, onClick = { open = false; a.run() }) }
         }
     }
 }

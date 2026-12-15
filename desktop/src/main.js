@@ -19,7 +19,7 @@ const pages = require("./pages");
 // registered before the app is ready.
 pages.registerPageScheme(protocol);
 
-const { Backend, locate, pickPort } = require("./backend");
+const { Backend, locate, pickPort, request: backendRequest } = require("./backend");
 const { RemoteBackend, pairRemote, call: callUrl } = require("./remote");
 const { SshTunnel, parseTarget, targetString, defaultKeys, findSsh } = require("./ssh");
 const { PhoneRelay, DEFAULT_PORT: RELAY_PORT } = require("./relay");
@@ -33,6 +33,7 @@ const { attachContextMenu } = require("./contextMenu");
 const windowState = require("./windowState");
 const quickAsk = require("./quickask");
 const nudgeCard = require("./nudgecard");
+const voiceOrb = require("./voiceorb");
 const capture = require("./capture");
 
 // Wayland: global shortcuts go through the desktop's GlobalShortcuts portal (19.3).
@@ -446,6 +447,58 @@ function showNudge(msg) {
   if (ms) nudgeTimer = setTimeout(hideNudge, ms);
 }
 
+// ── voice orb + wake word (Phase 22.3) ──────────────────────────────────────
+// "Hey <name>", heard by the backend's spotter, arrives as desktop_command
+// voice_orb: a small always-on-top window at the bottom centre listens for the
+// question, shows thinking / acting, and speaks the answer. The tray's "Listen
+// for …" item turns the wake word on and off; the tooltip shows when it listens.
+
+let orbWin = null;
+let wakeState = null;
+const getOrb = () => (orbWin && !orbWin.isDestroyed() ? orbWin : null);
+const isOrbSender = (e) => { const w = getOrb(); return !!w && e.sender === w.webContents; };
+
+function createOrbWindow() {
+  if (getOrb() || !backend || !backend.url) return getOrb();
+  orbWin = new BrowserWindow({
+    ...voiceOrb.orbBounds(screen.getPrimaryDisplay().workArea), show: false, frame: false,
+    transparent: true, resizable: false, movable: true, alwaysOnTop: true, skipTaskbar: true,
+    fullscreenable: false, minimizable: false, maximizable: false, hasShadow: false,
+    backgroundColor: "#00000000", title: `${appName()} — Voice`,
+    webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  orbWin.setAlwaysOnTop(true, "floating");
+  orbWin.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  orbWin.webContents.on("will-navigate", (e) => e.preventDefault());
+  orbWin.loadURL(`${backend.url}/orb`);
+  orbWin.on("closed", () => { orbWin = null; });
+  return orbWin;
+}
+
+function showOrb() {
+  const w = getOrb() || createOrbWindow();
+  if (!w) return;
+  w.setBounds(voiceOrb.orbBounds(screen.getPrimaryDisplay().workArea));
+  const open = () => { w.webContents.send("desktop:event", { type: "orb-open" }); w.show(); };
+  if (w.webContents.isLoading()) w.webContents.once("did-finish-load", open); else open();
+}
+
+function hideOrb() {
+  const w = getOrb();
+  if (!w) return;
+  w.webContents.send("desktop:event", { type: "orb-close" });   // the page stops the microphone
+  if (w.isVisible()) w.hide();
+}
+
+async function wakeCall(body) {
+  if (!backend || !backend.url) return null;
+  try {
+    const r = await backendRequest(`${backend.url}/api/wake`, { method: body ? "POST" : "GET", token: backend.token, body });
+    if (r.json) { wakeState = r.json; refreshTray(); }
+    return r.json;
+  } catch (e) { log(`wake: ${e.message}`); return null; }
+}
+
 function sendToPage(ev) {
   const w = getWindow();
   if (!w || isBootPage(w.webContents)) { pendingLink = ev; return; }
@@ -481,6 +534,7 @@ function buildTrayMenu() {
     { label: `Show ${appName()}`, click: showWindow },
     { label: "New chat", click: () => { showWindow(); sendToPage({ type: "new-chat" }); } },
     { type: "separator" },
+    { ...voiceOrb.wakeMenuItem(wakeState), type: "checkbox", click: (i) => wakeCall({ enabled: i.checked }) },
     { label: "Start at login", type: "checkbox", checked: login, click: (i) => setLoginItem(i.checked) },
     { label: "Keep running when the window is closed", type: "checkbox", checked: !!store.get("closeToTray"),
       click: (i) => store.set("closeToTray", i.checked) },
@@ -501,13 +555,13 @@ function buildTrayMenu() {
 
 function createTray() {
   tray = new Tray(trayIcon());
-  tray.setToolTip(appName());
+  tray.setToolTip(voiceOrb.trayTooltip(appName(), wakeState));
   tray.setContextMenu(buildTrayMenu());
   tray.on("click", toggleWindow);
   tray.on("double-click", showWindow);
 }
 
-const refreshTray = () => { if (tray) { tray.setContextMenu(buildTrayMenu()); tray.setToolTip(appName()); } };
+const refreshTray = () => { if (tray) { tray.setContextMenu(buildTrayMenu()); tray.setToolTip(voiceOrb.trayTooltip(appName(), wakeState)); } };
 
 // ── start at login ──────────────────────────────────────────────────────────
 
@@ -571,9 +625,15 @@ function onBusEvent(msg) {
     showNudge(msg);
     return;
   }
+  if (msg.type === "desktop_wake") {
+    wakeState = { state: msg.state, phrase: msg.phrase, error: msg.error };
+    refreshTray();
+    return;
+  }
   if (msg.type !== "desktop_command") return;
   log(`command ${msg.action}`);
   if (msg.action === "focus") showWindow();
+  else if (msg.action === "voice_orb") showOrb();
   // The web UI checks on its own (update banner, About tab), so a forwarded
   // check is quiet: the shell only speaks up when an update actually exists.
   else if (msg.action === "update_check") updater.check();
@@ -708,6 +768,7 @@ async function startRemote(cfg) {
       injectToken(backend);
       bus = new Bus({ url: backend.url, token: backend.token, onEvent: onBusEvent, isAlive: () => backend.alive(), log });
       bus.start();
+      wakeCall();
       backend.api("/api/config").then((res) => {
         const name = res.json && (res.json.assistant_name || res.json.name);
         if (name) { store.set("assistantName", name); if (relay) relay.name = name; refreshTray(); }
@@ -873,6 +934,7 @@ async function startBackend() {
   }
   bus = new Bus({ url: backend.url, token: backend.token, onEvent: onBusEvent, isAlive: () => backend.alive(), log });
   bus.start();
+  wakeCall();
   // Check for updates right away (quiet), so the answer is ready when the web
   // UI's banner asks via /api/update/check.
   if (app.isPackaged || process.env.NAMMA_DESKTOP_UPDATE_URL) updater.check();
@@ -997,6 +1059,18 @@ function registerIpc() {
     if (!isNudgeSender(e) || !w) return;
     w.setBounds(nudgeCard.cardBounds(screen.getPrimaryDisplay().workArea, h));
   });
+  ipcMain.handle("orb:hide", (e) => { if (isOrbSender(e)) hideOrb(); });
+  ipcMain.handle("orb:open-full", (e, sessionId) => {
+    if (!isOrbSender(e)) return false;
+    const ev = quickAsk.handoffRoute(sessionId);
+    if (!ev) return false;
+    hideOrb();
+    sendToPage(ev);
+    showWindow();
+    return true;
+  });
+  ipcMain.handle("wake:status", (e) => (isAppUrl(e.sender.getURL()) ? wakeCall() : null));
+  ipcMain.handle("wake:set", (e, on) => (isAppUrl(e.sender.getURL()) ? wakeCall({ enabled: !!on }) : null));
   ipcMain.handle("nudge:open", (e, route) => {
     if (!isNudgeSender(e)) return;
     hideNudge();
@@ -1194,6 +1268,9 @@ app.whenReady().then(() => {
   applyQuickShortcut(quickSettings().shortcut);
   boot();
   // Back from sleep: reconnect a waiting hosted session right away instead of at the next retry.
+  // Phase 22.3: the wake word closes the microphone while the screen is locked.
+  powerMonitor.on("lock-screen", () => { wakeCall({ locked: true }); hideOrb(); });
+  powerMonitor.on("unlock-screen", () => { wakeCall({ locked: false }); });
   powerMonitor.on("resume", () => { if (reconnect.timer) { cancelReconnect(); boot({ retrying: true }); } });
   // And again every 6 hours for long-running sessions (quiet; notifies once).
   if (app.isPackaged) setInterval(() => updater.check(), 6 * 60 * 60 * 1000);

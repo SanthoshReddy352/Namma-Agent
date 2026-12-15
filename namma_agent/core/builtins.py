@@ -1005,10 +1005,17 @@ def register_skill_tools(registry: ToolRegistry, store) -> None:
         name = (args.get("name") or "").strip()
         if not name:
             return ToolResult(ok=False, content="", error="'name' is required")
-        skill = store.update(name, body=args.get("body"), description=args.get("description"))
+        if args.get("restore_version"):
+            skill = store.restore(name, int(args["restore_version"]))
+            if skill is None:
+                return ToolResult(ok=False, content="", error=f"no version {args['restore_version']} of {name!r}")
+        else:
+            skill = store.update(name, body=args.get("body"), description=args.get("description"))
         if skill is None:
             return ToolResult(ok=False, content="", error=f"no skill named {name!r}")
-        return ToolResult(ok=True, content=f"Updated skill '{skill.name}'.")
+        vs = store.versions(skill.name)
+        kept = f" (earlier versions kept: {', '.join(f'v{v}' for v in vs[:-1])})" if len(vs) > 1 else ""
+        return ToolResult(ok=True, content=f"Updated skill '{skill.name}' to v{vs[-1] if vs else 1}{kept}.")
 
     registry.register(
         name="list_skills",
@@ -1054,6 +1061,8 @@ def register_skill_tools(registry: ToolRegistry, store) -> None:
                 "name": {"type": "string"},
                 "body": {"type": "string", "description": "new markdown body (optional)"},
                 "description": {"type": "string", "description": "new trigger description (optional)"},
+                "restore_version": {"type": "integer",
+                                    "description": "bring back this earlier version instead (it becomes the newest)"},
             },
             "required": ["name"],
         },

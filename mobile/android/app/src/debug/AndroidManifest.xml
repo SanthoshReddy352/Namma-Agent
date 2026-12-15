@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only: a probe that loads the wake word's TFLite models (no microphone) and logs
+     what works, so a phone-specific failure can be diagnosed over adb:
+     adb shell am broadcast -n com.namma.agent.debug/com.namma.agent.voice.WakeProbeReceiver -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <receiver android:name="com.namma.agent.voice.WakeProbeReceiver" android:exported="true" />
+    </application>
+</manifest>

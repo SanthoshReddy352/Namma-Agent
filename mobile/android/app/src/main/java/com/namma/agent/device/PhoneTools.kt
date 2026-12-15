@@ -84,6 +84,40 @@ internal fun reminderDueMillis(inMinutes: Int, at: String, nowMs: Long, zone: Zo
     else -> throw ToolError("Say when: in_minutes or at.")
 }
 
+/** When an alarm for [hour]:[minute] next rings: today if that's still ahead, else tomorrow. */
+internal fun nextAlarmAt(hour: Int, minute: Int, nowMs: Long, zone: ZoneId): Long {
+    val now = java.time.Instant.ofEpochMilli(nowMs).atZone(zone)
+    var at = now.withHour(hour).withMinute(minute).withSecond(0).withNano(0)
+    if (!at.isAfter(now)) at = at.plusDays(1)
+    return at.toInstant().toEpochMilli()
+}
+
+/** The clock app's alarm rings in the same minute as the one asked for. */
+internal fun alarmMatches(trigger: Long, target: Long) = kotlin.math.abs(trigger - target) < 60_000L
+
+/** How far before the alarm a clock app may register its "alarm coming up" notice as the phone's next
+ *  alarm. Xiaomi's clock does this an hour ahead (seen on the owner's Redmi: 11:00 for a 12:00 alarm). */
+internal const val ALARM_HEADS_UP_MS = 2 * 60 * 60_000L
+
+/** The phone's next alarm shows the requested one: the same minute, or it changed after the request to a
+ *  time shortly before it (the clock app's heads-up for that alarm). */
+internal fun alarmConfirmed(target: Long, before: Long?, next: Long?): Boolean = next != null &&
+    (alarmMatches(next, target) || (next != before && next in (target - ALARM_HEADS_UP_MS)..target))
+
+/** What set_alarm tells the model, from the phone's next alarm before ([before]) and after ([next]) the request. */
+internal fun alarmVerdict(hour: Int, minute: Int, target: Long, before: Long?, next: Long?, zone: ZoneId): String {
+    val hm = "%02d:%02d".format(hour, minute)
+    val day = java.time.Instant.ofEpochMilli(target).atZone(zone).format(DateTimeFormatter.ofPattern("EEE d MMM"))
+    return when {
+        alarmConfirmed(target, before, next) -> "Alarm set for $hm ($day). The phone's clock confirms it."
+        next != null && next < target -> "Asked the clock app to set an alarm for $hm. It can't be confirmed from here because an earlier " +
+            "alarm (${java.time.Instant.ofEpochMilli(next).atZone(zone).format(DateTimeFormatter.ofPattern("EEE HH:mm"))}) rings first; " +
+            "tell the user to check the clock app."
+        else -> "NOT CONFIRMED: the clock app did not set an alarm for $hm on its own (it may have opened its screen instead). " +
+            "Tell the user the alarm is not set unless they tap Save in the clock app."
+    }
+}
+
 /** The confirmation shows the due time itself. It used to rebuild it as "now + delay in whole
  *  seconds", which printed 9 PM as 20:59 (seen recording the 2.4 launch demo). */
 internal fun reminderLabel(dueMs: Long, zone: ZoneId): String =
@@ -165,11 +199,10 @@ class PhoneTools(private val context: Context, private val db: DeviceDb, private
             schema("title" to str("Event title"), "start" to str("Local start, ISO like 2026-12-01T15:30"), "end" to str("Local end (optional)"),
                 "location" to str("Where (optional)"), "description" to str("Notes (optional)"), "all_day" to bool("All-day event"),
                 required = listOf("title", "start")), group = "apps") { a -> calendarEvent(a) },
-        PhoneTool("set_alarm", "Set an alarm in the phone's clock app.",
+        PhoneTool("set_alarm", "Set an alarm in the phone's clock app directly, with no tap needed. The result says whether " +
+            "the phone confirmed the alarm; repeat that exactly and never claim more.",
             schema("hour" to int("0-23"), "minute" to int("0-59"), "label" to str("Alarm label"), required = listOf("hour", "minute")), group = "apps") { a ->
-            launch(Intent(AlarmClock.ACTION_SET_ALARM).putExtra(AlarmClock.EXTRA_HOUR, a.i("hour").coerceIn(0, 23))
-                .putExtra(AlarmClock.EXTRA_MINUTES, a.i("minute").coerceIn(0, 59)).putExtra(AlarmClock.EXTRA_MESSAGE, a.s("label")), "set alarms")
-            "Alarm set for %02d:%02d.".format(a.i("hour"), a.i("minute"))
+            setAlarm(a.i("hour").coerceIn(0, 23), a.i("minute").coerceIn(0, 59), a.s("label"))
         },
         PhoneTool("set_timer", "Start a countdown timer in the phone's clock app.",
             schema("seconds" to int("Length in seconds"), "label" to str("Timer label"), required = listOf("seconds")), group = "apps") { a ->
@@ -236,6 +269,31 @@ class PhoneTools(private val context: Context, private val db: DeviceDb, private
     )
 
     // ── implementations ─────────────────────────────────────────────────────
+
+    /** How long set_alarm waits for the clock app to register the alarm (tests shorten it). */
+    internal var alarmConfirmMs = 4000L
+
+    /**
+     * Asks the clock app to create the alarm without showing its screen (`EXTRA_SKIP_UI`), then
+     * reads Android's next alarm (`AlarmManager.nextAlarmClock`) to see whether it really exists.
+     * It used to open the clock app and answer "Alarm set" whether or not the user tapped Save.
+     */
+    private suspend fun setAlarm(hour: Int, minute: Int, label: String): String {
+        val am = context.getSystemService(android.app.AlarmManager::class.java)
+        val before = am?.nextAlarmClock?.triggerTime
+        launch(Intent(AlarmClock.ACTION_SET_ALARM).putExtra(AlarmClock.EXTRA_HOUR, hour).putExtra(AlarmClock.EXTRA_MINUTES, minute)
+            .putExtra(AlarmClock.EXTRA_MESSAGE, label).putExtra(AlarmClock.EXTRA_SKIP_UI, true), "set alarms")
+        val zone = ZoneId.systemDefault()
+        val target = nextAlarmAt(hour, minute, System.currentTimeMillis(), zone)
+        var next: Long? = null
+        val deadline = System.currentTimeMillis() + alarmConfirmMs
+        while (true) {
+            next = am?.nextAlarmClock?.triggerTime
+            if (alarmConfirmed(target, before, next) || System.currentTimeMillis() >= deadline) break
+            kotlinx.coroutines.delay(250)
+        }
+        return alarmVerdict(hour, minute, target, before, next, zone)
+    }
 
     private fun launch(intent: Intent, what: String) {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

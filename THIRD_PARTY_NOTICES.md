@@ -62,8 +62,9 @@ backgrounds as the desktop app.
 - **Cinzel**: Copyright 2020 The Cinzel Project Authors (Natanael Gama). The brand display face, the same as the desktop's Imperium theme (`@fontsource/cinzel`).
 - **Gelasio**: Copyright 2022 The Gelasio Project Authors (Eben Sorkin). A metric-compatible open alternative to Georgia, the serif the desktop uses for headings.
 - **JetBrains Mono**: Copyright 2020 The JetBrains Mono Project Authors. Used for code blocks.
+- **Figtree**: Copyright 2022 The Figtree Project Authors (Erik Kennedy). The UI face of the Ember theme (`figtree.ttf`, variable weight).
 
-All three come from the Google Fonts repository (github.com/google/fonts, `ofl/`) and
+All four come from the Google Fonts repository (github.com/google/fonts, `ofl/`) and
 are licensed under the SIL Open Font License, Version 1.1 (https://openfontlicense.org).
 The fonts may be bundled, embedded and redistributed with software. They may not be
 sold by themselves, and modified versions may not use the Reserved Font Names.
@@ -88,3 +89,30 @@ web UI, copied into `mobile/android/app/src/main/assets/web/` by
 The web UI draws pairing QR codes in the browser with `qrcode-generator`
 (Copyright (c) 2009 Kazuhiko Arase, MIT licensed), so a QR never depends on the agent
 having a QR library installed.
+
+## openWakeWord (David Scripka): Apache-2.0
+
+The wake word (Phase 22) uses openWakeWord's frozen feature models unchanged:
+`namma_agent/assets/wakeword/melspectrogram.onnx`, `embedding_model.onnx` and, in the
+Android app, `mobile/android/app/src/main/assets/wakeword/melspectrogram.tflite` and
+`embedding_model.tflite` (release v0.5.1). The "Hey <name>" classifier on top of them is
+trained by `scripts/train_wakeword.py` with openWakeWord's published negative features
+(ACAV100M slice) and validation features; the training code is Namma Agent's own.
+Source: https://github.com/dscripka/openWakeWord. The full licence text is at
+https://www.apache.org/licenses/LICENSE-2.0.
+
+```
+Copyright 2022 David Scripka
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+```

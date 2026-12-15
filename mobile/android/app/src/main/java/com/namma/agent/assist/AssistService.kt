@@ -44,7 +44,18 @@ import kotlinx.coroutines.flow.MutableStateFlow
  * assist gesture, or "Hey Google"-style hardware keys). The system binds this
  * service; each invocation opens a [NammaAssistSession].
  */
-class NammaAssistService : VoiceInteractionService()
+class NammaAssistService : VoiceInteractionService() {
+    // Phase 22.2: the wake word opens a session through the running assistant service,
+    // which Android allows from the background (a plain activity start isn't).
+    override fun onReady() { super.onReady(); current = this }
+    override fun onShutdown() { if (current === this) current = null; super.onShutdown() }
+
+    companion object {
+        @Volatile var current: NammaAssistService? = null
+            private set
+        const val EXTRA_WAKE = "wake"
+    }
+}
 
 class NammaAssistSessionService : VoiceInteractionSessionService() {
     override fun onNewSession(args: Bundle?): VoiceInteractionSession = NammaAssistSession(this)
@@ -103,7 +114,8 @@ class NammaAssistSession(context: Context) : VoiceInteractionSession(context),
                 val onDevice by c.onDevice.collectAsState()
                 val scr by screen.collectAsState()
                 val listen by app.store.askListens.collectAsState(initial = null)
-                val autoListen = listen ?: return@setContent
+                val woke by wake.collectAsState()
+                val autoListen = (listen ?: return@setContent) || woke
                 val shown by shows.collectAsState()
                 val pan by panned.collectAsState()
                 CompositionLocalProvider(LocalApp provides app) {
@@ -143,9 +155,12 @@ class NammaAssistSession(context: Context) : VoiceInteractionSession(context),
 
     /** Each long-press is a fresh sheet: last answer cleared (unless still running), mic started again. */
     private val shows = MutableStateFlow(0)
+    /** Opened by "Hey <name>" (Phase 22.2): always start listening, whatever the setting. */
+    private val wake = MutableStateFlow(false)
 
     override fun onShow(args: Bundle?, showFlags: Int) {
         super.onShow(args, showFlags)
+        wake.value = args?.getBoolean(NammaAssistService.EXTRA_WAKE) == true
         window?.window?.let { w -> keyboardOnlyThroughCompose(w); w.decorView.post { keyboardOnlyThroughCompose(w) } }
         controller?.let { if (!it.state.value.busy) it.reset() }
         shows.value++

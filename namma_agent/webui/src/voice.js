@@ -35,8 +35,9 @@ export const browserTtsSupported = () => typeof window !== "undefined" && "speec
 export async function dictationEngine() {
   const st = await voiceStatus();
   const pref = st?.prefs?.stt_engine || "auto";
-  const serverOk = !!(st?.stt?.system || st?.stt?.cloud);
   const micOk = typeof navigator !== "undefined" && !!navigator.mediaDevices?.getUserMedia;
+  if (pref === "indic" && st?.indic?.stt && micOk) return "server";   // Phase 22.5: Whisper via the server
+  const serverOk = !!(st?.stt?.system || st?.stt?.cloud);
   if (pref === "browser") return browserSttCtor() ? "browser" : (serverOk && micOk ? "server" : null);
   if (serverOk && micOk) return "server";
   return browserSttCtor() ? "browser" : null;
@@ -46,6 +47,7 @@ export async function dictationEngine() {
 export async function speechEngine() {
   const st = await voiceStatus();
   const pref = st?.prefs?.tts_engine || "auto";
+  if (pref === "indic" && st?.indic) return "server";               // Phase 22.5: Indian-language voices
   if (pref === "browser") return browserTtsSupported() ? "browser" : (st?.tts?.system ? "server" : null);
   if (st?.tts?.system) return "server";
   return browserTtsSupported() ? "browser" : null;
@@ -86,7 +88,7 @@ export function encodeWav(samples, sampleRate = 16000) {
 // ── dictation ─────────────────────────────────────────────────────────────
 
 // Start recording the microphone. Returns { stop(): Promise<Blob WAV>, cancel() }.
-export async function startRecording() {
+export async function startRecording({ onLevel } = {}) {
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
   });
@@ -95,7 +97,15 @@ export async function startRecording() {
   const source = ctx.createMediaStreamSource(stream);
   const proc = ctx.createScriptProcessor(4096, 1, 1);
   const chunks = [];
-  proc.onaudioprocess = (e) => chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+  proc.onaudioprocess = (e) => {
+    const c = new Float32Array(e.inputBuffer.getChannelData(0));
+    chunks.push(c);
+    if (onLevel) {           // Phase 22.3: the orb stops when you stop talking
+      let s = 0;
+      for (let i = 0; i < c.length; i++) s += c[i] * c[i];
+      onLevel(Math.sqrt(s / Math.max(1, c.length)));
+    }
+  };
   source.connect(proc);
   proc.connect(ctx.destination);
   const cleanup = () => {
@@ -113,6 +123,28 @@ export async function startRecording() {
       return encodeWav(downsample(all, ctx.sampleRate, 16000), 16000);
     },
     cancel: cleanup,
+  };
+}
+
+// Phase 22.4: stream the microphone as 16 kHz mono Float32 chunks (realtime voice).
+// Returns { stop() }.
+export async function startMicStream(onChunk) {
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
+  });
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  const ctx = new Ctx();
+  const source = ctx.createMediaStreamSource(stream);
+  const proc = ctx.createScriptProcessor(2048, 1, 1);
+  proc.onaudioprocess = (e) => onChunk(downsample(new Float32Array(e.inputBuffer.getChannelData(0)), ctx.sampleRate, 16000));
+  source.connect(proc);
+  proc.connect(ctx.destination);
+  return {
+    stop() {
+      try { proc.disconnect(); source.disconnect(); } catch { /* already gone */ }
+      stream.getTracks().forEach((t) => t.stop());
+      ctx.close().catch(() => {});
+    },
   };
 }
 

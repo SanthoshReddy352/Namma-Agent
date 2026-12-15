@@ -77,6 +77,7 @@ class ServerStore(private val context: Context) {
     private val kActive = stringPreferencesKey("active")
     private val kTheme = stringPreferencesKey("theme")
     private val kDark = stringPreferencesKey("dark")
+    private val kOwnerName = stringPreferencesKey("owner_name")
     private val kAutoSpeak = stringPreferencesKey("auto_speak")
     private val kSpeakNudges = stringPreferencesKey("speak_nudges")
     private val kAskListens = stringPreferencesKey("ask_listens")
@@ -93,6 +94,8 @@ class ServerStore(private val context: Context) {
     val activeId: Flow<String?> = context.dataStore.data.map { it[kActive] }
     val theme: Flow<String> = context.dataStore.data.map { it[kTheme] ?: "dynamic" }
     val dark: Flow<String> = context.dataStore.data.map { it[kDark] ?: "system" }
+    /** Your own name, only for the account badge's initials (never sent anywhere). */
+    val ownerName: Flow<String> = context.dataStore.data.map { it[kOwnerName] ?: "" }
     val autoSpeak: Flow<Boolean> = context.dataStore.data.map { it[kAutoSpeak] == "1" }
     /** Phase 20: read urgent nudges aloud when earbuds or the car are connected (on unless turned off). */
     val speakNudges: Flow<Boolean> = context.dataStore.data.map { it[kSpeakNudges] != "0" }
@@ -131,6 +134,7 @@ class ServerStore(private val context: Context) {
     suspend fun setActive(id: String) = context.dataStore.edit { it[kActive] = id }
     suspend fun setTheme(theme: String) = context.dataStore.edit { it[kTheme] = theme }
     suspend fun setDark(mode: String) = context.dataStore.edit { it[kDark] = mode }
+    suspend fun setOwnerName(name: String) = context.dataStore.edit { it[kOwnerName] = name.trim().take(60) }
     suspend fun setAutoSpeak(on: Boolean) = context.dataStore.edit { it[kAutoSpeak] = if (on) "1" else "0" }
     suspend fun setSpeakNudges(on: Boolean) = context.dataStore.edit { it[kSpeakNudges] = if (on) "1" else "0" }
     suspend fun setAskListens(on: Boolean) = context.dataStore.edit { it[kAskListens] = if (on) "1" else "0" }

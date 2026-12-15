@@ -11,3 +11,7 @@
 -dontwarn org.conscrypt.**
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
+# WorkManager's database (Room) is created by reflection: keep generated databases'
+# no-arg constructors, or a minified build crashes at launch (NoSuchMethodException
+# WorkDatabase_Impl.<init>, found 2026-12-15 on the first R8 build since AGP 9).
+-keep class * extends androidx.room.RoomDatabase { <init>(); }

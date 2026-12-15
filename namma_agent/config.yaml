@@ -552,3 +552,21 @@ logging:
   level: info                     # debug | info | warning | error  (env NAMMA_LOG_LEVEL overrides)
   to_file: true                   # also write logs/namma_agent.log (rotating)
   file: logs/namma_agent.log
+
+# Voice (Phases 9 and 22). Settings → Behavior → Voice writes these to user_config.yaml.
+voice:
+  tts_engine: auto             # auto | system | browser | indic (Indian-language voices, online)
+  stt_engine: auto             # auto | system | cloud | browser | indic (Whisper on Groq)
+  language: auto               # with indic: kn | hi | ta | te | ml | mr | bn | gu | ur | en-IN | auto
+  indic:
+    stt_key_env: GROQ_API_KEY
+    stt_base_url: https://api.groq.com/openai/v1
+    stt_model: whisper-large-v3
+    voice_gender: female
+  wake_word:
+    enabled: false             # desktop app only: "Hey <assistant name>" opens the voice orb
+  realtime:
+    mode: auto                 # auto = full-duplex voice when the chat's provider has it (Gemini Live,
+                               # OpenAI Realtime); off = always dictation → agent → read-aloud
+    google_model: gemini-live-2.5-flash-preview
+    openai_model: gpt-realtime

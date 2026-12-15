@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Phase 21.5: shown in Android's Accessibility settings. -->
+    <string name="hands_service_label">Hands mode</string>
+    <string name="hands_service_description">Hands mode lets this app\'s assistant read the screen of the apps you choose and tap, type and scroll there when you ask it to. What it reads goes to your AI model to decide the next step. Every action asks for your OK first. It never touches banking or UPI apps, password managers, protected screens or Settings\' security pages. A red border shows while it is driving; press volume-down twice or shake the phone to stop it.</string>
+</resources>

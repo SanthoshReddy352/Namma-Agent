@@ -157,6 +157,8 @@ fun PersonaCoin(id: String, name: String, size: Dp, modifier: Modifier = Modifie
 @Composable
 fun ChatBackdrop(mode: String = "agent", busy: Boolean = false, page: Boolean = false, modifier: Modifier = Modifier) {
     val t = NammaTheme.tokens
+    // Ember is a quiet, flat canvas: no paper, no ink.
+    if (t.ember) { Box(modifier.fillMaxSize().background(t.bg)); return }
     val paint by animateColorAsState(t.modePaint(mode), tween(800), label = "paint")
     // No perpetual animation: a static backdrop costs nothing per frame. Only the
     // ink pulses, and only while a reply is streaming.

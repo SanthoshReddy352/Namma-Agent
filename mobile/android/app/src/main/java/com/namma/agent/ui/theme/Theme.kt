@@ -56,6 +56,16 @@ data class Tokens(
     val coinInk: Color,
     val ink: Color,              // the line art's ink (chat background)
     val serifIsCinzel: Boolean,
+    // ── The Ember look (the phone's default): a quiet near-black / warm-white
+    // canvas, monochrome controls, terracotta only where it means something.
+    val ember: Boolean = false,
+    val userBubble: Color = accentWash,      // the user's message pill
+    val userBubbleFg: Color = fg,
+    val bubble: Color = surfaceRaised,       // the assistant's reply card
+    val chrome: Color = surfaceRaised,       // floating round controls (menu, back, account pill)
+    val navBar: Color = surfaceRaised,       // the bottom capsule
+    val navSelected: Color = accent,         // the selected tab's pill
+    val navSelectedFg: Color = accentFg,
 ) {
     /** Paint of the chat background for a conversation mode (agent / chat / setup). */
     fun modePaint(mode: String): Color = when (mode) {
@@ -79,6 +89,14 @@ data class Palette(
 )
 
 val Palettes = listOf(
+    // Ember: the phone's own look (Phase 26). Surfaces sampled to sit like a
+    // well-lit sheet of paper by day and a warm near-black by night.
+    Palette("ember", "Ember",
+        rgb(249, 249, 247), rgb(240, 240, 237), rgb(255, 255, 255), rgb(232, 232, 228),
+        rgb(20, 20, 19), rgb(94, 93, 89), rgb(125, 124, 117), rgb(229, 228, 223), rgb(238, 237, 233),
+        rgb(198, 97, 63), rgb(245, 201, 184), rgb(168, 78, 48), rgb(253, 238, 231), rgb(217, 119, 87),
+        rgb(11, 11, 11), rgb(32, 32, 31), rgb(45, 45, 45), rgb(55, 55, 54), rgb(240, 239, 234), rgb(163, 161, 154),
+        darkBrand = rgb(217, 119, 87), darkBrandDeep = rgb(224, 138, 109)),
     Palette("default", "Default",
         rgb(246, 248, 252), rgb(238, 241, 247), rgb(255, 255, 255), rgb(233, 237, 245),
         rgb(16, 19, 26), rgb(90, 96, 110), rgb(104, 110, 123), rgb(230, 233, 240), rgb(239, 241, 246),
@@ -108,13 +126,47 @@ val Palettes = listOf(
         darkBrand = rgb(150, 48, 102), darkBrandDeep = rgb(176, 64, 124)),
 )
 
-fun tokensFor(p: Palette, dark: Boolean): Tokens = if (!dark) Tokens(
+/**
+ * Every palette wears the Ember look (fonts, shapes, chrome, motion); only the
+ * colours change. Ember's own values are hand-tuned; the other palettes get
+ * the same roles derived from their colours with the same proportions.
+ */
+fun tokensFor(p: Palette, dark: Boolean): Tokens {
+    val base = baseTokensFor(p, dark)
+    if (p.id == "ember") return if (dark) base.copy(
+        ember = true, surfaceHover = rgb(38, 38, 37), accentWash = rgb(43, 26, 20), accentSoft = rgb(86, 36, 18),
+        userBubble = rgb(86, 36, 18), userBubbleFg = rgb(250, 236, 229), bubble = rgb(36, 36, 36),
+        chrome = rgb(45, 45, 45), navBar = rgb(21, 21, 21), navSelected = rgb(45, 45, 45), navSelectedFg = base.fg,
+    ) else base.copy(
+        ember = true, surfaceRaised = rgb(255, 255, 255), surfaceHover = rgb(240, 240, 237),
+        userBubble = rgb(253, 206, 186), userBubbleFg = rgb(38, 20, 12), bubble = rgb(240, 240, 237),
+        chrome = rgb(255, 255, 255), navBar = rgb(255, 255, 255), navSelected = rgb(20, 20, 19), navSelectedFg = rgb(249, 249, 247),
+    )
+    fun mix(a: Color, b: Color, f: Float) = Color(a.red + (b.red - a.red) * f, a.green + (b.green - a.green) * f, a.blue + (b.blue - a.blue) * f)
+    return if (dark) {
+        val brand = p.darkBrand ?: p.brand
+        base.copy(
+            ember = true, surfaceHover = mix(p.nightSoft, p.nightPanel, 0.5f),
+            accentWash = mix(p.night, brand, 0.16f), accentSoft = mix(p.night, brand, 0.36f),
+            userBubble = mix(p.night, brand, 0.36f), userBubbleFg = mix(p.nightInk, Color.White, 0.6f),
+            bubble = mix(p.night, p.nightPanel, 0.75f), chrome = p.nightPanel,
+            navBar = mix(p.night, p.nightSoft, 0.5f), navSelected = p.nightPanel, navSelectedFg = base.fg,
+        )
+    } else base.copy(
+        ember = true, surfaceRaised = p.paperPanel, surfaceHover = p.paperSoft,
+        userBubble = mix(Color.White, p.brand, 0.27f), userBubbleFg = mix(p.ink, p.brandDeep, 0.35f),
+        bubble = p.paperSoft, chrome = p.paperPanel, navBar = p.paperPanel,
+        navSelected = p.ink, navSelectedFg = p.paper,
+    )
+}
+
+private fun baseTokensFor(p: Palette, dark: Boolean): Tokens = if (!dark) Tokens(
     dark = false, bg = p.paper, surface = p.paperPanel, surfaceRaised = p.paperPanel, surfaceSunken = p.paperSoft,
     surfaceHover = p.paperSoft, fg = p.ink, fgMuted = p.inkSoft, fgSubtle = p.inkFaint, border = p.line, borderSoft = p.lineSoft,
     accent = p.brand, accentFg = Color.White, accentWash = p.brandWash, accentSoft = p.brandSoft, accentDeep = p.brandDeep,
     accentBright = p.accentBright, danger = rgb(200, 30, 30), warning = rgb(161, 98, 7), success = rgb(4, 120, 87),
     logoInk = rgb(44, 56, 104), coinFace = p.paperPanel, coinInk = rgb(44, 56, 104), ink = p.ink,
-    serifIsCinzel = p.id == "imperium",
+    serifIsCinzel = false,
 ) else Tokens(
     dark = true, bg = p.night, surface = p.nightSoft, surfaceRaised = p.nightPanel, surfaceSunken = p.night,
     surfaceHover = p.nightSoft, fg = p.nightInk, fgMuted = p.nightFaint, fgSubtle = p.nightFaint, border = p.nightLine,
@@ -123,10 +175,25 @@ fun tokensFor(p: Palette, dark: Boolean): Tokens = if (!dark) Tokens(
     accentDeep = p.darkBrandDeep ?: p.brandDeep, accentBright = p.accentBright,
     danger = rgb(248, 113, 113), warning = rgb(251, 191, 36), success = rgb(52, 211, 153),
     logoInk = rgb(178, 192, 238), coinFace = rgb(247, 245, 239), coinInk = rgb(28, 31, 46), ink = p.nightInk,
-    serifIsCinzel = p.id == "imperium",
+    serifIsCinzel = false,
 )
 
-private fun schemeFor(t: Tokens): ColorScheme = if (!t.dark) lightColorScheme(
+private fun schemeFor(t: Tokens): ColorScheme {
+    val s = baseSchemeFor(t)
+    // Ember keeps controls monochrome (switches, buttons, progress): ink on paper.
+    return if (!t.ember) s else s.copy(
+        // The palette's own ink, a touch softened (Ember: 214,213,206 by night, 56,56,53 by day).
+        primary = Color(t.fg.red + (t.bg.red - t.fg.red) * (if (t.dark) 0.11f else 0.155f),
+            t.fg.green + (t.bg.green - t.fg.green) * (if (t.dark) 0.11f else 0.155f),
+            t.fg.blue + (t.bg.blue - t.fg.blue) * (if (t.dark) 0.11f else 0.155f)), onPrimary = t.bg,
+        primaryContainer = t.surfaceRaised, onPrimaryContainer = t.fg,
+        secondaryContainer = t.surfaceHover, onSecondaryContainer = t.fg,
+        surfaceContainer = t.surface, surfaceContainerHigh = t.surface, surfaceContainerHighest = t.surfaceHover,
+        inversePrimary = t.accent,
+    )
+}
+
+private fun baseSchemeFor(t: Tokens): ColorScheme = if (!t.dark) lightColorScheme(
     primary = t.accent, onPrimary = t.accentFg, primaryContainer = t.accentWash, onPrimaryContainer = t.accentDeep,
     secondary = t.accentDeep, onSecondary = Color.White, secondaryContainer = t.surfaceSunken, onSecondaryContainer = t.fg,
     tertiary = t.success, onTertiary = Color.White, tertiaryContainer = t.accentWash, onTertiaryContainer = t.fg,
@@ -158,26 +225,39 @@ private fun variable(id: Int, w: Int) = Font(id, FontWeight(w), variationSetting
 
 val Gelasio = FontFamily(variable(R.font.gelasio, 400), variable(R.font.gelasio, 500), variable(R.font.gelasio, 600), variable(R.font.gelasio, 700))
 val Cinzel = FontFamily(variable(R.font.cinzel, 400), variable(R.font.cinzel, 600), variable(R.font.cinzel, 700))
+/** Figtree (SIL OFL 1.1): the phone's UI face, open and round like a friendly grotesque. */
+val Figtree = FontFamily(variable(R.font.figtree, 400), variable(R.font.figtree, 500), variable(R.font.figtree, 600), variable(R.font.figtree, 700))
 val JetBrainsMono = FontFamily(variable(R.font.jetbrains_mono, 400), variable(R.font.jetbrains_mono, 600))
 
 // Ligatures off: code must show what was typed (`-->` stays three characters, not an arrow).
 val MonoStyle = TextStyle(fontFamily = JetBrainsMono, fontSize = 13.sp, lineHeight = 19.sp, fontFeatureSettings = "liga 0, calt 0")
 
-private fun typographyFor(serif: FontFamily, cinzel: Boolean): Typography {
-    val b = Typography()
-    val ls = if (cinzel) 0.4.sp else (-0.2).sp
-    fun h(s: TextStyle, w: FontWeight = FontWeight.SemiBold) = s.copy(fontFamily = serif, fontWeight = w, letterSpacing = ls)
+private fun typographyFor(serif: FontFamily, cinzel: Boolean, sansHeadings: Boolean = false): Typography {
+    val b = Typography().let { d ->
+        // Every style in Figtree first; headings then take the theme's own face.
+        fun f(s: TextStyle) = s.copy(fontFamily = Figtree)
+        Typography(
+            displayLarge = f(d.displayLarge), displayMedium = f(d.displayMedium), displaySmall = f(d.displaySmall),
+            headlineLarge = f(d.headlineLarge), headlineMedium = f(d.headlineMedium), headlineSmall = f(d.headlineSmall),
+            titleLarge = f(d.titleLarge), titleMedium = f(d.titleMedium), titleSmall = f(d.titleSmall),
+            bodyLarge = f(d.bodyLarge), bodyMedium = f(d.bodyMedium), bodySmall = f(d.bodySmall),
+            labelLarge = f(d.labelLarge), labelMedium = f(d.labelMedium), labelSmall = f(d.labelSmall),
+        )
+    }
+    val ls = if (sansHeadings) (-0.3).sp else if (cinzel) 0.4.sp else (-0.2).sp
+    val face = if (sansHeadings) Figtree else serif
+    fun h(s: TextStyle, w: FontWeight = FontWeight.SemiBold) = s.copy(fontFamily = face, fontWeight = w, letterSpacing = ls)
     return Typography(
         displayLarge = h(b.displayLarge), displayMedium = h(b.displayMedium), displaySmall = h(b.displaySmall),
         headlineLarge = h(b.headlineLarge), headlineMedium = h(b.headlineMedium.copy(fontSize = 26.sp)),
         headlineSmall = h(b.headlineSmall.copy(fontSize = 22.sp)),
         titleLarge = h(b.titleLarge.copy(fontSize = 20.sp)),
-        titleMedium = b.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 15.sp),
+        titleMedium = b.titleMedium.copy(fontWeight = if (sansHeadings) FontWeight.Medium else FontWeight.SemiBold, fontSize = if (sansHeadings) 17.sp else 15.sp),
         titleSmall = b.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-        bodyLarge = b.bodyLarge.copy(fontSize = 15.sp, lineHeight = 23.sp),
-        bodyMedium = b.bodyMedium.copy(fontSize = 14.sp, lineHeight = 20.sp),
+        bodyLarge = b.bodyLarge.copy(fontSize = if (sansHeadings) 16.sp else 15.sp, lineHeight = if (sansHeadings) 24.sp else 23.sp, letterSpacing = 0.1.sp),
+        bodyMedium = b.bodyMedium.copy(fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = 0.1.sp),
         bodySmall = b.bodySmall.copy(fontSize = 12.5.sp, lineHeight = 17.sp),
-        labelLarge = b.labelLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 14.sp),
+        labelLarge = b.labelLarge.copy(fontWeight = if (sansHeadings) FontWeight.Medium else FontWeight.SemiBold, fontSize = 14.sp),
         labelMedium = b.labelMedium.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
         labelSmall = b.labelSmall.copy(fontSize = 11.sp),
     )
@@ -194,6 +274,15 @@ val AppShapes = Shapes(
 
 val LocalTokens = staticCompositionLocalOf { tokensFor(Palettes[0], false) }
 
+/** Ember's softer, larger radii (Duet-like cards and sheets). */
+val EmberShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(22.dp),
+    extraLarge = RoundedCornerShape(28.dp),
+)
+
 object NammaTheme {
     val tokens: Tokens @Composable get() = LocalTokens.current
 }
@@ -201,18 +290,19 @@ object NammaTheme {
 /** Old settings stored "dynamic" / "clay"; map them onto the desktop themes. */
 fun normalizeThemeId(id: String): String = when (id) {
     "clay" -> "classic"
-    "dynamic", "" -> "default"
-    else -> if (Palettes.any { it.id == id }) id else "default"
+    "dynamic", "" -> "ember"
+    else -> if (Palettes.any { it.id == id }) id else "ember"
 }
 
 @Composable
-fun NammaTheme(themeId: String = "default", darkMode: String = "system", content: @Composable () -> Unit) {
+fun NammaTheme(themeId: String = "ember", darkMode: String = "system", content: @Composable () -> Unit) {
     val dark = when (darkMode) { "dark" -> true; "light" -> false; else -> isSystemInDarkTheme() }
     val palette = Palettes.firstOrNull { it.id == normalizeThemeId(themeId) } ?: Palettes[0]
     val tokens = tokensFor(palette, dark)
     val serif = if (tokens.serifIsCinzel) Cinzel else Gelasio
     CompositionLocalProvider(LocalTokens provides tokens) {
-        MaterialTheme(colorScheme = schemeFor(tokens), typography = typographyFor(serif, tokens.serifIsCinzel), shapes = AppShapes) {
+        MaterialTheme(colorScheme = schemeFor(tokens), typography = typographyFor(serif, tokens.serifIsCinzel, sansHeadings = tokens.ember),
+            shapes = if (tokens.ember) EmberShapes else AppShapes) {
             // Text outside a Surface (the connect screen, dialogs' custom content)
             // would otherwise default to black — unreadable in dark mode.
             CompositionLocalProvider(LocalContentColor provides tokens.fg, content = content)

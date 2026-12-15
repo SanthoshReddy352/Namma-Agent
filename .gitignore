@@ -151,3 +151,6 @@ marketing/
 
 # Live-test profile: a signed-in scratch Namma instance (sealed connector tokens, OAuth client)
 .live-test/
+
+# Phase 22 wake-word training workspace (downloaded datasets, generated clips)
+.wakeword/

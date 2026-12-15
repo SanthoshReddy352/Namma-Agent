@@ -7,7 +7,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -39,6 +40,10 @@ import java.io.File
  * app/build/screenshots — a visual check without a device or emulator.
  * Navigation uses the accessibility labels, so it also proves TalkBack can
  * reach every tab.
+ *
+ * The Ember shell (Phase 26): the conversation is the first tab ("Chat"), your
+ * chats are in the drawer ("Chats and places"), and Settings is a sheet opened
+ * from your badge ("Your account and settings").
  */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -75,6 +80,25 @@ class ScreensTest {
         rule.waitForIdle()
     }
 
+    private fun openSettings() {
+        rule.onNodeWithContentDescription("Your account and settings").performClick()
+        rule.waitForIdle()
+    }
+
+    private fun openDrawer() {
+        rule.onNodeWithContentDescription("Chats and places").performClick()
+        rule.waitForIdle()
+    }
+
+    /** Scroll the Settings sheet's own list (the chat and the drawer scroll too). */
+    private fun settingsScrollTo(text: String) {
+        rule.onNode(hasTestTag("settings-list")).performScrollToNode(hasText(text))
+    }
+
+    private fun waitHome() {
+        rule.waitUntilAtLeastOneExists(hasContentDescription("Your account and settings"), 10_000)
+    }
+
     private fun back() {
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         rule.waitForIdle()
@@ -99,7 +123,9 @@ class ScreensTest {
         waitText("Allow Run shell?")                 // the pending approval, restored
         waitText("Plan · 1/2 done")                  // the plan docks for the running prompt
         shot("30_reopened_running_turn")
-        rule.onNodeWithContentDescription("Workspace", substring = true).performClick()
+        // On the home chat the Workspace is in the composer's + menu.
+        rule.onNodeWithContentDescription("Attach, workspace and chat options").performClick()
+        rule.onNodeWithText("Workspace: runs, plan, files").performClick()
         waitText("Workspace"); waitText("Attention papers")
         shot("31_workspace_runs")
         rule.onNodeWithText("Plan 1").performClick()
@@ -119,10 +145,9 @@ class ScreensTest {
                 NammaTheme("default", "light") { NammaRoot(pairRequest = null, onPairConsumed = {}, openSession = null) }
             }
         }
-        waitText("How transformers pay attention")
-        tab("Settings"); waitText("Behavior")
-        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Routines & watchers"))
-        // The row can end up under the floating tab bar after the scroll: click it by its action.
+        waitHome()
+        openSettings(); waitText("Behavior")
+        settingsScrollTo("Routines & watchers")
         rule.onNodeWithText("Routines & watchers").performSemanticsAction(SemanticsActions.OnClick)
         waitText("Morning brief")
         waitText("64% ok")                                   // the run line
@@ -163,14 +188,14 @@ class ScreensTest {
         waitText("a brain")
         shot("20_device_model_setup")
         rule.onNodeWithText("Later").performClick()
-        waitText("Chats")
-        tab("Settings"); waitText("Phone tools"); shot("21_device_settings")
+        waitHome()
+        openSettings(); waitText("Phone tools"); shot("21_device_settings")
         rule.onNodeWithText("Phone tools").performClick()
         waitText("Device info"); shot("22_device_tools")
         back()
-        // The phone's list grew (This phone, Connectors, Rules): bring Voice out from under the nav bar.
-        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Versions"))
-        rule.onNodeWithText("Voice").performClick()
+        // The phone's list is long: bring Voice into view.
+        settingsScrollTo("Versions")
+        rule.onNodeWithText("Voice").performSemanticsAction(SemanticsActions.OnClick)
         waitText("Read each language in its own voice"); shot("23_voice_settings")
         back()
         // Server-only places aren't offered on the phone.
@@ -195,9 +220,12 @@ class ScreensTest {
 
         runBlocking { app.store.upsert(ServerProfile(id = "s1", url = url, assistantName = "Jarvis")) }
         connect = false
+        waitHome()
+        shot("02_home")
+        // Your chats are in the drawer.
+        openDrawer()
         waitText("How transformers pay attention")
         shot("02_chats")
-
         rule.onNodeWithText("How transformers pay attention").performClick()
         waitText("Attention in one picture")
         waitText("Which part of attention")
@@ -223,16 +251,18 @@ class ScreensTest {
         tab("Memory"); waitText("Graph"); Thread.sleep(400); rule.waitForIdle(); shot("08_memory_graph")
         rule.onNodeWithText("Core memory").performClick()
         waitText("Prefers short answers"); shot("08b_memory_core")
-        tab("Settings"); waitText("Behavior"); shot("09_settings")
-        rule.onNodeWithText("Persona").performClick()
+        openSettings(); waitText("Behavior"); shot("09_settings")
+        rule.onNodeWithText("Persona").performSemanticsAction(SemanticsActions.OnClick)
         waitText("Augustus"); shot("10_persona")
         back()
-        rule.onNodeWithText("Model").performClick()
+        settingsScrollTo("Model")
+        rule.onNodeWithText("Model").performSemanticsAction(SemanticsActions.OnClick)
         waitText("Claude Opus 5.5"); shot("11_model")
         back()
+        back()   // closes the Settings sheet
 
         dark = true
-        tab("Chats"); waitText("Trip plan"); shot("12_chats_dark")
+        tab("Chat"); openDrawer(); waitText("Trip plan"); shot("12_chats_dark")
 
         // The app talked to the agent through its real REST client + socket.
         val seen = synchronized(agent.requests) { agent.requests.toList() }

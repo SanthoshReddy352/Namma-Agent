@@ -163,7 +163,7 @@ internal fun ChatSigninCard(source: String, onReport: (String) -> Unit) {
 /** Settings → Connectors (Phase 18.3): sign in, accounts, read/write, test, revoke.
  *  Talks to the linked agent's Connector Hub; tokens never reach the phone's UI. */
 @Composable
-internal fun ConnectorsSettings(nav: Nav) {
+internal fun ConnectorsSettings(nav: Nav, focus: String? = null) {
     val actions = rememberActions()
     val t = NammaTheme.tokens
     val ctx = LocalContext.current
@@ -176,6 +176,14 @@ internal fun ConnectorsSettings(nav: Nav) {
     var label by remember { mutableStateOf("") }
     var clientId by remember { mutableStateOf("") }
     var clientSecret by remember { mutableStateOf("") }
+    // Opened for one connector (Connect on the orb's page): its sign-in opens straight away, once.
+    var focused by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(focus.isNullOrBlank()) }
+    LaunchedEffect(data.value) {
+        if (focused) return@LaunchedEffect
+        val c = data.value?.objs("connectors")?.firstOrNull { it.s("id") == focus } ?: return@LaunchedEffect
+        focused = true
+        open = c; label = ""; clientId = ""
+    }
     // Back from a browser sign-in: show the new account.
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { data.reload() }
 

@@ -10,7 +10,7 @@
   "homepage": "https://github.com/SanthoshReddy352/Namma-Agent",
   "scripts": {
     "start": "electron .",
-    "test": "node --test test/shell.test.js test/quickask.test.js test/nudgecard.test.js",
+    "test": "node --test test/shell.test.js test/quickask.test.js test/nudgecard.test.js test/voiceorb.test.js",
     "stage": "node scripts/stage.js",
     "dist": "node scripts/stage.js && electron-builder --win nsis --publish never",
     "dist:dir": "node scripts/stage.js && electron-builder --win dir --publish never",

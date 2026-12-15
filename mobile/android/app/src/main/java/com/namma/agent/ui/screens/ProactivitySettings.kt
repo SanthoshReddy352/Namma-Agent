@@ -92,8 +92,9 @@ internal fun ProactivitySettings(nav: Nav) {
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
                 }
                 item {
-                    TextButton(onClick = { actions.run("Brief sent — it's in Notifications") { it.post("/api/proactivity/brief", jsonOf("slot" to "morning")) } },
-                        modifier = Modifier.padding(horizontal = 8.dp)) { Text("Send the brief now") }
+                    com.namma.agent.ui.components.PillButton("Send the brief now", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), outlined = false) {
+                        actions.run("Brief sent — it's in Notifications") { it.post("/api/proactivity/brief", jsonOf("slot" to "morning")) }
+                    }
                 }
                 item { SectionLabel("Daily scans (after 09:00)") }
                 item { ToggleRow("Follow-ups", st.b("follow_ups", true), "Threads you started with no reply get a drafted nudge in Tasks") { save(jsonOf("follow_ups" to it)) } }

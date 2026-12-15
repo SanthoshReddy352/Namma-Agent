@@ -137,7 +137,10 @@ fun AskSheet(
                     }
                 }
                 if (st.status != AskState.Status.Idle) {
-                    Column(Modifier.fillMaxWidth().heightIn(max = 340.dp).verticalScroll(rememberScrollState()).padding(top = 12.dp)
+                    // weight(fill = false): the answer takes only the height left once the composer
+                    // and buttons are measured. Without it, a long answer above the keyboard squeezed
+                    // the text box to a sliver and a typed follow-up couldn't be seen (owner's Redmi).
+                    Column(Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(max = 340.dp).verticalScroll(rememberScrollState()).padding(top = 12.dp)
                         .semantics { liveRegion = LiveRegionMode.Polite }) {
                         if (st.busy && st.text.isEmpty()) {
                             Row(verticalAlignment = Alignment.CenterVertically) {

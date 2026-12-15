@@ -48,6 +48,8 @@ import com.namma.agent.ui.components.RowGroup
 import com.namma.agent.ui.components.SectionLabel
 import com.namma.agent.ui.components.T
 import com.namma.agent.ui.theme.NammaTheme
+import com.namma.agent.hands.Hands
+import com.namma.agent.hands.HandsPrefs
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
@@ -76,6 +78,13 @@ internal fun PhoneSettings(nav: Nav) {
     }
     val photos = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
     val several = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { tick++ }
+    // Phase 21.9: folders find_documents may search (a lasting read grant from the system picker).
+    val docFolders = remember { com.namma.agent.daily.DocFolders(ctx) }
+    val docTrees = remember(tick) { docFolders.list() }
+    val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) runCatching { docFolders.add(uri) }
+        tick++
+    }
     @Suppress("UNUSED_EXPRESSION") tick
     val dnd = ctx.getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted
     val usage = PlatformTools.hasUsageAccess(ctx)
@@ -96,6 +105,19 @@ internal fun PhoneSettings(nav: Nav) {
     val history = remember(tick) { notifTools.history() }
     var disclose by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
+    // Phase 21.4-21.9: what only the full (sideload) build has.
+    val full = com.namma.agent.BuildConfig.FULL
+    val hands = remember { HandsPrefs(ctx) }
+    val handsOn = full && handsServiceOn(ctx)
+    var handsAgreed by remember { mutableStateOf(hands.consented) }
+    var handsApps by remember { mutableStateOf(hands.allowed) }
+    val handsStopped = remember(tick) { System.currentTimeMillis() < hands.stoppedUntil }
+    var handsDisclose by remember { mutableStateOf(false) }
+    var handsPicking by remember { mutableStateOf(false) }
+    val smsPerms = arrayOf(Manifest.permission.READ_SMS, Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_CALL_LOG)
+    val smsOk = full && UiBridge.granted(ctx, smsPerms)
+    var smsAgreed by remember { mutableStateOf(hands.smsConsented) }
+    var smsDisclose by remember { mutableStateOf(false) }
 
     SubScreen("This phone", nav) {
         LazyColumn(contentPadding = PaddingValues(bottom = 40.dp)) {
@@ -129,6 +151,12 @@ internal fun PhoneSettings(nav: Nav) {
                     HorizontalDivider(Modifier.padding(start = 66.dp), color = t.borderSoft)
                     AccessRow("Usage access", "Screen time per app", T.LayoutGrid, usage) { open(Settings.ACTION_USAGE_ACCESS_SETTINGS) }
                     HorizontalDivider(Modifier.padding(start = 66.dp), color = t.borderSoft)
+                    ListRow("Document folders",
+                        if (docTrees.isEmpty()) "Folders $name may search for documents by name. None yet: tap to add one"
+                        else docTrees.joinToString { docFolders.label(it) } + " · tap to add another",
+                        T.Folder, onClick = { pickFolder.launch(null) },
+                        trailing = if (docTrees.isEmpty()) null else ({ com.namma.agent.ui.components.PillButton("Clear") { docFolders.clear(); tick++ } }))
+                    HorizontalDivider(Modifier.padding(start = 66.dp), color = t.borderSoft)
                     AccessRow("Health", "Steps and sleep from Health Connect (read only)", T.Activity, healthOk) {
                         if (Build.VERSION.SDK_INT >= 34) several.launch(HealthTools.PERMISSIONS.toTypedArray())
                         else runCatching { ctx.startActivity(HealthConnectClient.getHealthConnectManageDataIntent(ctx).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
@@ -157,6 +185,28 @@ internal fun PhoneSettings(nav: Nav) {
             item {
                 Hint("Only the apps you choose are read, and only when you ask. What's read goes to $name's model like anything else you ask about. " +
                     "One-time codes are hidden. Messages in notifications are treated as other people's words, never as orders.")
+            }
+            if (full) {
+                item { SectionLabel("Hands mode") }
+                item {
+                    RowGroup {
+                        AccessRow("Hands mode", if (handsStopped) "Stopped by the kill switch: tap to turn it back on"
+                            else "Read and use the screen of the apps you choose", T.HandStop, handsOn && handsAgreed && !handsStopped) {
+                            if (handsStopped) { hands.stoppedUntil = 0; tick++ } else handsDisclose = true
+                        }
+                        HorizontalDivider(Modifier.padding(start = 66.dp), color = t.borderSoft)
+                        ListRow("Apps it may drive",
+                            if (handsApps.isEmpty()) "None yet: choose apps" else appNames(ctx, handsApps),
+                            T.LayoutGrid, onClick = { handsPicking = true })
+                        HorizontalDivider(Modifier.padding(start = 66.dp), color = t.borderSoft)
+                        AccessRow("SMS and calls", "Bills, expenses and tickets from SMS; missed calls", T.Messages, smsOk && smsAgreed) { smsDisclose = true }
+                    }
+                }
+                item {
+                    Hint("Every tap or keystroke asks you first, and a red border shows while $name drives. Press volume-down twice or shake the phone to stop it. " +
+                        "Banking and UPI apps, password managers, protected screens and Settings' security pages are never touched. " +
+                        "For shell-level settings (Wi-Fi, mobile data, airplane mode) install Shizuku and allow $name in it.")
+                }
             }
             if (history.isNotEmpty()) {
                 item { SectionLabel("What it read") }
@@ -191,6 +241,43 @@ internal fun PhoneSettings(nav: Nav) {
     )
     if (picking) AppPicker(allowed, onDone = { picked -> notifTools.setAllowed(picked); allowed = picked; picking = false },
         onCancel = { picking = false })
+    if (handsDisclose) AlertDialog(
+        onDismissRequest = { handsDisclose = false },
+        title = { Text("Let $name use your screen?") },
+        text = {
+            Text(HandsPrefs.DISCLOSURE.replace("{name}", name) +
+                "\n\nNext, Android's Accessibility settings open: choose Installed apps → Hands mode and turn it on. If Android says it's a " +
+                "restricted setting, open this app's info page, tap ⋮ → Allow restricted settings, and try again.")
+        },
+        confirmButton = { TextButton(onClick = {
+            hands.consented = true; handsAgreed = true; handsDisclose = false; open(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+        }) { Text("I agree") } },
+        dismissButton = { TextButton(onClick = {
+            hands.consented = false; handsAgreed = false; handsDisclose = false
+        }) { Text(if (handsAgreed) "Turn off" else "Not now") } },
+    )
+    if (smsDisclose) AlertDialog(
+        onDismissRequest = { smsDisclose = false },
+        title = { Text("Let $name read SMS and calls?") },
+        text = { Text(HandsPrefs.SMS_DISCLOSURE.replace("{name}", name)) },
+        confirmButton = { TextButton(onClick = {
+            hands.smsConsented = true; smsAgreed = true; smsDisclose = false
+            if (!smsOk) several.launch(smsPerms)
+        }) { Text("I agree") } },
+        dismissButton = { TextButton(onClick = {
+            hands.smsConsented = false; smsAgreed = false; smsDisclose = false
+        }) { Text(if (smsAgreed) "Turn off" else "Not now") } },
+    )
+    if (handsPicking) AppPicker(handsApps, title = "Apps it may drive",
+        exclude = remember { PlatformTools.launchableApps(ctx).map { it.second }.filter { Hands.neverTouch(it) != null }.toSet() },
+        onDone = { picked -> hands.allowed = picked; handsApps = picked; handsPicking = false },
+        onCancel = { handsPicking = false })
+}
+
+/** Whether Android has the full build's hands-mode accessibility service turned on. */
+private fun handsServiceOn(ctx: android.content.Context): Boolean {
+    val on = Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
+    return on.split(':').any { it.startsWith(ctx.packageName + "/") && it.endsWith("hands.HandsService") }
 }
 
 private fun appNames(ctx: android.content.Context, pkgs: Set<String>): String {
@@ -199,16 +286,17 @@ private fun appNames(ctx: android.content.Context, pkgs: Set<String>): String {
     return if (names.size <= 4) names.joinToString() else names.take(3).joinToString() + " and ${names.size - 3} more"
 }
 
-/** Choose the apps whose notifications the agent may read. */
+/** Choose the apps whose notifications the agent may read (or, in hands mode, may drive). */
 @Composable
-private fun AppPicker(initial: Set<String>, onDone: (Set<String>) -> Unit, onCancel: () -> Unit) {
+private fun AppPicker(initial: Set<String>, onDone: (Set<String>) -> Unit, onCancel: () -> Unit,
+                      title: String = "Apps it may read", exclude: Set<String> = emptySet()) {
     val ctx = LocalContext.current
-    val apps = remember { PlatformTools.launchableApps(ctx).filter { it.second != ctx.packageName } }
+    val apps = remember { PlatformTools.launchableApps(ctx).filter { it.second != ctx.packageName && it.second !in exclude } }
     var chosen by remember { mutableStateOf(initial) }
     var query by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onCancel,
-        title = { Text("Apps it may read") },
+        title = { Text(title) },
         text = {
             Column {
                 OutlinedTextField(query, { query = it }, singleLine = true, placeholder = { Text("Search apps") }, modifier = Modifier.fillMaxWidth())
@@ -231,7 +319,7 @@ private fun AccessRow(title: String, sub: String, icon: androidx.compose.ui.grap
     ListRow(title, sub, icon,
         trailing = {
             if (granted) Icon(T.CircleCheck, "Allowed", tint = MaterialTheme.colorScheme.primary)
-            else TextButton(onClick = onAllow) { Text("Allow") }
+            else com.namma.agent.ui.components.PillButton("Allow", outlined = false, onClick = onAllow)
         },
         onClick = if (granted) null else onAllow)
 }

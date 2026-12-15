@@ -189,7 +189,9 @@ class DeviceAgent(
         connectors.tools() +    // Phase 25.5
         mcp.tools() +           // Phase 25.6
         memory.tools() + skills.tools() + docs.tools(tools.workspace) +  // Phase 25.7
-        small.tools()           // Phase 25.8
+        small.tools() +         // Phase 25.8
+        daily.all() +           // Phase 21.9
+        flavor.all()            // Phase 21.4: hands mode, recorded skills, Shizuku, SMS (full build only)
 
     /** Phase 17.5 on the phone: handles only; a username or one-time code goes to the clipboard, never to the model. */
     private val vaultTools by lazy { listOf(
@@ -250,6 +252,8 @@ class DeviceAgent(
 
     /** Phase 25.3: routines, watchers, reminders and their run history on the phone. */
     val automations: Automations by lazy { Automations(this, context) }
+    private val daily by lazy { com.namma.agent.daily.DailyTools(context) { automations } }
+    private val flavor by lazy { com.namma.agent.flavor.FlavorTools(context) }
 
     /** Phase 25.5: the other connectors (Microsoft 365, Todoist, Spotify, …) through the phone's OAuth broker. */
     val connectors: DeviceConnectors by lazy {
@@ -643,7 +647,7 @@ class DeviceAgent(
             gate?.decisions?.put(call.id, verdict.toJson())
         }
         return try {
-            true to tool.handler(call.args).ifBlank { "(done)" }
+            true to PhoneImage.withoutImage(tool.handler(call.args)).ifBlank { "(done)" }
         } catch (e: CancellationException) {
             throw e
         } catch (e: ToolError) {

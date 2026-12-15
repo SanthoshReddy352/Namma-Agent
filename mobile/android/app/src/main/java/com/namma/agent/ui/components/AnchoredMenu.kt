@@ -34,13 +34,16 @@ import com.namma.agent.ui.theme.NammaTheme
  * the chip that opened it. Put this inside the same Box as the chip.
  */
 @Composable
-fun AnchoredMenu(expanded: Boolean, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+fun AnchoredMenu(expanded: Boolean, onDismiss: () -> Unit, focusable: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
     if (!expanded) return
     val t = NammaTheme.tokens
     val gap = with(LocalDensity.current) { 6.dp.roundToPx() }
     val edge = with(LocalDensity.current) { 8.dp.roundToPx() }
     val position = remember(gap, edge) { AboveAnchor(gap, edge) }
-    Popup(popupPositionProvider = position, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
+    // focusable = false: the menu leaves focus (and the keyboard) where it was —
+    // a composer's message field stays focused, so nothing collapses or jumps.
+    if (!focusable) androidx.activity.compose.BackHandler { onDismiss() }
+    Popup(popupPositionProvider = position, onDismissRequest = onDismiss, properties = PopupProperties(focusable = focusable)) {
         Surface(
             shape = RoundedCornerShape(12.dp), color = t.surfaceRaised, contentColor = t.fg,
             border = BorderStroke(1.dp, t.border), shadowElevation = 10.dp,

@@ -434,3 +434,25 @@ button, svg, [role="button"], nav, [data-chrome] { -webkit-user-select: none; us
 
 /* Phase 19.1: the Quick Ask overlay window is transparent around its card. */
 html.quick-ask, html.quick-ask body, html.quick-ask #root { background: transparent !important; }
+
+/* Phase 22.4: the voice orb's persona coin states. */
+.voice-coin { position: relative; display: inline-grid; place-items: center; }
+.voice-coin > * { grid-area: 1 / 1; }
+.voice-coin-ring, .voice-coin-arc, .voice-coin-ripple { position: absolute; inset: -8px; border-radius: 9999px; pointer-events: none; opacity: 0; }
+.voice-coin-sparks { position: absolute; inset: -14px; pointer-events: none; opacity: 0; }
+.voice-coin-sparks i { position: absolute; left: 50%; top: 0; width: 8px; height: 8px; margin-left: -4px; border-radius: 9999px; background: rgb(var(--accent)); box-shadow: 0 0 8px rgb(var(--accent) / 0.8); }
+.voice-coin-sparks i:nth-child(2) { transform-origin: 4px calc(50% + 14px); transform: rotate(120deg); top: 0; }
+.voice-coin-sparks i:nth-child(3) { transform-origin: 4px calc(50% + 14px); transform: rotate(240deg); top: 0; }
+.voice-coin--listening .voice-coin-ring { opacity: 1; border: 3px solid rgb(var(--accent) / 0.8); transform: scale(calc(1 + var(--lv) * 0.18)); transition: transform 90ms linear; animation: coin-breathe 2.4s ease-in-out infinite; }
+.voice-coin--thinking .voice-coin-arc { opacity: 1; border: 3px solid transparent; border-top-color: rgb(var(--accent)); border-right-color: rgb(var(--accent) / 0.4); animation: coin-spin 1.1s linear infinite; }
+.voice-coin--acting .voice-coin-sparks { opacity: 1; animation: coin-spin 1.6s linear infinite; }
+.voice-coin--acting .voice-coin-arc { opacity: 0.5; border: 2px dashed rgb(var(--accent) / 0.7); animation: coin-spin 4s linear infinite reverse; }
+.voice-coin--speaking .voice-coin-ripple { opacity: 1; border: 2px solid rgb(var(--accent) / 0.7); animation: coin-ripple 1.4s ease-out infinite; }
+.voice-coin--waiting .voice-coin-ring { opacity: 1; border: 3px solid rgb(245 158 11 / 0.9); }
+.voice-coin--error .voice-coin-ring { opacity: 1; border: 3px solid rgb(239 68 68 / 0.85); }
+@keyframes coin-spin { to { transform: rotate(360deg); } }
+@keyframes coin-breathe { 50% { box-shadow: 0 0 18px rgb(var(--accent) / 0.45); } }
+@keyframes coin-ripple { from { transform: scale(0.95); opacity: 0.9; } to { transform: scale(1.35); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .voice-coin-ring, .voice-coin-arc, .voice-coin-sparks, .voice-coin-ripple { animation: none !important; transition: none !important; }
+}

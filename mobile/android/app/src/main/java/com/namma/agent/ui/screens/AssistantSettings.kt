@@ -40,6 +40,11 @@ import com.namma.agent.ui.components.RowGroup
 import com.namma.agent.ui.components.SectionLabel
 import com.namma.agent.ui.components.T
 import com.namma.agent.ui.theme.NammaTheme
+import com.namma.agent.voice.WakeOptions
+import com.namma.agent.voice.WakePrefs
+import com.namma.agent.voice.WakeWordService
+import com.namma.agent.voice.cleanSsid
+import com.namma.agent.voice.wakePhrase
 
 /**
  * Phase 19.4/19.5: Settings → Assistant. Make the app the phone's default digital
@@ -120,6 +125,8 @@ internal fun AssistantSettings(nav: Nav) {
                     }
                 }
             }
+            item { SectionLabel("Wake word") }
+            item { WakeWordRows(name, isDefault, micOk, onNeedMic = { mic.launch(Manifest.permission.RECORD_AUDIO) }) }
             item { SectionLabel("Quicker ways in") }
             item {
                 RowGroup {
@@ -155,3 +162,73 @@ internal fun AssistantSettings(nav: Nav) {
         }
     }
 }
+
+/**
+ * Phase 22.2: "Hey <name>". The switch starts a microphone service from this screen
+ * (Android allows that only from a visible screen) with a notification while it runs;
+ * the conditions pause it without stopping it.
+ */
+@Composable
+private fun WakeWordRows(name: String, isDefault: Boolean, micOk: Boolean, onNeedMic: () -> Unit) {
+    val ctx = LocalContext.current
+    val t = NammaTheme.tokens
+    val model = remember(name) { WakeWordService.resolve(ctx, name) }
+    val own = wakePhrase(name)
+    val phrase = model?.second ?: own
+    val stand = if (model != null && model.second != own) " There's no model for “$own” yet, so it listens for “$phrase”." else ""
+    var on by remember { mutableStateOf(WakePrefs.enabled(ctx)) }
+    var opts by remember { mutableStateOf(WakePrefs.options(ctx)) }
+    val state by WakeWordService.state.collectAsState()
+    fun save(o: WakeOptions) { opts = o; WakePrefs.setOptions(ctx, o) }
+    val notify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
+        WakeWordService.start(ctx); on = true
+    }
+    val loc = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) currentSsid(ctx)?.let { save(opts.copy(onlyHomeWifi = true, homeSsid = it)) }
+    }
+    val status = when {
+        model == null -> "No wake-word model for “$own” yet."
+        !on -> "Off. When on, a notification shows while it listens; audio is never saved.$stand"
+        state.first == "listening" -> "Listening. Say “$phrase” to open the assistant by voice.$stand"
+        state.second.isNotBlank() -> state.second
+        else -> "Starting…"
+    }
+    androidx.compose.foundation.layout.Column {
+    RowGroup {
+        ToggleRow("Listen for “$phrase”", on, status) { v ->
+            if (v) {
+                if (model == null) return@ToggleRow
+                if (!micOk) { onNeedMic(); return@ToggleRow }
+                val needsNote = Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(ctx,
+                    Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                if (needsNote) notify.launch(Manifest.permission.POST_NOTIFICATIONS)
+                else { WakeWordService.start(ctx); on = true }
+            } else { WakeWordService.stop(ctx); on = false }
+        }
+        HorizontalDivider(Modifier.padding(start = 20.dp), color = t.borderSoft)
+        ToggleRow("Only while charging", opts.onlyCharging) { save(opts.copy(onlyCharging = it)) }
+        HorizontalDivider(Modifier.padding(start = 20.dp), color = t.borderSoft)
+        ToggleRow("Only on home Wi-Fi", opts.onlyHomeWifi,
+            if (opts.homeSsid.isBlank()) "Uses the Wi-Fi you're on now as home (needs location access to read its name)"
+            else "Home Wi-Fi: ${opts.homeSsid}") { v ->
+            if (!v) save(opts.copy(onlyHomeWifi = false))
+            else if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                val ssid = currentSsid(ctx)
+                save(opts.copy(onlyHomeWifi = ssid != null, homeSsid = ssid ?: opts.homeSsid))
+            } else loc.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+        }
+        HorizontalDivider(Modifier.padding(start = 20.dp), color = t.borderSoft)
+        ToggleRow("Pause when the battery is low", opts.pauseLowBattery,
+            "Below ${opts.lowBatteryPercent}% and not charging") { save(opts.copy(pauseLowBattery = it)) }
+    }
+    if (on && !isDefault) {
+        Text("To open over any app by voice, make $name the default assistant above. Otherwise a “Tap to talk” notification appears.",
+            style = MaterialTheme.typography.bodySmall, color = t.fgMuted, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+    }
+    }
+}
+
+@Suppress("DEPRECATION")
+private fun currentSsid(ctx: android.content.Context): String? = runCatching {
+    cleanSsid((ctx.applicationContext.getSystemService(android.content.Context.WIFI_SERVICE) as android.net.wifi.WifiManager).connectionInfo?.ssid)
+}.getOrNull()

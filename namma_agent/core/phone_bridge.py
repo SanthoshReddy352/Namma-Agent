@@ -101,7 +101,7 @@ class PhoneBridge:
 
     # -- calls ---------------------------------------------------------------
 
-    def call(self, name: str, args: dict) -> str:
+    def call(self, name: str, args: dict) -> Any:
         # The phone is the owner's: a message from anyone else (a trusted or unknown
         # Telegram/WhatsApp sender) never reaches it, whatever path called the tool.
         from namma_agent.core.trust import get_message_trust
@@ -124,7 +124,11 @@ class PhoneBridge:
                                "(the app may be in the background, or a permission prompt is waiting).")
         if not reply.get("ok"):
             raise RuntimeError(str(reply.get("error") or "The phone couldn't do that."))
-        return str(reply.get("result") or "Done.")
+        text = str(reply.get("result") or "Done.")
+        image = reply.get("image")
+        if isinstance(image, str) and image:
+            return _image_result(name, text, image)
+        return text
 
     def _handler(self, phone_name: str) -> Callable[[dict], Any]:
         return lambda args: self.call(phone_name, args)
@@ -133,6 +137,35 @@ class PhoneBridge:
         for name in self._names:
             self._registry.unregister(name)
         self._names = []
+
+
+#: Largest picture the phone may send (base64 characters, ~3 MB of JPEG).
+MAX_IMAGE_B64 = 4_000_000
+
+
+def _image_result(name: str, text: str, b64: str):
+    """A phone tool's picture (21.5 hands-mode screenshot): saved as a JPEG and handed
+    on as ``data["path"]``, which ``core/images.tool_image`` shows the model."""
+    import base64
+    import tempfile
+    import time
+    from pathlib import Path
+
+    from namma_agent.core.tools import ToolResult
+    raw = b""
+    if len(b64) <= MAX_IMAGE_B64:
+        try:
+            raw = base64.b64decode(b64, validate=True)
+        except (ValueError, TypeError):
+            raw = b""
+    if not raw.startswith(b"\xff\xd8"):
+        return text + "\n(The phone sent a picture that couldn't be read.)"
+    safe = re.sub(r"[^a-z0-9_]", "_", name.lower())[:40]
+    out = Path(tempfile.gettempdir()) / f"namma_phone_{safe}_{int(time.time() * 1000)}.jpg"
+    out.write_bytes(raw)
+    # Another app's screen: what's on it was written by others.
+    return ToolResult(ok=True, content=f"{text}\nScreenshot saved to {out}", data={"path": str(out)},
+                      provenance="untrusted")
 
 
 def _schema(params: Any) -> dict:

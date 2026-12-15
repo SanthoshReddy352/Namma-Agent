@@ -92,11 +92,15 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
+    @Volatile private var lookLoaded = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
         val app = (application as NammaApplication).state
-        splash.setKeepOnScreenCondition { !app.ready.value }
+        // Keep the splash until the agent link *and* the saved look are known, so
+        // the first frame is already the right theme (no light→dark flash).
+        splash.setKeepOnScreenCondition { !app.ready.value || !lookLoaded }
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
@@ -108,10 +112,12 @@ class MainActivity : ComponentActivity() {
             }
         })
         setContent {
-            val theme by app.store.theme.collectAsState(initial = "dynamic")
-            val dark by app.store.dark.collectAsState(initial = "system")
+            val theme by app.store.theme.collectAsState(initial = null)
+            val dark by app.store.dark.collectAsState(initial = null)
+            val look = theme?.let { th -> dark?.let { th to it } } ?: return@setContent
+            androidx.compose.runtime.SideEffect { lookLoaded = true }
             CompositionLocalProvider(LocalApp provides app) {
-                NammaTheme(theme, dark) {
+                NammaTheme(look.first, look.second) {
                     NammaRoot(pairRequest = pending.value, onPairConsumed = { pending.value = null },
                         openSession = openSession.value, openRoute = openRoute.value,
                         onRouteConsumed = { openRoute.value = null })

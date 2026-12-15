@@ -83,7 +83,7 @@ fun TasksScreen(nav: Nav) {
             val set = { t: JsonObject, status: String ->
                 actions.run(after = { data.reload() }) { it.patch("/api/tasks/${t.l("id")}", jsonOf("status" to status)) }
             }
-            LazyColumn(contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 40.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LazyColumn(contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 150.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (brief != null) item {
                     Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(16.dp)) {

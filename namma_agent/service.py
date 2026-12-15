@@ -3594,6 +3594,22 @@ class NammaAgentService(SetupMixin, ConnectorsMixin):
             logger.info("[learning] settings updated: %s", updates)
         return {"ok": True, **self.learning_settings()}
 
+    def connection_for(self, model_id: Optional[str] = None) -> dict:
+        """{type, base_url, api_key_env} of a model profile's connection (default: the
+        active model; with no profiles, the legacy ``provider:``). Phase 22.4 reads it to
+        decide whether the chat's provider has a realtime voice API."""
+        base = dict(self.config.get("provider") or {})
+        profiles = getattr(self, "_model_profiles", None) or {}
+        if not profiles:
+            return {"type": base.get("type", ""), "base_url": base.get("base_url", ""),
+                    "api_key_env": base.get("api_key_env", "")}
+        mid = model_id if model_id in profiles else self.active_model_id()
+        prof = profiles.get(mid) or next(iter(profiles.values()))
+        conn = self._providers.get(prof.get("provider") or "", {})
+        return {"type": prof.get("type") or conn.get("type") or base.get("type", ""),
+                "base_url": prof.get("base_url") or conn.get("base_url") or "",
+                "api_key_env": prof.get("api_key_env") or conn.get("api_key_env") or base.get("api_key_env", "")}
+
     def provider_for(self, model_id: Optional[str]):
         """The Provider for a model profile id. With no/unknown id, prefer the
         user's default model (``active_model:``, else the FIRST configured one) (their real setup) over the legacy config

@@ -161,7 +161,7 @@ class PlatformTools(private val context: Context) {
         val rows = mutableListOf<String>()
         var total = 0
         context.contentResolver.query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cols, sel, args,
-            "${MediaStore.Images.Media.DATE_TAKEN} DESC, ${MediaStore.Images.Media.DATE_ADDED} DESC")?.use { c ->
+            "$PHOTO_WHEN DESC")?.use { c ->
             total = c.count
             while (c.moveToNext() && rows.size < limit) {
                 val taken = c.getLong(2).takeIf { it > 0 } ?: (c.getLong(3) * 1000)
@@ -311,14 +311,22 @@ class PlatformTools(private val context: Context) {
             return d.atStartOfDay(zone).toInstant().toEpochMilli()
         }
 
-        /** MediaStore selection for find_photos. Dates in millis (DATE_TAKEN), text matched case-insensitively. */
+        /**
+         * When a photo was taken, in millis: DATE_TAKEN, or DATE_ADDED for files copied onto the
+         * phone without one (they were left out of date searches and sorted last).
+         */
+        const val PHOTO_WHEN = "COALESCE(${MediaStore.Images.Media.DATE_TAKEN}, ${MediaStore.Images.Media.DATE_ADDED} * 1000)"
+
+        /** MediaStore selection for find_photos. Dates in millis ([PHOTO_WHEN]), text matched case-insensitively. */
         fun photoSelection(afterMs: Long?, beforeMs: Long?, name: String, album: String): Pair<String?, Array<String>?> {
             val parts = mutableListOf<String>(); val args = mutableListOf<String>()
-            afterMs?.let { parts += "${MediaStore.Images.Media.DATE_TAKEN} >= ?"; args += it.toString() }
-            beforeMs?.let { parts += "${MediaStore.Images.Media.DATE_TAKEN} < ?"; args += it.toString() }
+            // Numbers in the SQL itself: a bound "?" is text, and an expression (unlike a bare
+            // column) doesn't turn it back into a number, so every comparison failed.
+            afterMs?.let { parts += "$PHOTO_WHEN >= $it" }
+            beforeMs?.let { parts += "$PHOTO_WHEN < $it" }
             if (name.isNotBlank()) { parts += "${MediaStore.Images.Media.DISPLAY_NAME} LIKE ?"; args += "%${name.trim()}%" }
             if (album.isNotBlank()) { parts += "${MediaStore.Images.Media.BUCKET_DISPLAY_NAME} LIKE ?"; args += "%${album.trim()}%" }
-            return if (parts.isEmpty()) null to null else parts.joinToString(" AND ") to args.toTypedArray()
+            return if (parts.isEmpty()) null to null else parts.joinToString(" AND ") to args.takeIf { it.isNotEmpty() }?.toTypedArray()
         }
 
         /** The app the user meant: exact name, then starts-with, then contains (labels to packages). */

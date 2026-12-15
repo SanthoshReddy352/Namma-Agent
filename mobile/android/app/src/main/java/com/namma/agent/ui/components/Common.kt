@@ -13,6 +13,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -47,6 +48,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlin.math.roundToInt
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -64,6 +69,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.statusBarsPadding
 
 /** "Online / healthy" — a fixed green that reads in light and dark themes. */
 val OnlineGreen = Color(0xFF1E9E5A)
@@ -81,6 +90,7 @@ data class NavItem(val route: String, val label: String, val icon: Int)
  */
 @Composable
 fun CapsuleNavBar(items: List<NavItem>, selectedRoute: String, onSelect: (NavItem) -> Unit, modifier: Modifier = Modifier) {
+    if (com.namma.agent.ui.theme.NammaTheme.tokens.ember) { EmberNavBar(items, selectedRoute, onSelect, modifier); return }
     val haptics = LocalHapticFeedback.current
     Surface(
         modifier = modifier
@@ -136,6 +146,143 @@ fun CapsuleNavBar(items: List<NavItem>, selectedRoute: String, onSelect: (NavIte
     }
 }
 
+/**
+ * Ember's capsule: icons only, and the selected pill slides between them on a
+ * spring (it overshoots a hair, then settles), with a tick under your thumb.
+ */
+@Composable
+private fun EmberNavBar(items: List<NavItem>, selectedRoute: String, onSelect: (NavItem) -> Unit, modifier: Modifier = Modifier) {
+    val t = com.namma.agent.ui.theme.NammaTheme.tokens
+    val tick = rememberTick()
+    val itemW = if (items.size >= 5) 62.dp else if (items.size == 4) 74.dp else 92.dp
+    val sel = items.indexOfFirst { it.route == selectedRoute }.coerceAtLeast(0)
+    val x by androidx.compose.animation.core.animateDpAsState(itemW * sel, spring(dampingRatio = 0.72f, stiffness = 520f), label = "navPill")
+    Box(
+        modifier
+            .shadow(if (t.dark) 18.dp else 12.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.3f), spotColor = Color.Black.copy(alpha = 0.3f))
+            .clip(CircleShape).background(t.navBar)
+            .border(1.dp, if (t.dark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.07f), CircleShape)
+            .padding(5.dp),
+    ) {
+        Box(Modifier.offset(x = x).size(itemW, 50.dp).clip(CircleShape).background(t.navSelected)
+            .then(if (t.dark) Modifier.border(1.dp, Color.White.copy(alpha = 0.07f), CircleShape) else Modifier))
+        Row {
+            items.forEachIndexed { i, item ->
+                val isSel = i == sel
+                val fg by animateColorAsState(if (isSel) t.navSelectedFg else t.fgMuted, label = "navFg")
+                val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                Box(
+                    Modifier.size(itemW, 50.dp).pressScale(source, 0.88f).clip(CircleShape)
+                        .semantics { selected = isSel }
+                        .clickable(source, indication = null, role = Role.Tab, onClickLabel = item.label) {
+                            if (!isSel) tick(false)
+                            onSelect(item)
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(androidx.compose.ui.graphics.vector.ImageVector.vectorResource(item.icon), contentDescription = item.label, tint = fg, modifier = Modifier.size(23.dp))
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Ember's tab bar, driven by the tab pager: the pill sits wherever the pages
+ * are (so it glides with them), stretching a little mid-way like a drop of
+ * ink. Tap a tab to glide there, or hold the bar and slide: the pages follow
+ * your finger and settle on the nearest tab (or the next one, if you flick).
+ */
+@Composable
+fun PagerNavBar(
+    items: List<NavItem>,
+    position: () -> Float,
+    onSelect: (NavItem) -> Unit,
+    onScrubStart: () -> Unit,
+    onScrub: (deltaItems: Float) -> Unit,
+    onScrubEnd: (velocityItems: Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val t = com.namma.agent.ui.theme.NammaTheme.tokens
+    val tick = rememberTick()
+    val itemW = if (items.size >= 5) 62.dp else if (items.size == 4) 74.dp else 92.dp
+    val sel by androidx.compose.runtime.remember(items.size) {
+        androidx.compose.runtime.derivedStateOf { kotlin.math.round(position()).toInt().coerceIn(0, items.lastIndex) }
+    }
+    Box(
+        modifier
+            .shadow(if (t.dark) 18.dp else 12.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.3f), spotColor = Color.Black.copy(alpha = 0.3f))
+            .clip(CircleShape).background(t.navBar)
+            .border(1.dp, if (t.dark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.07f), CircleShape)
+            .padding(5.dp)
+            .pointerInput(items.size) {
+                val w = itemW.toPx()
+                val vt = androidx.compose.ui.input.pointer.util.VelocityTracker()
+                var last = -1
+                detectHorizontalDragGestures(
+                    onDragStart = { vt.resetTracking(); last = sel; onScrubStart() },
+                    onDragEnd = { onScrubEnd(vt.calculateVelocity().x / w) },
+                    onDragCancel = { onScrubEnd(0f) },
+                ) { change, dx ->
+                    vt.addPosition(change.uptimeMillis, change.position)
+                    change.consume()
+                    onScrub(dx / w)
+                    // A light tick as the pill crosses into each tab.
+                    val now = kotlin.math.round(position()).toInt()
+                    if (now != last) { last = now; tick(false) }
+                }
+            },
+    ) {
+        Box(Modifier
+            .offset { androidx.compose.ui.unit.IntOffset((itemW.toPx() * position().coerceIn(0f, items.lastIndex.toFloat())).roundToInt(), 0) }
+            .graphicsLayer {
+                val f = position() - kotlin.math.floor(position())
+                scaleX = 1f + 0.16f * kotlin.math.sin(Math.PI.toFloat() * f)
+                scaleY = 1f - 0.05f * kotlin.math.sin(Math.PI.toFloat() * f)
+            }
+            .size(itemW, 50.dp).clip(CircleShape).background(t.navSelected)
+            .then(if (t.dark) Modifier.border(1.dp, Color.White.copy(alpha = 0.07f), CircleShape) else Modifier))
+        Row {
+            items.forEachIndexed { i, item ->
+                val isSel = i == sel
+                val fg by animateColorAsState(if (isSel) t.navSelectedFg else t.fgMuted, label = "navFg")
+                val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                Box(
+                    Modifier.size(itemW, 50.dp).pressScale(source, 0.88f).clip(CircleShape)
+                        .semantics { selected = isSel }
+                        .clickable(source, indication = null, role = Role.Tab, onClickLabel = item.label) {
+                            if (!isSel) tick(false)
+                            onSelect(item)
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(androidx.compose.ui.graphics.vector.ImageVector.vectorResource(item.icon), contentDescription = item.label, tint = fg, modifier = Modifier.size(23.dp))
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Whether the keyboard is up, judged by its real height. (Compose's
+ * `isImeVisible` reads true until the window's first insets arrive, which hid
+ * the tab bar for the first frames after launch and then slid it in.) Changes
+ * only when the answer flips, not every frame of the keyboard's slide.
+ */
+@Composable
+fun rememberImeOpen(): Boolean {
+    val ime = androidx.compose.foundation.layout.WindowInsets.ime
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val open = remember(ime, density) { androidx.compose.runtime.derivedStateOf { ime.getBottom(density) > 0 } }
+    return open.value
+}
+
+/** Inside the home shell, tab pages leave the top bar to the shell. */
+val LocalShellTab = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/** The height the shell's floating top bar takes below the status bar. */
+val ShellBarHeight = 76.dp
+
 // ── Scaffolding pieces ──────────────────────────────────────────────────────
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -147,6 +294,31 @@ fun AppTopBar(
     scroll: TopAppBarScrollBehavior? = null,
     actions: @Composable () -> Unit = {},
 ) {
+    val t = com.namma.agent.ui.theme.NammaTheme.tokens
+    if (LocalShellTab.current) {
+        // The shell draws the title in its bar; keep the room and the subtitle.
+        Column(Modifier.fillMaxWidth().statusBarsPadding()) {
+            Spacer(Modifier.height(ShellBarHeight))
+            Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(subtitle ?: "", style = MaterialTheme.typography.bodyMedium, color = t.fgMuted, modifier = Modifier.weight(1f))
+                actions()
+            }
+        }
+        return
+    }
+    if (t.ember) {
+        Box(Modifier.fillMaxWidth().statusBarsPadding().height(68.dp).padding(horizontal = 14.dp)) {
+            if (onBack != null) ChromeCircle(T.ArrowLeft, "Back", Modifier.align(Alignment.CenterStart), onClick = onBack)
+            Column(Modifier.align(Alignment.Center).padding(horizontal = 64.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 18.sp),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
+                if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.labelMedium, color = t.fgMuted,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) { actions() }
+        }
+        return
+    }
     TopAppBar(
         title = {
             Column {
@@ -173,6 +345,16 @@ fun AppTopBar(
 
 @Composable
 fun ScreenTitle(title: String, subtitle: String? = null, modifier: Modifier = Modifier, trailing: @Composable () -> Unit = {}) {
+    if (LocalShellTab.current) {
+        Column(modifier.fillMaxWidth()) {
+            Spacer(Modifier.height(ShellBarHeight))
+            Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(subtitle ?: "", style = MaterialTheme.typography.bodyMedium, color = com.namma.agent.ui.theme.NammaTheme.tokens.fgMuted, modifier = Modifier.weight(1f))
+                trailing()
+            }
+        }
+        return
+    }
     Row(modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
@@ -186,6 +368,12 @@ fun ScreenTitle(title: String, subtitle: String? = null, modifier: Modifier = Mo
 
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier) {
+    val tk = com.namma.agent.ui.theme.NammaTheme.tokens
+    if (tk.ember) {
+        Text(text.lowercase().replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
+            color = tk.fgMuted, modifier = modifier.padding(start = 22.dp, end = 22.dp, top = 24.dp, bottom = 10.dp).semantics { heading() })
+        return
+    }
     Text(
         text.uppercase(), style = MaterialTheme.typography.labelSmall.copy(letterSpacing = androidx.compose.ui.unit.TextUnit(1.2f, androidx.compose.ui.unit.TextUnitType.Sp)),
         color = com.namma.agent.ui.theme.NammaTheme.tokens.fgSubtle, fontWeight = FontWeight.SemiBold,
@@ -197,6 +385,14 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier) {
 @Composable
 fun RowGroup(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val t = com.namma.agent.ui.theme.NammaTheme.tokens
+    if (t.ember) {
+        Surface(
+            modifier = modifier.fillMaxWidth().padding(horizontal = 14.dp),
+            shape = RoundedCornerShape(22.dp), color = t.surface,
+            border = if (t.dark) null else androidx.compose.foundation.BorderStroke(1.dp, t.borderSoft),
+        ) { Column { content() } }
+        return
+    }
     Surface(
         modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp),
         shape = MaterialTheme.shapes.large,
@@ -220,12 +416,16 @@ fun ListRow(
 ) {
     val m = Modifier
         .fillMaxWidth()
-        .heightIn(min = 60.dp)
+        .heightIn(min = if (com.namma.agent.ui.theme.NammaTheme.tokens.ember) 64.dp else 60.dp)
         .let { if (onClick != null) it.clickable(role = role, onClickLabel = onClickLabel, onClick = onClick) else it }
-        .padding(horizontal = 16.dp, vertical = 10.dp)
+        .padding(horizontal = if (com.namma.agent.ui.theme.NammaTheme.tokens.ember) 20.dp else 16.dp, vertical = 10.dp)
     Row(m, verticalAlignment = Alignment.CenterVertically) {
         when {
             leading != null -> { leading(); Spacer(Modifier.width(14.dp)) }
+            icon != null && com.namma.agent.ui.theme.NammaTheme.tokens.ember -> {
+                Icon(icon, contentDescription = null, tint = com.namma.agent.ui.theme.NammaTheme.tokens.fg, modifier = Modifier.size(23.dp))
+                Spacer(Modifier.width(16.dp))
+            }
             icon != null -> {
                 Box(
                     Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(iconTint.copy(alpha = 0.10f)),
@@ -271,8 +471,14 @@ fun StatusDot(color: Color, modifier: Modifier = Modifier) {
 
 @Composable
 fun LoadingState(modifier: Modifier = Modifier, label: String = "Loading") {
+    // Most loads finish in a blink: show nothing for the first moment, then
+    // fade the spinner in — never a spinner that flashes for a frame or two.
+    var show by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.delay(280); show = true }
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(Modifier.semantics { contentDescription = label })
+        androidx.compose.animation.AnimatedVisibility(show, enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200))) {
+            CircularProgressIndicator(Modifier.semantics { contentDescription = label })
+        }
     }
 }
 

@@ -98,7 +98,7 @@ class LocationTools(private val context: Context) {
     }
 
     @SuppressLint("MissingPermission")
-    private suspend fun here(): android.location.Location {
+    internal suspend fun here(): android.location.Location {
         needForeground()
         val fused = LocationServices.getFusedLocationProviderClient(context)
         val cts = CancellationTokenSource()
@@ -122,7 +122,7 @@ class LocationTools(private val context: Context) {
         } else @Suppress("DEPRECATION") g.getFromLocation(lat, lng, 1)?.firstOrNull()?.let(::addressLine)
     }
 
-    private suspend fun lookup(place: String): Address? = geocode { g ->
+    internal suspend fun lookup(place: String): Address? = geocode { g ->
         if (Build.VERSION.SDK_INT >= 33) suspendCancellableCoroutine { c ->
             g.getFromLocationName(place, 1, object : Geocoder.GeocodeListener {
                 override fun onGeocode(list: MutableList<Address>) = c.resume(list.firstOrNull())

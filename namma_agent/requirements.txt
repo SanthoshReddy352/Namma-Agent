@@ -17,7 +17,12 @@ anthropic                # provider.type: anthropic   (default)
 openai                   # provider.type: openai | openai_compat | ollama | lmstudio
 google-genai             # provider.type: google
 
-# Voice (TTS + STT) is 100% browser-native (Web Speech API) — no Python deps.
+# ── VOICE (optional — Phase 22) ─────────────────────────────────────
+# Read-aloud and dictation fall back to the OS engines and the browser without these.
+numpy                    # wake word: feature buffers and the small model
+onnxruntime              # wake word: openWakeWord's melspectrogram + embedding models (desktop)
+sounddevice              # wake word: the desktop microphone (RAM only, never saved)
+edge-tts                 # Indian-language voices (and wake-word training); sends text to Microsoft's online TTS
 
 # ── TERMINAL UI (optional — `python -m namma_agent --tui`) ─────────
 # Without these the terminal front end degrades to the plain input()/print()

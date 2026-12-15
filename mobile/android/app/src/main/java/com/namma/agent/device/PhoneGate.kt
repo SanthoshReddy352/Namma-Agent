@@ -31,7 +31,11 @@ object PhoneGate {
         // Phase 25.7: a saved document is written by whoever wrote it.
         "docs_search",
         // Phase 25.8: headlines are third-party text.
-        "get_news")
+        "get_news",
+        // Phase 21.5 / 21.9: other apps' screens, SMS and chat digests are written by outsiders.
+        "screen_read", "read_sms", "chat_digest", "bills", "expenses", "travel_passes",
+        // Other apps' screens as a picture, text read from a screenshot, and other people's documents.
+        "screen_shot", "screenshot_text", "find_documents")
 
     /** Whether a tool's output is written by outsiders: the list above, every connector's tools (25.5) and MCP tools (25.6). */
     fun untrusted(tool: String, group: String = ""): Boolean =

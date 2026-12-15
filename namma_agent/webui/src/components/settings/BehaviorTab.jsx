@@ -18,14 +18,17 @@ export function VoiceSettings({ cur, setC }) {
   const voices = st.tts?.voices || [];
   const sttWhat = st.stt?.system ? "your system's speech recognition (offline)"
     : st.stt?.cloud ? "your cloud transcription service" : "the browser (Chrome works best)";
+  const indicTts = cur("voice.tts_engine", "auto") === "indic";
+  const indic = indicTts || cur("voice.stt_engine", "auto") === "indic";
   const ttsWhat = st.tts?.system ? `${voices.length} system voice${voices.length === 1 ? "" : "s"} on this computer` : "the browser's voices";
   return (
     <Section title="Voice" hint={`Dictation uses ${sttWhat}. Read-aloud uses ${ttsWhat}.`}>
       <Field label="Read aloud with">
         <Select value={cur("voice.tts_engine", "auto")} onChange={(v) => set("tts_engine", v)}
-                options={["auto", "system", "browser"]} />
+                options={["auto", "system", "browser", { value: "indic", label: "Indian languages (online)" }]} />
       </Field>
-      {st.tts?.system && (
+      {indic && <IndicVoiceFields st={st} cur={cur} set={set} />}
+      {st.tts?.system && !indicTts && (
         <Field label="System voice">
           <select value={cur("voice.tts_voice", "")} onChange={(e) => set("tts_voice", e.target.value)}
                   className="w-full rounded-lg border border-border bg-bg px-2 py-1.5 outline-none focus:border-brand">
@@ -49,12 +52,33 @@ export function VoiceSettings({ cur, setC }) {
       </div>
       <Field label="Dictate with">
         <Select value={cur("voice.stt_engine", "auto")} onChange={(v) => set("stt_engine", v)}
-                options={["auto", "system", "cloud", "browser"]} />
+                options={["auto", "system", "cloud", "browser", { value: "indic", label: "Indian languages (Whisper)" }]} />
       </Field>
+      {cur("voice.stt_engine", "auto") === "indic" && !st.indic?.stt && (
+        <div className="text-xs text-fg-muted">Indian-language dictation needs GROQ_API_KEY in .env (a free Groq key works).</div>
+      )}
       {!st.stt?.system && st.platform === "Windows" && (
         <div className="text-xs text-fg-muted">No Windows speech recognizer is installed. Add one in Windows Settings → Time &amp; language → Speech.</div>
       )}
     </Section>
+  );
+}
+
+// Phase 22.5: Indian-language voices: the language (or auto, which reads the script and
+// lets Whisper detect it) and the voice. Code-mixed speech ("Kanglish") is fine.
+function IndicVoiceFields({ st, cur, set }) {
+  const langs = st.indic?.languages || {};
+  return (
+    <>
+      <Field label="Language">
+        <Select value={cur("voice.language", "auto")} onChange={(v) => set("language", v)}
+                options={Object.entries(langs).map(([value, label]) => ({ value, label }))} />
+      </Field>
+      <Field label="Voice">
+        <Select value={cur("voice.indic.voice_gender", "female")} onChange={(v) => set("indic.voice_gender", v)}
+                options={[{ value: "female", label: "Female" }, { value: "male", label: "Male" }]} />
+      </Field>
+    </>
   );
 }
 

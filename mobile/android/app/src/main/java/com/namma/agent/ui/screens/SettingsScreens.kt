@@ -1,5 +1,6 @@
 package com.namma.agent.ui.screens
 
+import androidx.compose.ui.platform.testTag
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -8,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -55,6 +57,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -175,7 +182,7 @@ private val DEVICE_GROUPS: List<Pair<String, List<Section>>> = listOf(
 )
 
 @Composable
-fun SettingsHub(nav: Nav) {
+fun SettingsHub(nav: Nav, sheet: Boolean = false) {
     val app = LocalApp.current
     val t = NammaTheme.tokens
     val link by app.link.collectAsState()
@@ -183,17 +190,39 @@ fun SettingsHub(nav: Nav) {
     val config by app.config.collectAsState()
     val state = link?.socket?.state?.collectAsState()?.value ?: LinkState.Offline
     var query by rememberSaveable { mutableStateOf("") }
-    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(bottom = 140.dp)) {
-        item {
+    LazyColumn(Modifier.fillMaxSize().then(if (sheet) Modifier else Modifier.statusBarsPadding())
+        .testTag("settings-list"), contentPadding = PaddingValues(bottom = 140.dp)) {
+        if (!sheet) item {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Settings", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
             }
         }
         item {
-            Surface(onClick = { nav.settings("servers") }, shape = RoundedCornerShape(16.dp), color = t.surface.copy(alpha = 0.92f),
-                border = BorderStroke(1.dp, t.border), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            if (t.ember) {
+                // A search pill, like the rest of Ember.
+                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp).heightIn(min = 52.dp).clip(RoundedCornerShape(50))
+                    .border(1.dp, t.border, RoundedCornerShape(50)).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(T.Search, null, Modifier.size(20.dp), tint = t.fgMuted)
+                    Spacer(Modifier.width(12.dp))
+                    Box(Modifier.weight(1f)) {
+                        if (query.isEmpty()) Text("Search settings", style = MaterialTheme.typography.bodyLarge, color = t.fgSubtle)
+                        androidx.compose.foundation.text.BasicTextField(query, { query = it }, singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(color = t.fg), cursorBrush = androidx.compose.ui.graphics.SolidColor(t.fg),
+                            modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Search settings" })
+                    }
+                }
+            }
+        }
+        if (t.ember) {
+            item { SectionLabel("You") }
+            item { com.namma.agent.ui.OwnerRow() }
+            item { SectionLabel("Your agent") }
+        }
+        item {
+            Surface(onClick = { nav.settings("servers") }, shape = RoundedCornerShape(if (t.ember) 22.dp else 16.dp), color = if (t.ember) t.surface else t.surface.copy(alpha = 0.92f),
+                border = if (t.ember) null else BorderStroke(1.dp, t.border), modifier = Modifier.fillMaxWidth().padding(horizontal = if (t.ember) 14.dp else 16.dp)) {
                 Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Medallion(44.dp, glow = false)
+                    if (t.ember) com.namma.agent.ui.components.NammaOrb(44.dp) else Medallion(44.dp, glow = false)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(app.assistantName, style = MaterialTheme.typography.titleLarge)
@@ -208,7 +237,7 @@ fun SettingsHub(nav: Nav) {
                 }
             }
         }
-        item {
+        if (!t.ember) item {
             OutlinedTextField(query, { query = it }, singleLine = true, placeholder = { Text("Search settings") },
                 leadingIcon = { Icon(T.Search, null) }, shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp))
@@ -223,7 +252,10 @@ fun SettingsHub(nav: Nav) {
                         shown.forEachIndexed { idx, sct ->
                             ListRow(sct.label, sct.hint, sct.icon(), onClick = { nav.settings(sct.id) },
                                 trailing = { Icon(T.ChevronRight, null, tint = t.fgSubtle) })
-                            if (idx < shown.lastIndex) HorizontalDivider(Modifier.padding(start = 66.dp), color = t.borderSoft)
+                            if (idx < shown.lastIndex) {
+                                if (t.ember) com.namma.agent.ui.components.GapDivider()
+                                else HorizontalDivider(Modifier.padding(start = 66.dp), color = t.borderSoft)
+                            }
                         }
                     }
                 }
@@ -235,6 +267,10 @@ fun SettingsHub(nav: Nav) {
 @Composable
 fun SettingsSection(section: String, nav: Nav) {
     val app = LocalApp.current
+    // Agents is the same screen either way: switching agents from it must never rebuild it.
+    if (section == "servers") { ServersScreen(nav); return }
+    // "connectors:<id>": Connectors, with that connector's sign-in already open.
+    if (section.startsWith("connectors:")) { ConnectorsSettings(nav, focus = android.net.Uri.decode(section.substringAfter(":"))); return }
     if (app.link.value?.isDevice == true) {
         when (section) {
             "model" -> DeviceModelSettings(nav)
@@ -345,23 +381,90 @@ internal fun NumberRow(label: String, value: Double, sub: String? = null, decima
     }
 }
 
+/**
+ * A setting picked from a list: the current value sits on the row as a pill;
+ * tapping opens a sheet of choices. Short values (times, counts) are a grid
+ * of chips, longer ones a list; the current one is filled in ink.
+ */
 @Composable
 internal fun ChoiceRow(label: String, options: List<Pair<String, String>>, selected: String, sub: String? = null, onPick: (String) -> Unit) {
     val t = NammaTheme.tokens
     var open by remember { mutableStateOf(false) }
-    Box {
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClickLabel = "Change $label") { open = true }.padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(label, style = MaterialTheme.typography.bodyLarge)
-                if (!sub.isNullOrBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = t.fgMuted)
-            }
-            Text(options.firstOrNull { it.first == selected }?.second ?: selected, style = MaterialTheme.typography.bodyMedium, color = t.accent)
-            Icon(T.ChevronDown, null, Modifier.size(16.dp), tint = t.fgSubtle)
+    val current = options.firstOrNull { it.first == selected }?.second ?: selected.ifBlank { "—" }
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp)
+            .clickable(role = Role.Button, onClickLabel = "Change $label") { open = true }
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.bodyLarge)
+            if (!sub.isNullOrBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = t.fgMuted)
         }
-        DropdownMenu(open, { open = false }) {
-            options.forEach { (id, lb) ->
-                DropdownMenuItem(text = { Text(lb) }, trailingIcon = { if (id == selected) Icon(T.Check, null, tint = t.accent) }, onClick = { open = false; onPick(id) })
+        Spacer(Modifier.width(12.dp))
+        Row(
+            Modifier.clip(androidx.compose.foundation.shape.CircleShape).background(t.surfaceHover)
+                .padding(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(current, style = MaterialTheme.typography.labelLarge.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = t.fg)
+            Spacer(Modifier.width(4.dp))
+            Icon(T.ChevronDown, null, Modifier.size(15.dp), tint = t.fgMuted)
+        }
+    }
+    if (open) ChoiceSheet(label, options, selected, onDismiss = { open = false }) { open = false; onPick(it) }
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun ChoiceSheet(label: String, options: List<Pair<String, String>>, selected: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    val t = NammaTheme.tokens
+    val tick = com.namma.agent.ui.components.rememberTick()
+    val grid = options.all { it.second.length <= 6 }
+    androidx.compose.material3.ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = t.bg, contentColor = t.fg,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
+        dragHandle = { Box(Modifier.padding(top = 10.dp).size(40.dp, 5.dp).clip(androidx.compose.foundation.shape.CircleShape).background(t.fgSubtle.copy(alpha = 0.45f))) },
+    ) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+            Text(label, style = MaterialTheme.typography.titleMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, fontSize = 19.sp),
+                modifier = Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 16.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            if (grid) {
+                val cols = 4
+                options.chunked(cols).forEach { row ->
+                    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { (id, lb) ->
+                            val on = id == selected
+                            Box(
+                                Modifier.weight(1f).height(46.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+                                    .background(if (on) t.fg else t.surface)
+                                    .selectable(on, role = Role.RadioButton) { tick(false); onPick(id) },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(lb, style = MaterialTheme.typography.labelLarge.copy(fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+                                    color = if (on) t.bg else t.fg)
+                            }
+                        }
+                        repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            } else {
+                Column(Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(22.dp)).background(t.surface)) {
+                    options.forEachIndexed { i, (id, lb) ->
+                        val on = id == selected
+                        if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(t.bg))
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 54.dp).selectable(on, role = Role.RadioButton) { tick(false); onPick(id) }
+                                .padding(horizontal = 18.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(lb, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                            if (on) Icon(T.Check, null, Modifier.size(20.dp), tint = t.fg)
+                        }
+                    }
+                }
             }
         }
     }

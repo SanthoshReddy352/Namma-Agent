@@ -11,6 +11,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -50,6 +51,9 @@ class AppState(context: Context) {
     val config: StateFlow<JsonObject?> = _config
     private val _models = MutableStateFlow<List<JsonObject>>(emptyList())
     val models: StateFlow<List<JsonObject>> = _models
+    private val _modelsKnown = MutableStateFlow(false)
+    /** True once [models] holds the agent's real answer (not just the empty default), so a first-run setup never flashes. */
+    val modelsKnown: StateFlow<Boolean> = _modelsKnown
     private val _onboarding = MutableStateFlow<JsonObject?>(null)
     /** GET /api/onboarding — `show_provider_onboarding` means the agent has no working model yet. */
     val onboarding: StateFlow<JsonObject?> = _onboarding
@@ -76,13 +80,22 @@ class AppState(context: Context) {
             combine(store.servers, store.activeId) { list, id -> list.firstOrNull { it.id == id } ?: list.firstOrNull() }
                 .distinctUntilChanged { a, b -> a?.id == b?.id && a?.tokenEnc == b?.tokenEnc && a?.url == b?.url }
                 .collect { profile ->
-                    _link.value?.socket?.stop()
-                    _link.value = profile?.let { newLink(it, it.url) }
-                    _config.value = null
-                    _models.value = emptyList()
-                    _onboarding.value = null
+                    val old = _link.value
+                    val next = profile?.let { newLink(it, it.url) }
+                    // Switching agents (this phone ⇄ a server): fetch the new one's
+                    // config, models and onboarding *first*, then swap everything in
+                    // one go — the UI never shows a blank, half-switched agent.
+                    // (First launch keeps the quick path so the splash never waits.)
+                    val pre = if (old != null && next != null) kotlinx.coroutines.withTimeoutOrNull(4000) { fetchLook(next) } else null
+                    old?.socket?.stop()
+                    _config.value = pre?.config
+                    _models.value = pre?.models.orEmpty()
+                    _modelsKnown.value = pre?.models != null
+                    _onboarding.value = pre?.onboarding
+                    _link.value = next
+                    _switching.value = null
                     _ready.value = true
-                    _link.value?.let { refreshConfig(it) }
+                    if (next != null) { if (pre == null) refreshConfig(next) else if (!next.isDevice) scope.launch { learnRoutes(next) } }
                     watchRoutes()
                 }
         }
@@ -122,6 +135,16 @@ class AppState(context: Context) {
         }
     }
 
+    private class Look(val config: JsonObject?, val models: List<JsonObject>?, val onboarding: JsonObject?)
+
+    /** An agent's config, models and onboarding, fetched together (null where a call failed). */
+    private suspend fun fetchLook(l: Link): Look = kotlinx.coroutines.coroutineScope {
+        val cfg = async { runCatching { l.api.get("/api/config") }.getOrNull() }
+        val models = async { runCatching { l.api.get("/api/configured_models").objs("models") }.getOrNull() }
+        val onb = async { runCatching { l.api.get("/api/onboarding") }.getOrNull() }
+        Look(cfg.await(), models.await(), onb.await())
+    }
+
     fun refreshConfig(l: Link? = _link.value) {
         l ?: return
         scope.launch {
@@ -132,7 +155,7 @@ class AppState(context: Context) {
                     store.upsert(l.profile.copy(assistantName = name), makeActive = false)
                 }
             }
-            runCatching { l.api.get("/api/configured_models") }.onSuccess { _models.value = it.objs("models") }
+            runCatching { l.api.get("/api/configured_models") }.onSuccess { _models.value = it.objs("models"); _modelsKnown.value = true }
             runCatching { l.api.get("/api/onboarding") }.onSuccess { _onboarding.value = it }
             if (!l.isDevice) learnRoutes(l)
         }
@@ -268,7 +291,14 @@ class AppState(context: Context) {
         ))
     }
 
-    fun switchTo(id: String) = scope.launch { store.setActive(id) }
+    /** The agent being switched to while its settings load (shown on its row at once), else null. */
+    private val _switching = MutableStateFlow<String?>(null)
+    val switching: StateFlow<String?> = _switching
+    fun switchTo(id: String) = scope.launch {
+        if (id == _link.value?.profile?.id) return@launch
+        _switching.value = id
+        store.setActive(id)
+    }
 
     fun forget(id: String) = scope.launch {
         // Best effort: tell the server to revoke this device's key first.

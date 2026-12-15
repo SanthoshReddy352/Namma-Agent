@@ -159,7 +159,8 @@ def attach(messages: list[dict], roots: Iterable[Path]) -> int:
 # Tools whose result is a picture the model should LOOK at (the path is in
 # ``result.data["path"]``). Without this the model got only "Screenshot saved to
 # …" and went to OCR and shell commands to guess what was on the screen.
-IMAGE_TOOLS = {"take_screenshot"}
+IMAGE_TOOLS = {"take_screenshot", "android_screenshot",  # 21.7: the phone over ADB too
+               "phone_screen_shot"}                       # 21.5: hands mode's picture of the screen
 TOOL_IMAGES_KEPT = 2           # newest tool pictures sent; older ones become text only
 TOOL_IMAGE_NOTE = ("[The screenshot is attached: look at it directly to answer. "
                    "Don't run OCR or shell commands to read it.]")

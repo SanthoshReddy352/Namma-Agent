@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Phase 21.4: what only the `full` (sideload) build has. Merged over src/main. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- 21.9: bills, expenses and travel passes from SMS (Play allows this only for default SMS apps). -->
+    <uses-permission android:name="android.permission.READ_SMS" />
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
+    <!-- 21.9: missed calls for call-back reminders. -->
+    <uses-permission android:name="android.permission.READ_CALL_LOG" />
+
+    <application>
+        <!-- 21.5: hands mode. -->
+        <service
+            android:name=".hands.HandsService"
+            android:exported="false"
+            android:label="@string/hands_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/hands_service" />
+        </service>
+
+        <!-- 21.6: Shizuku hands the app shell-level access once the owner grants it in the Shizuku app. -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:enabled="true"
+            android:exported="true"
+            android:multiprocess="false"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+
+        <!-- 21.9: new SMS feed the bill / expense / travel-pass trackers. -->
+        <receiver
+            android:name=".daily.SmsReceiver"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

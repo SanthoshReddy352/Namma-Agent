@@ -133,6 +133,12 @@ def _attach_desktop(service) -> bool:
     if callable(shutdown):
         desktop.start_parent_watchdog(lambda: shutdown(delay=0.1))
     logger.info("[app] desktop shell mode: notifications and commands go to the event bus")
+    # Phase 22.3: "Hey <name>" — listens only if the owner turned it on (tray / Settings).
+    try:
+        from namma_agent.core import wake_spotter
+        wake_spotter.start_if_configured(service.config)
+    except Exception as exc:  # noqa: BLE001 — the wake word never blocks the app
+        logger.warning("[app] wake word not started: %s", exc)
     return True
 
 

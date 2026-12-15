@@ -156,3 +156,40 @@ def test_notifications_from_the_phone_are_a_taint_source():
     assert policy.is_untrusted_source(read.name, read.category)
     assert reply.category == "phone" and reply.destructive
     assert not policy.is_untrusted_source(reply.name, reply.category)
+
+
+def test_a_phone_screenshot_reaches_the_model_as_an_image():
+    """21.5: hands mode's screen_shot sends a JPEG; it's saved and shown to the model."""
+    import base64
+    import io
+    from pathlib import Path
+
+    from PIL import Image
+
+    from namma_agent.core.images import tool_image
+    buf = io.BytesIO()
+    Image.new("RGB", (40, 80), (200, 30, 30)).save(buf, "JPEG")
+    b64 = base64.b64encode(buf.getvalue()).decode()
+    reg = ToolRegistry()
+    bridge = PhoneBridge(reg)
+    push, _ = _phone(bridge, lambda m: {"id": m["id"], "ok": True, "result": "Screenshot of Calculator.", "image": b64})
+    bridge.attach(object(), push, "Redmi", [
+        {"name": "screen_shot", "description": "A picture of the screen", "parameters": {"type": "object", "properties": {}},
+         "untrusted": True}])
+    res = reg.execute("phone_screen_shot", {})
+    assert res.ok and res.content.startswith("Screenshot of Calculator.")
+    path = Path(res.data["path"])
+    try:
+        assert path.read_bytes()[:2] == b"\xff\xd8"
+        assert tool_image("phone_screen_shot", True, res.data) is not None
+    finally:
+        path.unlink(missing_ok=True)
+
+
+def test_a_bad_picture_is_dropped_with_a_note():
+    reg = ToolRegistry()
+    bridge = PhoneBridge(reg)
+    push, _ = _phone(bridge, lambda m: {"id": m["id"], "ok": True, "result": "Shot.", "image": "bm90IGEganBlZw=="})
+    bridge.attach(object(), push, "Redmi", HELLO)
+    res = reg.execute("phone_set_timer", {})
+    assert res.ok and "couldn't be read" in res.content and not isinstance(res.data, dict)
