@@ -9,6 +9,7 @@ import { ChartBlock, MermaidBlock, VisualBlock } from "./Visuals.jsx";
 import A2uiBlock from "./A2uiBlock.jsx";
 import { SecretCard } from "./SetupUI.jsx";
 import SigninCard from "./SigninCard.jsx";
+import PaymentCard from "./PaymentCard.jsx";
 import QuestionCard from "./rooms/QuestionCard.jsx";
 import SetupSwitchCard from "./SetupSwitchCard.jsx";
 import { CheatsheetBlock, FlashcardsBlock } from "./rooms/StudyBlocks.jsx";
@@ -18,7 +19,7 @@ import { CheatsheetBlock, FlashcardsBlock } from "./rooms/StudyBlocks.jsx";
 // ```question / ```flashcards / ```cheatsheet are the Learning Room's artifacts
 // (Phase 12): a real answer card, a flip deck, a one-page sheet.
 const VISUAL_LANGS = new Set(["mermaid", "chart", "visual", "a2ui", "secret", "signin", "setup-switch",
-  "question", "flashcards", "cheatsheet", "replies"]);
+  "question", "flashcards", "cheatsheet", "replies", "payment"]);
 
 function hastText(node) {
   if (!node) return "";
@@ -50,6 +51,7 @@ function VisualFence({ lang, text }) {
   if (lang === "visual") return <VisualBlock source={text} />;
   if (lang === "secret") return <SecretCard source={text} />;
   if (lang === "signin") return <SigninCard source={text} />;
+  if (lang === "payment") return <PaymentCard source={text} />;
   if (lang === "question") return <QuestionCard source={text} />;
   if (lang === "setup-switch") return <SetupSwitchCard source={text} />;
   // ```replies = quick-reply buttons; the message renders them (latest reply only).

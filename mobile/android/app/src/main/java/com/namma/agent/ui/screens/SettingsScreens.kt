@@ -161,6 +161,7 @@ private val DEVICE_GROUPS: List<Pair<String, List<Section>>> = listOf(
         Section("connectors", "Connectors", "Google, Microsoft 365, Todoist, Spotify and more, signed in on this phone") { T.Link },
         Section("mcp", "MCP servers", "Remote tool servers, signed in on this phone") { T.Plug },
         Section("vault", "Vault", "Logins and one-time codes, sealed on this phone") { T.Lock },
+        Section("spending", "Spending", "UPI payments, the ledger, caps and fingerprint approvals") { T.Wallet },
         Section("rules", "Rules", "What runs, what asks, what's never done, and why") { T.ListCheck },
         Section("routines", "Routines & watchers", "Scheduled runs, event triggers and their history, on this phone") { T.CalendarRepeat },
         Section("proactivity", "Proactivity", "Brief, quiet hours, message budget, follow-ups and bills") { T.Bell },
@@ -278,6 +279,7 @@ fun SettingsSection(section: String, nav: Nav) {
             "connectors" -> ConnectorsSettings(nav)
             "mcp" -> McpSettings(nav)
             "vault" -> VaultSettings(nav)
+            "spending" -> SpendingSettings(nav)
             "rules" -> RulesSettings(nav)
             "routines" -> AutomationsScreen(nav)
             "proactivity" -> ProactivitySettings(nav)
@@ -751,9 +753,7 @@ fun ModelWizard(onDone: () -> Unit, onCancel: () -> Unit, onboarding: Boolean = 
                 Text(p.s("label"), style = MaterialTheme.typography.titleLarge)
                 if (p.b("needs_base_url") || p.s("type").contains("compat")) OutlinedTextField(baseUrl, { baseUrl = it.trim() }, label = { Text("Base URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 if (p.b("needs_key")) {
-                    OutlinedTextField(key, { key = it }, label = { Text(if (p.b("key_set")) "API key (saved — paste to replace)" else "API key") }, singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(), supportingText = { Text(p.s("key_env"), fontFamily = FontFamily.Monospace) },
-                        modifier = Modifier.fillMaxWidth())
+                    com.namma.agent.ui.components.SecureField(key, { key = it }, label = "API key", saved = p.b("key_set"), supporting = p.s("key_env"), modifier = Modifier.fillMaxWidth())
                     if (p.s("key_url").isNotBlank()) TextButton(onClick = { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(p.s("key_url")))) } }) { Text("Get a key ↗") }
                     Text("Stored in the agent's encrypted vault, never in chat or config files.", style = MaterialTheme.typography.bodySmall, color = t.fgSubtle)
                 }
@@ -991,8 +991,8 @@ private fun MessagingSettings(nav: Nav) {
         AlertDialog(onDismissRequest = { editing = null }, title = { Text(f.label) },
             text = {
                 Column {
-                    OutlinedTextField(v, { v = it }, singleLine = true, label = { Text(f.env, fontFamily = FontFamily.Monospace) },
-                        visualTransformation = if (f.secret) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None, modifier = Modifier.fillMaxWidth())
+                    if (f.secret) com.namma.agent.ui.components.SecureField(v, { v = it }, label = f.env, modifier = Modifier.fillMaxWidth())
+                    else OutlinedTextField(v, { v = it }, singleLine = true, label = { Text(f.env, fontFamily = FontFamily.Monospace) }, modifier = Modifier.fillMaxWidth())
                     Text("Saved to the agent's environment; restart the gateway to apply.", style = MaterialTheme.typography.bodySmall, color = t.fgSubtle)
                 }
             },
@@ -1080,7 +1080,7 @@ private fun SecuritySettings(nav: Nav) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(n, { n = it.uppercase().filter { c -> c.isLetterOrDigit() || c == '_' } }, label = { Text("Secret name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(v, { v = it }, label = { Text("Secret value") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                    com.namma.agent.ui.components.SecureField(v, { v = it }, label = "Secret value", modifier = Modifier.fillMaxWidth())
                 }
             },
             confirmButton = { TextButton(enabled = n.isNotBlank() && v.isNotBlank(), onClick = {
@@ -1293,10 +1293,10 @@ private fun VaultSettings(nav: Nav) {
                     Text("Leave a field blank to keep what's saved.", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     VAULT_FORMS[kind].orEmpty().forEach { (key, label, secret) ->
-                        OutlinedTextField(vals[key].orEmpty(), { vals[key] = it }, label = { Text(label) }, singleLine = true,
-                            placeholder = { Text(if (secret) "unchanged — type to replace" else "unchanged") },
-                            visualTransformation = if (secret) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
-                            modifier = Modifier.fillMaxWidth())
+                        if (secret) com.namma.agent.ui.components.SecureField(vals[key].orEmpty(), { vals[key] = it }, label = label, saved = true,
+                            allowPeek = key != "number", modifier = Modifier.fillMaxWidth())
+                        else OutlinedTextField(vals[key].orEmpty(), { vals[key] = it }, label = { Text(label) }, singleLine = true,
+                            placeholder = { Text("unchanged") }, modifier = Modifier.fillMaxWidth())
                     }
                 }
             },
@@ -1322,8 +1322,9 @@ private fun VaultSettings(nav: Nav) {
                         }
                     }
                     VAULT_FORMS.getValue(kind).forEach { (key, label, secret) ->
-                        OutlinedTextField(vals[key].orEmpty(), { vals[key] = it }, label = { Text(label) }, singleLine = true,
-                            visualTransformation = if (secret) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+                        if (secret) com.namma.agent.ui.components.SecureField(vals[key].orEmpty(), { vals[key] = it }, label = label, numeric = key == "number",
+                            modifier = Modifier.fillMaxWidth())
+                        else OutlinedTextField(vals[key].orEmpty(), { vals[key] = it }, label = { Text(label) }, singleLine = true,
                             modifier = Modifier.fillMaxWidth())
                     }
                     if (kind == "card") Text("The security code (CVC) is never stored — you type it at checkout.", style = MaterialTheme.typography.bodySmall, color = t.fgMuted)

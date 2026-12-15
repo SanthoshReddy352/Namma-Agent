@@ -4,11 +4,22 @@ Every provider below has a free plan with no card on file. All of them are alrea
 in Namma Agent's provider list. Free limits change often, so check each
 provider's own page before relying on a number here.
 
+## Update 2026-12-15: NVIDIA retired Mistral Large 4
+
+NVIDIA retired `mistralai/mistral-large-4-1t-a52b` on 2026-12-15 09:00 UTC (HTTP 410
+"reached its end of life"). The replacement free default is **NVIDIA
+`minimaxai/minimax-m3.1-flash`**: tool calls work (3 s for a short call), and it ran full
+agent turns on the phone that day (routes, the Learning Room, a payment card). At the
+same time `moonshotai/kimi-k3.1-pro` returned 503 (overloaded), and `z-ai/glm-5.3-flash`
+and `qwen/qwen4-35b-a3b` timed out after 90 s. On the phone, Settings → Model → the
+refresh button switches a saved model to another one from the same provider and keeps
+the key.
+
 ## Tested on 2026-12-13 with the owner's keys (rechecked with fresh keys the same day)
 
 | Provider (key in `.env`) | Model | Full agent turn | Images | Notes |
 |---|---|---|---|---|
-| **NVIDIA NIM** (`NVIDIA_API_KEY`) | `mistralai/mistral-large-4-1t-a52b` | ✅ tools work | ✅ | **Best free default.** Read the invoice screenshot correctly. |
+| NVIDIA NIM (`NVIDIA_API_KEY`) | `mistralai/mistral-large-4-1t-a52b` | ✅ tools work | ✅ | Was the best free default; **retired 2026-12-15** (see above). |
 | NVIDIA NIM | `moonshotai/kimi-k3.1-pro` | – | – | Returned 503 (overloaded) at test time |
 | **Groq** (`GROQ_API_KEY`) | `openai/gpt-oss-120b`, `qwen/qwen3.8-27b` | ⚠️ short chat only | ❌ (text only) | Free tier caps 7,000–8,000 tokens per minute. One full agent request is ~10,000. Works with a trimmed toolset; a web search still goes over. Very fast. |
 | **OpenCode Zen** (`OPENCODE_ZEN_API_KEY`) | `big-pickle` and 10 `*-free` models | ❌ | – | Key accepted, but every call returns 429 "Free usage limit reached. Free models work in OpenCode": the free models now run only inside the OpenCode app. Over the API you need OpenCode Go or Zen credit |

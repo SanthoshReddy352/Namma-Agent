@@ -559,6 +559,27 @@ class BrowserController:
         from namma_agent.core.vault import secure_fill
         return self._call(lambda page: secure_fill(page, selector, value))
 
+    def form_preview(self, selector: str = "", text: str = "") -> Optional[dict]:
+        """Phase 23.6 dry run: the form a click would submit — its fields with what is
+        in them now (secret fields masked) and where it posts — or None when the
+        target isn't a submit control. Never starts the browser."""
+        if not self.running():
+            return None
+
+        def _do(page):
+            frame = page.main_frame
+            loc = frame.locator(selector) if selector else frame.get_by_text(text, exact=False)
+            if loc.count() == 0:
+                return None
+            info = loc.first.evaluate(_FORM_PREVIEW_JS)
+            if info:
+                info["url"] = page.url
+            return info
+        try:
+            return self._call(_do, timeout=10)
+        except Exception:  # noqa: BLE001 — no preview; the card still shows the click
+            return None
+
     def add_cookies(self, cookies: list) -> dict:
         def _do(page):
             page.context.add_cookies(cookies)
@@ -579,6 +600,34 @@ _FIELDS_JS = """() => Array.from(document.querySelectorAll('input,textarea,selec
               (e.getAttribute('aria-label') || e.placeholder || e.innerText || '')).trim().slice(0, 60),
               selector: e.id ? '#' + CSS.escape(e.id) : (e.name ? e.tagName.toLowerCase() +
               '[name="' + e.name + '"]' : '')}))"""
+
+
+# The form a click would submit, values included but secrets masked (password,
+# card number, CVC, one-time code) — the approval card's "this is what I'm about to
+# submit". Only submit controls (a submit button, or a button inside a form).
+_FORM_PREVIEW_JS = """(el) => {
+  const form = el.form || el.closest('form');
+  const isSubmit = (el.type === 'submit') || (el.tagName === 'BUTTON' && !el.type) ||
+    (el.tagName === 'BUTTON' && el.type === 'submit') || (el.tagName === 'INPUT' && el.type === 'image');
+  if (!form || !isSubmit) return null;
+  const secret = (e) => e.type === 'password' ||
+    /cc-number|cc-csc|one-time-code|cc-exp/.test(e.autocomplete || '') ||
+    /(card.?num|cvc|cvv|csc|otp|passcode|pin)/i.test((e.name || '') + ' ' + (e.id || ''));
+  const label = (e) => (e.labels && e.labels[0] ? e.labels[0].innerText :
+    (e.getAttribute('aria-label') || e.placeholder || e.name || e.id || '')).trim().slice(0, 60);
+  const fields = Array.from(form.elements)
+    .filter(e => e.name || e.id)
+    .filter(e => !['submit', 'button', 'reset', 'image'].includes(e.type))
+    .filter(e => e.type !== 'hidden')
+    .map(e => {
+      let v = (e.type === 'checkbox' || e.type === 'radio') ? (e.checked ? 'checked' : 'not checked')
+        : (e.tagName === 'SELECT' ? (e.selectedOptions[0] ? e.selectedOptions[0].text : '') : (e.value || ''));
+      if (secret(e) && v) v = '•'.repeat(Math.min(v.length, 8));
+      return {label: label(e), value: String(v).slice(0, 120)};
+    }).slice(0, 40);
+  return {kind: 'form', action: form.action || '', method: (form.method || 'get').toUpperCase(),
+          button: (el.innerText || el.value || '').trim().slice(0, 60), fields};
+}"""
 
 
 def _go_fullscreen(page) -> None:

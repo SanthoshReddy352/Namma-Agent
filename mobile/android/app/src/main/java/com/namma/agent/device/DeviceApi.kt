@@ -34,6 +34,7 @@ class DeviceApi(private val agent: DeviceAgent) : Api(ServerProfile.DEVICE_URL, 
     override suspend fun delete(path: String): JsonObject = route("DELETE", path, null)
 
     override suspend fun upload(path: String, fileName: String, mime: String, bytes: ByteArray): JsonObject = withContext(Dispatchers.IO) {
+        if (path == "/api/learning/from_document") return@withContext agent.learningFromDocument(fileName, mime, bytes)
         if (path != "/api/upload") throw notHere()
         if (bytes.size > 25 * 1024 * 1024) throw ApiException(413, "That file is too large (25 MB max on the phone).")
         jsonOf("ok" to true, "path" to agent.saveUpload(fileName, bytes), "name" to fileName, "size" to bytes.size)
@@ -45,6 +46,7 @@ class DeviceApi(private val agent: DeviceAgent) : Api(ServerProfile.DEVICE_URL, 
     private val modules: List<DeviceRoutes> = listOf(
         CoreRoutes(agent), ChatRoutes(agent), MemoryRoutes(agent), DeviceSettingsRoutes(agent), VaultRoutes(agent), InboxRoutes(agent),
         ConnectorRoutes(agent), PolicyRoutes(agent), AutomationRoutes(agent), ProactiveRoutes(agent), McpRoutes(agent), IntegrationRoutes(agent),
+        PaymentRoutes(agent), LearningRoutes(agent),
     )
 
     suspend fun route(method: String, raw: String, body: JsonObject?): JsonObject = withContext(Dispatchers.IO) {
@@ -72,7 +74,8 @@ class DeviceSocket(private val agent: DeviceAgent, api: Api) : ChatSocket(api) {
             "user_input" -> agent.startTurn(msg.s("text"), msg.s("session_id").ifBlank { null }, msg.s("mode").ifBlank { "agent" },
                 msg.s("client_ref"), msg.s("turn_ref"), msg.s("model").ifBlank { null })
             "stop" -> agent.stop(msg.s("session_id").ifBlank { null })
-            "approval_response" -> agent.answerApproval(msg.s("id"), msg.b("approved"), msg.s("scope").ifBlank { "once" })
+            "approval_response" -> agent.answerApproval(msg.s("id"), msg.b("approved"), msg.s("scope").ifBlank { "once" },
+                msg.s("nonce"), msg.s("signature"))
             "password_response" -> Unit
         }
         return true

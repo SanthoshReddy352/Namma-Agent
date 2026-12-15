@@ -40,6 +40,19 @@ class Tool:
     # browser tools return the open page's URL so domain rules and hard blocks
     # see the site a click or fill lands on.
     gate_context: Optional[Callable[[], str]] = None
+    # Phase 23: a tool that moves money returns the capability Request for a call
+    # (tool, merchant, amount, currency). The executor then runs it only when a
+    # capability token covers that request and the spending caps allow it.
+    money: Optional[Callable[[dict], Any]] = None
+    # Phase 23.5: a reason to ask even where the gate would allow (an amount above
+    # "always ask above"); "" = no extra ask.
+    ask_if: Optional[Callable[[dict], str]] = None
+    # Phase 23.1: this tool's approvals must be fingerprint-signed on the phone when
+    # one is paired ("risky"); it is never covered by "allow for this chat".
+    risky: bool = False
+    # Phase 23.6: what the approval card shows before a browser submit ("this is the
+    # form I'm about to submit"); returns a dict or None.
+    preview: Optional[Callable[[dict], Any]] = None
 
     def unavailable_reason(self) -> str:
         if self.requires is None:
@@ -300,6 +313,14 @@ class ToolRegistry:
                 return ToolResult(ok=False, content="", error=(
                     f"User declined the action. {name} did NOT run and nothing changed — "
                     "don't say it ran; tell the user it was declined."))
+        # Phase 23.2: money moves only under a capability token that covers this
+        # exact request, and only inside the spending caps — checked here, in code,
+        # so no path (sub-agent, routine, channel, prompt) can skip it.
+        if tool.money is not None:
+            refusal = _money_refusal(tool, args)
+            if refusal:
+                hooks.post_tool(name, args, ToolResult(ok=False, content="", error=refusal))
+                return ToolResult(ok=False, content="", error=refusal)
         # Phase 1d: known secret values are masked in everything the model (and
         # the Activity strip / persisted steps, which render the same content)
         # gets back — a `cat .env` never hands the model a live credential.
@@ -318,6 +339,29 @@ class ToolRegistry:
             failed = ToolResult(ok=False, content="", error=redact(str(exc)))
             hooks.post_tool(name, args, failed)
             return failed
+
+
+def _money_refusal(tool: Tool, args: dict) -> str:
+    """Why a money tool may not run now ("" = it may): its request must fit the
+    spending caps and be covered by a capability token (core/capabilities.py)."""
+    from namma_agent.core import capabilities as caps
+    from namma_agent.core.money import get_money
+    try:
+        req = tool.money(args)
+    except Exception as exc:  # noqa: BLE001 — a malformed request never runs
+        return f"Not run: {exc}"
+    if req is None:
+        return ""
+    why = get_money().refuse(float(req.amount or 0), req.merchant,
+                             kind=getattr(req, "kind", "") or ("card" if tool.name == "card_checkout" else "upi"),
+                             currency=req.currency or "INR")
+    if why:
+        return f"Not run — the spending caps don't allow it: {why}"
+    ok, audit = caps.enforce(tool.name, req, args)
+    logger.info("[capability] %s", audit)
+    if not ok:
+        return f"Not run — no capability for this payment: {audit.get('reason')}"
+    return ""
 
 
 def tool(name: str, description: str, parameters: dict, destructive: bool = False):

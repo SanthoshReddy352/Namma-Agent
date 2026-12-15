@@ -135,10 +135,11 @@ val Tabs = listOf(
     NavItem("memory", "Memory", R.drawable.ic_t_brain),
 )
 
-/** On-device mode: the server-only places (Projects, Learning) aren't on the phone. */
+/** On-device mode: Projects (a coding agent needs a shell) isn't on the phone; the Learning Room is (2026-12-15). */
 val DeviceTabs = listOf(
     NavItem("chats", "Chat", R.drawable.ic_t_message_circle),
     NavItem("tasks", "Tasks", R.drawable.ic_t_list_check),
+    NavItem("learn", "Learning", R.drawable.ic_t_school),
     NavItem("memory", "Memory", R.drawable.ic_t_brain),
 )
 

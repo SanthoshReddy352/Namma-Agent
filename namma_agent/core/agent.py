@@ -1723,7 +1723,9 @@ class Agent:
                         asker = ask_person if kind == "auto" else approval
                         decision.asked = asker is not None and kind != "decline"
                         from namma_agent.core.policy import ask_reason
-                        with ask_reason(decision.reason, allow_session=not decision.taint):
+                        no_session = bool(decision.taint) or bool(getattr(tool, "risky", False)) \
+                            or getattr(tool, "money", None) is not None
+                        with ask_reason(decision.reason, allow_session=not no_session):
                             approved = bool(asker(name, args)) if asker is not None else False
                         decision.approved = approved if decision.asked else None
                     if not approved:
@@ -1810,6 +1812,7 @@ class Agent:
                 if checkpoint_id and not result.ok:
                     self._discard_checkpoint(checkpoint_id)
                     checkpoint_id = ""
+                undo_item = self._record_undo(session_id, name, args, result)
                 emit("tool_finished", {
                     "session_id": session_id, "tool": name, "call_id": tc.id,
                     "ok": result.ok, "summary": result.as_message_content()[:200],
@@ -1817,6 +1820,7 @@ class Agent:
                     "checkpoint": checkpoint_id,
                     "ms": result.__dict__.get("_ms"),
                     "decision": decision.to_dict(),
+                    **({"undo": undo_item} if undo_item else {}),
                 })
                 if name == "update_todos" and result.ok:
                     emit("plan_updated", {"session_id": session_id,
@@ -2177,11 +2181,50 @@ class Agent:
         facts = extract_facts(name, args, category=getattr(tool, "category", "") or "",
                               destructive=bool(getattr(tool, "destructive", False)),
                               context_url=context_url)
-        return self.policy.decide(
+        decision = self.policy.decide(
             facts, approval_kind=gate.get("kind", "interactive"),
             user_texts=gate.get("user_texts") or [], spans=gate.get("spans") or [],
             canary=gate.get("canary") or "", known_texts=gate.get("known") or [],
             quote_checker=gate.get("checker") if with_quote else None)
+        # Phase 23: money tools always ask (whatever the rules or mode say), and a
+        # tool may add its own reason to ask (an amount over "always ask above").
+        if decision.outcome == "allow" and tool is not None:
+            why = ""
+            if callable(getattr(tool, "ask_if", None)):
+                try:
+                    why = str(tool.ask_if(args) or "")
+                except Exception:  # noqa: BLE001 — a broken check asks rather than allows
+                    why = "This step involves money; confirm it."
+            if not why and getattr(tool, "money", None) is not None:
+                why = "This step pays money; it always needs your approval."
+            if why:
+                decision.outcome, decision.reason = "ask", why
+        return decision
+
+    @staticmethod
+    def _record_undo(session_id: str, name: str, args: dict, result) -> Optional[dict]:
+        """Phase 23.6: an Undo for this call while its window is open ({id, label,
+        expires}), or None. A tool that opened its own window (a mail in its send
+        delay) names it in ``data["undo_id"]``."""
+        if not result.ok:
+            return None
+        try:
+            from namma_agent.core.undo import get_undo, has_compensation
+            store = get_undo()
+            data = result.data if isinstance(result.data, dict) else {}
+            if data.get("undo_id"):
+                store.attach(str(data["undo_id"]), session_id)
+                item = store.get(str(data["undo_id"]))
+            elif has_compensation(name):
+                item = store.record(session_id, name, args, result.data)
+            else:
+                return None
+        except Exception as exc:  # noqa: BLE001 — an undo never breaks the turn
+            logger.info("[undo] couldn't record %s: %s", name, exc)
+            return None
+        if not item:
+            return None
+        return {"id": item["id"], "label": item["label"], "expires": item["expires"]}
 
     def _security_alert(self, session_id: str, text: str, emit: EmitFn) -> None:
         logger.warning("[policy] security alert (%s): %s", session_id[:8], text)

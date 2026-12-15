@@ -266,8 +266,7 @@ internal fun ConnectorsSettings(nav: Nav, focus: String? = null) {
                         }
                         if (c.s("runs_on") == "device" && c.s("client_auth") != "none") {
                             // On the phone the secret is sealed by the Keystore (Phase 25.5); the owner types it.
-                            OutlinedTextField(clientSecret, { clientSecret = it }, label = { Text(if (c.b("has_secret")) "Client secret (saved)" else "Client secret") },
-                                singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                            com.namma.agent.ui.components.SecureField(clientSecret, { clientSecret = it }, label = "Client secret", saved = c.b("has_secret"), modifier = Modifier.fillMaxWidth())
                             DeskButton("Save client secret", enabled = clientSecret.isNotBlank()) {
                                 actions.run("Saved", after = { data.reload(); open = null; clientSecret = "" }) { it.patch("/api/connectors/${enc(id)}", jsonOf("client_secret" to clientSecret.trim())) }
                             }

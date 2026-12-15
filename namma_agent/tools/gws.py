@@ -10,6 +10,7 @@ Degrades cleanly: with neither, tools return a clear message saying how to set u
 from __future__ import annotations
 
 import json
+from typing import Optional
 import shutil
 import subprocess
 
@@ -123,8 +124,16 @@ def _gmail_send(args: dict) -> ToolResult:
     if not (to and subject):
         return ToolResult(ok=False, content="", error="'to' and 'subject' are required")
     from namma_agent.core.connectors import google
-    handled, sent, account = _connector(google.gmail_send, to, subject, body,
-                                        str(args.get("account") or ""))
+    acct = str(args.get("account") or "")
+    delay = _send_delay()
+    if delay > 0:
+        # Phase 23.6: saved as a draft, sent when the undo window closes.
+        handled, draft, account = _connector(google.gmail_draft_create, to, subject, body, acct)
+        if handled:
+            if isinstance(draft, ToolResult):
+                return draft
+            return _send_later(draft, to, subject, account or acct, delay)
+    handled, sent, account = _connector(google.gmail_send, to, subject, body, acct)
     if handled:
         if isinstance(sent, ToolResult):
             return sent
@@ -134,6 +143,56 @@ def _gmail_send(args: dict) -> ToolResult:
     if not ok:
         return ToolResult(ok=False, content="", error=err)
     return ToolResult(ok=True, content=f"Email sent to {to}.", data=data)
+
+
+def _send_delay() -> float:
+    """Seconds a sent mail can still be undone (config ``undo.send_delay_s``, 0 = off)."""
+    try:
+        from namma_agent.config import load_config
+        return max(0.0, min(120.0, float(((load_config().get("undo") or {}).get("send_delay_s", 20)))))
+    except Exception:  # noqa: BLE001
+        return 20.0
+
+
+def _send_later(draft: dict, to: str, subject: str, account: str, delay: float) -> ToolResult:
+    from namma_agent.core.connectors import google
+    from namma_agent.core.undo import get_undo
+    did = str(draft.get("id") or "")
+    if not did:
+        return ToolResult(ok=False, content="", error="Gmail didn't return a draft id; nothing was sent.")
+    store = get_undo()
+    item = store.add(None, "gmail_send", f"Send mail to {to}: {subject[:60]}", "gmail_cancel_send",
+                     {"draft_id": did, "account": account}, window_s=delay)
+
+    def send() -> None:
+        google.gmail_draft_send(did, account)
+
+    store.later(item["id"], delay, send)
+    return ToolResult(ok=True, content=(
+        f"Email to {to}{_via(account)} goes out in {int(delay)} s; the user can undo it until then. "
+        "Say it's being sent (they can press Undo), not that it can't be taken back."),
+        data={"draft_id": did, "undo_id": item["id"], "to": to})
+
+
+def _undo_send(params: dict) -> dict:
+    from namma_agent.core.connectors import google
+    google.gmail_draft_delete(str(params["draft_id"]), str(params.get("account") or ""))
+    return {"ok": True, "message": "Not sent: the mail was deleted before it went out."}
+
+
+def _calendar_compensation(args: dict, data) -> Optional[dict]:
+    eid = str((data or {}).get("id") or "") if isinstance(data, dict) else ""
+    if not eid:
+        return None
+    return {"label": f"Delete event '{str(args.get('summary') or '')[:60]}'", "kind": "calendar_delete",
+            "params": {"event_id": eid, "account": str(args.get("account") or "")},
+            "window_s": 24 * 3600}
+
+
+def _undo_calendar(params: dict) -> dict:
+    from namma_agent.core.connectors import google
+    google.calendar_delete(str(params["event_id"]), str(params.get("account") or ""))
+    return {"ok": True, "message": "Deleted the event."}
 
 
 def _calendar_agenda(args: dict) -> ToolResult:
@@ -191,6 +250,10 @@ _ACCOUNT = {"type": "string", "description": "which Google account (when several
 
 
 def register(registry: ToolRegistry) -> None:
+    from namma_agent.core import undo
+    undo.undoer("gmail_cancel_send", _undo_send)
+    undo.undoer("calendar_delete", _undo_calendar)
+    undo.compensate("calendar_create_event", _calendar_compensation)
     registry.register("gmail_list", "List recent Gmail messages (default: unread primary inbox).", {
         "type": "object",
         "properties": {"account": _ACCOUNT, 

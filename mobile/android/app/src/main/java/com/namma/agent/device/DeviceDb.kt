@@ -111,6 +111,18 @@ class DeviceDb(context: Context, name: String? = "device_agent.db") :
                     "trusted INTEGER NOT NULL DEFAULT 0, created REAL)")
                 db.execSQL("CREATE VIRTUAL TABLE doc_chunks USING fts4(doc_id, ord, text)")
             },
+            // 6 → 7 (Phase 23 + the phone's Learning Room, 2026-12-15): the payment ledger
+            // (UPI intents and their outcomes), and topics, lesson chats and questions.
+            // Each row keeps its record as JSON, with the columns the queries need.
+            { db ->
+                db.execSQL("CREATE TABLE ledger(id TEXT PRIMARY KEY, created REAL NOT NULL, status TEXT NOT NULL, amount REAL NOT NULL DEFAULT 0, " +
+                    "payee TEXT NOT NULL DEFAULT '', data TEXT NOT NULL)")
+                db.execSQL("CREATE INDEX idx_ledger_created ON ledger(created)")
+                db.execSQL("CREATE TABLE learn_topics(id TEXT PRIMARY KEY, updated REAL NOT NULL, data TEXT NOT NULL)")
+                db.execSQL("CREATE TABLE learn_sessions(session_id TEXT PRIMARY KEY, topic_id TEXT NOT NULL, module_id TEXT NOT NULL DEFAULT '')")
+                db.execSQL("CREATE TABLE learn_questions(id TEXT PRIMARY KEY, topic_id TEXT NOT NULL, module_id TEXT NOT NULL DEFAULT '', " +
+                    "session_id TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', created REAL NOT NULL, data TEXT NOT NULL)")
+            },
         )
 
         val VERSION = MIGRATIONS.size + 1

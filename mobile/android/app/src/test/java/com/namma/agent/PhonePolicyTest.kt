@@ -64,6 +64,14 @@ class PhonePolicyTest {
         assertEquals("allow", decide("read_file", jsonOf("path" to "a.txt")).outcome)
     }
 
+    @Test fun onlyTheBuiltInUpiCardIsExemptFromTheMoneyBlock() {
+        // Phase 23.3 (D-5): the built-in card hands the payment to the user's UPI app.
+        assertEquals("", PhonePolicy.hardBlock(facts("upi_pay", jsonOf("upi_id" to "ravi@okaxis", "amount" to 450, "note" to "send money for rent"))))
+        // Everything else that moves money is still blocked — including an MCP tool with the same short name.
+        for (tool in listOf("mcp_bank_upi_pay", "upi_send", "upi_transfer", "pay_via_upi", "send_money", "transfer_funds", "upi_pay_now"))
+            assertEquals(tool, "money_transfer", PhonePolicy.hardBlock(facts(tool, jsonOf("amount" to 100))))
+    }
+
     @Test fun factsPickOutRecipientsUrlsAmountsAndPaths() {
         val f = facts("gmail_send", jsonOf("to" to "a@x.com, b@y.org", "body" to "mail c@z.com later",
             "attachment" to jsonOf("path" to "D:/r.pdf"), "amount" to "₹1,250.50", "url" to "https://shop.amazon.in/buy?x=1"))

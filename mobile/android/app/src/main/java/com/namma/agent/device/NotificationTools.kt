@@ -46,6 +46,9 @@ data class NotifItem(
     val title: String, val text: String, val time: Long, val canReply: Boolean,
 )
 
+/** A message handed to the server's sealed OTP reader (Phase 23.4). */
+data class SealedText(val from: String, val text: String, val time: Long)
+
 class NotificationTools(private val context: Context) {
 
     private val prefs get() = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -145,7 +148,39 @@ class NotificationTools(private val context: Context) {
         return "Cleared the ${item.app} notification${if (item.title.isNotBlank()) " from ${item.title}" else ""}."
     }
 
+    /**
+     * Phase 23.4: recent OTP-looking texts from the phone's SMS app, for the linked
+     * server's sealed OTP reader only — never offered to the model, and unredacted
+     * on purpose (the reader needs the digits). Empty while notification access is off.
+     */
+    fun sealedOtpTexts(sinceMs: Long): List<SealedText> {
+        if (!hasAccess(context)) return emptyList()
+        val l = NammaNotificationListener.live ?: return emptyList()
+        val sms = smsPackages(context)
+        val all = (runCatching { l.activeNotifications }.getOrNull() ?: emptyArray()).mapNotNull { sbn ->
+            if (sbn.packageName !in sms) return@mapNotNull null
+            val x = sbn.notification?.extras ?: return@mapNotNull null
+            val from = (x.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE) ?: x.getCharSequence(Notification.EXTRA_TITLE))?.toString().orEmpty()
+            val text = messagesText(x) ?: (x.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: x.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty()
+            SealedText(from.trim(), text.trim(), sbn.postTime)
+        }
+        return otpLike(all, sinceMs).also { if (it.isNotEmpty()) log("Passed ${it.size} bank code message${if (it.size == 1) "" else "s"} to the sealed OTP reader") }
+    }
+
     companion object {
+        /** The SMS apps whose messages may carry a bank's OTP. */
+        fun smsPackages(ctx: Context): Set<String> = setOfNotNull(
+            runCatching { android.provider.Telephony.Sms.getDefaultSmsPackage(ctx) }.getOrNull(),
+            "com.google.android.apps.messaging", "com.android.mms", "com.samsung.android.messaging")
+
+        private val OTP_WORDS = Regex("(?i)\\b(otp|one[- ]time|verification code|passcode|password|code)\\b")
+        private val OTP_DIGITS = Regex("(?<!\\d)\\d{4,8}(?!\\d)")
+
+        /** Only fresh messages that look like a one-time code leave the phone (at most 10). */
+        fun otpLike(items: List<SealedText>, sinceMs: Long): List<SealedText> =
+            items.filter { it.time >= sinceMs && OTP_WORDS.containsMatchIn(it.text) && OTP_DIGITS.containsMatchIn(it.text) }
+                .sortedByDescending { it.time }.take(10)
+
         const val GROUP = "notifications"
         private const val PREFS = "namma_notifications"
         private const val K_ALLOWED = "allowed"

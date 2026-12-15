@@ -225,6 +225,22 @@ def _browser_click(args: dict) -> ToolResult:
                       data=info)
 
 
+def _click_preview(args: dict):
+    """Phase 23.6: the approval card's dry run — the form this click would submit."""
+    with _controller_lock:
+        ctrl = _controller
+    if ctrl is None:
+        return None
+    from namma_agent.core.secrets import redact
+    info = ctrl.form_preview(selector=(args.get("selector") or "").strip(),
+                             text=(args.get("text") or "").strip())
+    if not info:
+        return None
+    for f in info.get("fields") or []:
+        f["value"] = redact(str(f.get("value") or ""))   # vault values never show
+    return info
+
+
 def _browser_fill(args: dict) -> ToolResult:
     selector = (args.get("selector") or "").strip()
     value = args.get("value")
@@ -342,6 +358,7 @@ def register(registry: ToolRegistry) -> None:
         _vault_cookies, destructive=True)
     for tool in (read, click, fill, cookies, email_code):
         tool.gate_context = _page_url
+    click.preview = _click_preview
 
     registry.register("open_browser_url", "Open a URL in the user's web browser.", {
         "type": "object",

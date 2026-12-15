@@ -270,6 +270,40 @@ def gmail_send(to: str, subject: str, body: str, account: str = "", hub=None) ->
     return res.get("json") or {}, res.get("account", "")
 
 
+def _raw_mail(to: str, subject: str, body: str) -> str:
+    msg = EmailMessage()
+    msg["To"], msg["Subject"] = to, subject
+    msg.set_content(body or "")
+    return base64.urlsafe_b64encode(msg.as_bytes()).decode("ascii").rstrip("=")
+
+
+def gmail_draft_create(to: str, subject: str, body: str, account: str = "", hub=None) -> tuple[dict, str]:
+    """Phase 23.6: a mail is first saved as a draft and sent when its undo window
+    closes (Gmail's own "Undo send" works the same way). If the app stops in the
+    window, the mail stays in Drafts instead of being lost."""
+    hub = route(write=True, hub=hub)
+    res = _call(hub, "POST", "/gmail/v1/users/me/drafts",
+                body={"message": {"raw": _raw_mail(to, subject, body)}}, account=account)
+    return res.get("json") or {}, res.get("account", "")
+
+
+def gmail_draft_send(draft_id: str, account: str = "", hub=None) -> dict:
+    hub = route(write=True, hub=hub)
+    return _call(hub, "POST", "/gmail/v1/users/me/drafts/send", body={"id": draft_id},
+                 account=account).get("json") or {}
+
+
+def gmail_draft_delete(draft_id: str, account: str = "", hub=None) -> None:
+    hub = route(write=True, hub=hub)
+    _call(hub, "DELETE", f"/gmail/v1/users/me/drafts/{draft_id}", account=account)
+
+
+def calendar_delete(event_id: str, account: str = "", hub=None) -> None:
+    """Phase 23.6: the undo of :func:`calendar_create`."""
+    hub = route(write=True, hub=hub)
+    _call(hub, "DELETE", f"/calendar/v3/calendars/primary/events/{event_id}", account=account)
+
+
 def _span(span: str, now: Optional[datetime] = None) -> tuple[str, str]:
     now = (now or datetime.now().astimezone())
     start = now.replace(hour=0, minute=0, second=0, microsecond=0)

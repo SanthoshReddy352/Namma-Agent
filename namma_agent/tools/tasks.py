@@ -205,7 +205,19 @@ def _propose_action(args: dict) -> ToolResult:
     return ToolResult(ok=True, content=f"Drafted #{t['id']}: {title}. {note}", data=t)
 
 
+def _undo_task(params: dict) -> dict:
+    out = _remove({"id": params["id"]})
+    return {"ok": out.ok, "message": out.content if out.ok else out.error}
+
+
 def register(registry: ToolRegistry) -> None:
+    # Phase 23.6: a task the agent added can be taken back for a day.
+    from namma_agent.core import undo
+    undo.undoer("task_remove", _undo_task)
+    undo.compensate("add_task", lambda args, data: {
+        "label": f"Remove task #{data['id']}: {str(data.get('title') or '')[:60]}",
+        "kind": "task_remove", "params": {"id": int(data["id"])}, "window_s": 24 * 3600}
+        if isinstance(data, dict) and data.get("id") else None)
     registry.register("add_task", (
         "Add a task to the user's Tasks inbox. Set proposed=true when you are "
         "suggesting it yourself (the user accepts or dismisses it); leave it false "

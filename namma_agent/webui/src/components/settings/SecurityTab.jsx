@@ -1,7 +1,7 @@
 // Settings → SecurityTab (split out of Settings.jsx, Phase 9 W1).
 
 import { useEffect, useState } from "react";
-import { deleteVaultSecret, fetchSecurityOverview, migrateSecrets, setVaultSecret } from "../../api.js";
+import { deleteVaultSecret, fetchSecurityOverview, fetchUndo, migrateSecrets, runUndo, setVaultSecret } from "../../api.js";
 import { CollapsibleSection, Section } from "./shared.jsx";
 import DecisionWhy, { decisionHeadline } from "../DecisionWhy.jsx";
 
@@ -228,12 +228,36 @@ export function SecurityTab() {
       <CollapsibleSection
         title={`Recent tool activity (audit trail)${data.audit?.length ? ` — ${data.audit.length}` : ""}`}
         hint="The newest 50 tool runs, including destructive actions you approved or declined.">
+        <UndoList />
         <SecCard>
           {(data.audit || []).slice(0, 50).map((a) => <AuditRow key={a.id} a={a} fmtTime={fmtTime} />)}
           {!(data.audit || []).length && <SecEmpty>No tool activity recorded yet.</SecEmpty>}
         </SecCard>
       </CollapsibleSection>
     </>
+  );
+}
+
+// Phase 23.6: actions in the audit trail whose undo window is still open.
+function UndoList() {
+  const [items, setItems] = useState([]);
+  const [msg, setMsg] = useState("");
+  const load = () => fetchUndo().then((r) => setItems(r?.actions || [])).catch(() => null);
+  useEffect(() => { load(); }, []);
+  if (!items.length && !msg) return null;
+  return (
+    <div className="mb-2 space-y-1.5" aria-label="Actions you can undo">
+      {items.map((u) => (
+        <div key={u.id} className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-1.5 text-sm">
+          <span className="min-w-0 truncate">{u.label}</span>
+          <button type="button" className="shrink-0 rounded-md border border-border px-2 py-0.5 text-xs hover:bg-surface-hover"
+                  onClick={async () => { const r = await runUndo(u.id).catch(() => null); setMsg(r?.message || r?.error || ""); load(); }}>
+            Undo
+          </button>
+        </div>
+      ))}
+      {msg && <div className="text-xs text-fg-subtle">{msg}</div>}
+    </div>
   );
 }
 

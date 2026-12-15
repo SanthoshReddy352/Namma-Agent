@@ -123,6 +123,7 @@ def test_gmail_read_prefers_the_plain_text_part(g, monkeypatch):
 def test_gmail_send_needs_the_write_toggle_and_says_so(g, monkeypatch):
     _connect(g)
     _no_gws(monkeypatch)
+    monkeypatch.setattr(gws_tools, "_send_delay", lambda: 0)   # the immediate path
     reg = _tools()
     res = reg.execute("gmail_send", {"to": "a@example.com", "subject": "Hi", "body": "x"})
     assert not res.ok and "Write toggle is off" in res.error

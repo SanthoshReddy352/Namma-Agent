@@ -4,7 +4,7 @@
 > and technical decisions. It replaced `Namma_Agent_Port.md` (Hermes parity) and
 > `STAND_OUT.md` (stand-out plan) on 2026-11-25. Both live on in git history.
 >
-> **Last updated:** 2026-12-14 · **Version:** 2.4.4 · **Tests:** see §1
+> **Last updated:** 2026-12-15 · **Version:** 2.4.4 · **Tests:** see §1
 
 ## How to use this file (rules)
 
@@ -33,10 +33,10 @@
 | | |
 |---|---|
 | Version | 2.4.4 (`namma_agent/version.py`; `desktop/package.json` matches) |
-| Test suite | **2,918 passed, 3 skipped** (2026-12-15, Phase 22: `test_voice_phase22.py` 23; web UI 295; desktop shell 56; Android full and play builds 305 tests each, 0 failures, 1 skipped, `WakeWordTest` 8; 2,895 after BUG-36: Android full debug build 303 tests, 0 failures, 1 skipped (`AlarmToolTest` 5); backend unchanged; Phase 21 round 5: `test_recorded_skills.py` 7, `test_phone_bridge.py` +2; Android full and play builds 292 tests each, 0 failures, 1 skipped; Phase 21 live check: Android full and play builds 286 tests each, 0 failures, 1 skipped; backend unchanged; 2026-12-14, Phase 21 round 4: `test_android_adb.py` 11; Android full and play builds 283 tests each, 0 failures, 1 skipped; 2,875 after Phase 25.4–25.8: `test_android_connectors.py` 3, relay app cases; Android 247 tests, 0 failures, 1 skipped; 2,872 after Phase 21.1 round 2: Phase 21.1 round 2: Android 198 tests, 0 failures, 1 skipped with Phase 25.3's files; Phase 21.2 checked on the phone: Android 170 tests, 0 failures, 1 skipped with Phase 25.2's files; Phase 21.2 notifications: phone notification tools are a taint source; Android 153 tests, 0 failures, 1 skipped; 2,871 after Phase 21 round 1: phone-tools bridge `test_phone_bridge.py` 9; Android 145 tests, 0 failures, 1 skipped, with Phase 25.1's files; 2,862 after the phone check of Phases 15–20: watcher retry, reminder honesty; Android 112 tests, 0 failures, 1 skipped after the Quick Ask fixes; 2,861 after Phase 20 open parts: phone/desktop/Telegram nudge surfaces, bills + commute, commitments from chat and notes; desktop shell 53 passed; Android 110 tests, 0 failures, 1 skipped; 2,847 after Phase 20 proactive engine; 2,809 after mail + calendar turn fixes; 2,802 after Quick Ask hand-off + agent screenshots seen as images; 2,795 after Phase 19 completion: image input, sign-in fixes, access key, server self-update, `namma connectors`, think-tag fix; 2,761 after Phase 18 second pass; 2,661 after no code sign-in for Google; 2,660 after Phase 18 first pass: Connector Hub, `test_connectors.py` 53; 2,607 after Phase 17 completed: vault edit, provenance, read-URL exfiltration, 453-case injection suite; Android 90 tests, 0 failures; 2,567 after Phase 17 trust foundation: gate, quote check, hard blocks, taint, vault, canary, audit why, 423-case injection suite; Android 82 tests, 0 failures; 2,070 after Phase 16 complete: live check fixes, phone notice title; Android 78 tests built and run here, 0 failures; 2,066 after Phase 16.9 `automation_history` tool; 2,053 after Phase 16.7 web History UI: web UI 225; Phase 16.4–16.6 + 16.10: notices, auto-pause, catch-up, run API, retention; 2,027 after Phase 16.1–16.3 automation run history; 1,991 after the live check 3 fix: "this reply" kept in the breakdown; 1,990 after background calls in the turn cost, web UI 214; 1,980 after D-8 approval waits out of the headline TTFT, web UI 211; Phase 15 live check 2 fixes: parallel `delegate_task`, sub-agent ₹, approval wait in the TTFT breakdown; web UI 210 passed; 1,975 after the Phase 15 rest: replay, working set, study notes, prices, INR, TTFT breakdown, secret-in-chat check; web UI 209 passed; Android `Phase15Test.kt` +7, not run here; 1,950 after the live-run fix: one secret card per credential; 1,949 after Phase 15 turn quality; web UI 203 passed; 1,895 on 2026-12-12, Linux AppImage glibc floor + installer --cli fallback, #62; 1,883 on 2026-12-11, stable POSIX vault seed + boot bridge hardening, BUG-21, rebased on the Telegram delivery-error tests; 1,874 before the rebase; 1,863 on 2026-11-30, plain-Python test detection; 1,861 after the unclosed question block; 1,860 after core-memory triples; 1,858 after the sub-agent budget floor; 1,856 after the .env BOM fix; 1,855 after the flagged-page fix; 1,853 at release 2.4.1; 1,849 after the 2.4.0 release fixes; 1,848 after Phase 8 round 7; 1,847 after round 6; 1,844 after round 5; 1,843 after round 4: on-device agent, sub-agents on Android, real default model, hosted reconnect; 1,838 after round 3: hosted-agent mode, QR web links, mobile contract test; 1,805 after the Android restyle; 1,801 after Phase 8 gateway + Telegram revamp; 1,777 after Phase 12 round 5; 1,759 after the doubt desk; 1,753 after Phase 12 round 4; 1,747 after round 3; 1,742 after round 2; 1,735 after Phases 12–14 + BUG-20; 1,686 after Phase 11 round 4 + turn errors; 1,682 after round 3; desktop shell 13 passed; 1,669 after round 2; 1,646 after round 1; desktop shell 11 passed; 1,604 at Phase 9 complete: W1-W4 + Phase 10; desktop shell 9 passed; 1,583 at the integration; 1,440 after W1 slice 6; 1,439 after slice 5; 1,437 after slice 4; 1,424 after slice 1; 1,420 after Phase 5/6; 1,312 after Phase 3) |
+| Test suite | **2,961 passed, 3 skipped** (2026-12-15, Phase 23 completed in code: `test_phase23.py` 31; web UI 303; Android full and play 328 each, 0 failures, 1 skipped; 2,930 after Phase 23 + phone check: `test_capabilities.py` 12; Android full and play builds 325 tests each, 0 failures, 1 skipped, `Phase23Test` 19, `PhonePolicyTest` 18; 2,918 after Phase 22: `test_voice_phase22.py` 23; web UI 295; desktop shell 56; Android full and play builds 305 tests each, 0 failures, 1 skipped, `WakeWordTest` 8; 2,895 after BUG-36: Android full debug build 303 tests, 0 failures, 1 skipped (`AlarmToolTest` 5); backend unchanged; Phase 21 round 5: `test_recorded_skills.py` 7, `test_phone_bridge.py` +2; Android full and play builds 292 tests each, 0 failures, 1 skipped; Phase 21 live check: Android full and play builds 286 tests each, 0 failures, 1 skipped; backend unchanged; 2026-12-14, Phase 21 round 4: `test_android_adb.py` 11; Android full and play builds 283 tests each, 0 failures, 1 skipped; 2,875 after Phase 25.4–25.8: `test_android_connectors.py` 3, relay app cases; Android 247 tests, 0 failures, 1 skipped; 2,872 after Phase 21.1 round 2: Phase 21.1 round 2: Android 198 tests, 0 failures, 1 skipped with Phase 25.3's files; Phase 21.2 checked on the phone: Android 170 tests, 0 failures, 1 skipped with Phase 25.2's files; Phase 21.2 notifications: phone notification tools are a taint source; Android 153 tests, 0 failures, 1 skipped; 2,871 after Phase 21 round 1: phone-tools bridge `test_phone_bridge.py` 9; Android 145 tests, 0 failures, 1 skipped, with Phase 25.1's files; 2,862 after the phone check of Phases 15–20: watcher retry, reminder honesty; Android 112 tests, 0 failures, 1 skipped after the Quick Ask fixes; 2,861 after Phase 20 open parts: phone/desktop/Telegram nudge surfaces, bills + commute, commitments from chat and notes; desktop shell 53 passed; Android 110 tests, 0 failures, 1 skipped; 2,847 after Phase 20 proactive engine; 2,809 after mail + calendar turn fixes; 2,802 after Quick Ask hand-off + agent screenshots seen as images; 2,795 after Phase 19 completion: image input, sign-in fixes, access key, server self-update, `namma connectors`, think-tag fix; 2,761 after Phase 18 second pass; 2,661 after no code sign-in for Google; 2,660 after Phase 18 first pass: Connector Hub, `test_connectors.py` 53; 2,607 after Phase 17 completed: vault edit, provenance, read-URL exfiltration, 453-case injection suite; Android 90 tests, 0 failures; 2,567 after Phase 17 trust foundation: gate, quote check, hard blocks, taint, vault, canary, audit why, 423-case injection suite; Android 82 tests, 0 failures; 2,070 after Phase 16 complete: live check fixes, phone notice title; Android 78 tests built and run here, 0 failures; 2,066 after Phase 16.9 `automation_history` tool; 2,053 after Phase 16.7 web History UI: web UI 225; Phase 16.4–16.6 + 16.10: notices, auto-pause, catch-up, run API, retention; 2,027 after Phase 16.1–16.3 automation run history; 1,991 after the live check 3 fix: "this reply" kept in the breakdown; 1,990 after background calls in the turn cost, web UI 214; 1,980 after D-8 approval waits out of the headline TTFT, web UI 211; Phase 15 live check 2 fixes: parallel `delegate_task`, sub-agent ₹, approval wait in the TTFT breakdown; web UI 210 passed; 1,975 after the Phase 15 rest: replay, working set, study notes, prices, INR, TTFT breakdown, secret-in-chat check; web UI 209 passed; Android `Phase15Test.kt` +7, not run here; 1,950 after the live-run fix: one secret card per credential; 1,949 after Phase 15 turn quality; web UI 203 passed; 1,895 on 2026-12-12, Linux AppImage glibc floor + installer --cli fallback, #62; 1,883 on 2026-12-11, stable POSIX vault seed + boot bridge hardening, BUG-21, rebased on the Telegram delivery-error tests; 1,874 before the rebase; 1,863 on 2026-11-30, plain-Python test detection; 1,861 after the unclosed question block; 1,860 after core-memory triples; 1,858 after the sub-agent budget floor; 1,856 after the .env BOM fix; 1,855 after the flagged-page fix; 1,853 at release 2.4.1; 1,849 after the 2.4.0 release fixes; 1,848 after Phase 8 round 7; 1,847 after round 6; 1,844 after round 5; 1,843 after round 4: on-device agent, sub-agents on Android, real default model, hosted reconnect; 1,838 after round 3: hosted-agent mode, QR web links, mobile contract test; 1,805 after the Android restyle; 1,801 after Phase 8 gateway + Telegram revamp; 1,777 after Phase 12 round 5; 1,759 after the doubt desk; 1,753 after Phase 12 round 4; 1,747 after round 3; 1,742 after round 2; 1,735 after Phases 12–14 + BUG-20; 1,686 after Phase 11 round 4 + turn errors; 1,682 after round 3; desktop shell 13 passed; 1,669 after round 2; 1,646 after round 1; desktop shell 11 passed; 1,604 at Phase 9 complete: W1-W4 + Phase 10; desktop shell 9 passed; 1,583 at the integration; 1,440 after W1 slice 6; 1,439 after slice 5; 1,437 after slice 4; 1,424 after slice 1; 1,420 after Phase 5/6; 1,312 after Phase 3) |
 | Web UI tests | **295 passed** (2026-12-15, Phase 22 voice orb, coin and silence gate; 286 on 2026-12-14 after Phase 20 brief card + desktop nudge card; 283 after Phase 20 Tasks view + Proactivity tab; 278 after Quick Ask hand-off fix; 276 after Phase 19 completion: sign-in codes, access key, server update, image attachments; 269 after Phase 19 Quick Ask overlay; 260 after Phase 18 second pass + narrow Settings; 253 after sign-in window fix; 251 after Phase 18: Connectors tab, sign-in card, MCP sign-in; 243 after Phase 17 vault edit; 242 after Phase 17: Rules tab, Vault tab, decision why; 226 after the Phase 16 live check: the gate's reason on a filtered-out run's line; 225 after Phase 16.7; 214 after background calls in the turn cost; 211 after D-8; 210 after Phase 15 live check 2; 209 after the Phase 15 rest; 182 on 2026-12-03, Agentation dev-only toolbar; 2026-11-30, approval wording; 181 before) — `cd namma_agent/webui && npm test` (Vitest + React Testing Library; 179 after Phase 8 round 6; 177 after Phase 8 round 5; 169 after the Android restyle; 168 after Phase 8; 165 before Phase 8; 143 before Phases 12–13; 118 at Phase 9 complete; 106 at the Phase 9 integration; 84 after W1 slice 6; 63 after W1 slice 5; 51 after slice 4; 38 after slice 3; 34 after slice 2; 29 after slice 1) |
 | Run | `python -m namma_agent --server` → http://127.0.0.1:8000 (desktop: `python -m namma_agent`) |
-| Android | `cd mobile/android && ./gradlew assembleDebug testDebugUnitTest` (JAVA_HOME = Android Studio's JBR, JDK 25 in Android Studio 2026.2.3; JDK 26's jlink breaks the build; SDK at `D:\Android\Sdk`; on this 16 GB machine add `--max-workers=1 -Dorg.gradle.jvmargs=-Xmx1536m -Pkotlin.compiler.execution.strategy=in-process`) · **247 unit/screen tests, 0 failures, 1 skipped** (2026-12-14, Phase 25.4–25.8: `Phase25ProactiveTest` 18, `Phase25ConnectorsTest` 12, `Phase25McpTest` 6, `Phase25MemoryTest` 8, `Phase25SmallToolsTest` 6; 123 earlier on 2026-12-14, with the Quick Ask session's 2 new tests; 122 after Phase 25.0: `Phase25Test.kt` 11, on-device migrations, route modules, inbox, unattended turn; 111 after Quick Ask fixes; 104 on 2026-12-13, Phase 19: `AssistTest.kt`, the assistant sheet, routing, manifest; 92 after Phase 18 second pass; 91 after Phase 18: `ConnectorScreensTest.kt`, Settings → Connectors; 90 after Phase 17 completed: `PhoneGateTest.kt`, the phone's Keystore vault and gate; 82 after Phase 17: `PolicyTest.kt`, Rules and Vault screens; 78 after Phase 16.8; 61 before; +1 opt-in live; 58 before the 2026-11-30 reminder fix) · desktop shell 29 · desktop shell **49 passed** (2026-12-13, Phase 19 completion: async clipboard; 47 after Phase 19 `quickask.test.js`; 30 before) |
+| Android | `cd mobile/android && ./gradlew assembleDebug testDebugUnitTest` (JAVA_HOME = Android Studio's JBR, JDK 25 in Android Studio 2026.2.3; JDK 26's jlink breaks the build; SDK at `D:\Android\Sdk`; on this 16 GB machine add `--max-workers=1 -Dorg.gradle.jvmargs=-Xmx1536m -Pkotlin.compiler.execution.strategy=in-process`) · **328 unit/screen tests (full and play), 0 failures, 1 skipped** (2026-12-15, Phase 23 completed: `Phase23Test` 22; 325 after Phase 23 on the phone + its phone check: `Phase23Test` 19, `PhonePolicyTest` +1; 247 on 2026-12-14, Phase 25.4–25.8: `Phase25ProactiveTest` 18, `Phase25ConnectorsTest` 12, `Phase25McpTest` 6, `Phase25MemoryTest` 8, `Phase25SmallToolsTest` 6; 123 earlier on 2026-12-14, with the Quick Ask session's 2 new tests; 122 after Phase 25.0: `Phase25Test.kt` 11, on-device migrations, route modules, inbox, unattended turn; 111 after Quick Ask fixes; 104 on 2026-12-13, Phase 19: `AssistTest.kt`, the assistant sheet, routing, manifest; 92 after Phase 18 second pass; 91 after Phase 18: `ConnectorScreensTest.kt`, Settings → Connectors; 90 after Phase 17 completed: `PhoneGateTest.kt`, the phone's Keystore vault and gate; 82 after Phase 17: `PolicyTest.kt`, Rules and Vault screens; 78 after Phase 16.8; 61 before; +1 opt-in live; 58 before the 2026-11-30 reminder fix) · desktop shell 29 · desktop shell **49 passed** (2026-12-13, Phase 19 completion: async clipboard; 47 after Phase 19 `quickask.test.js`; 30 before) |
 | Phone testing | `python -m namma_agent serve --lan` or `--tunnel cloudflared` → scan the printed QR in the app |
 | Test | `.venv/Scripts/python.exe -m pytest namma_agent/tests -q` (no API key needed) |
 | Lint | `.venv/Scripts/python.exe -m ruff check namma_agent` |
@@ -3691,7 +3691,7 @@ needs Kotlin code, and the "how" column says what with. "Can't" = it can't run o
 | WhatsApp bridge | Settings → Messaging | **Can't** | `whatsapp_qr` runs a WhatsApp Web client (Node + Chromium) |
 | Signal bridge | — | **Can't** | `signal-cli` (JVM CLI + daemon) |
 | IMAP/SMTP mail (`tools/mail.py`) | chat | **Phone version, optional** | Needs a mail library (Jakarta Mail). The Gmail/Microsoft connectors cover most uses, so it waits until asked |
-| Learning Room (Magister/Paedagogus, study tree, media) | Learn | **Phone version, large, later** | It's model calls plus stores, so it's portable, but it is the biggest port. Recommend it stays a linked-server feature in this phase |
+| Learning Room (Magister/Paedagogus, study tree, media) | Learn | **On the phone (2026-12-15, Phase 23 change)** | Topics, plan/module chats, the nine question types with code grading, insights, syllabus from text files. Not ported: the study tree, media, PDF/DOCX syllabi |
 | Projects coding agent (Faber, shell, git, tests, checkpoints) | Projects | **Can't** | It needs a shell, git, language toolchains and a real file system. Not possible in an Android app sandbox |
 | Shell, desktop file ops, `open_app`, desktop screenshot/OCR | — | **Can't** (phone equivalents elsewhere) | No shell on Android. Phone equivalents: workspace files (have), Quick Ask "Use screen" (have), Hands mode (Phase 21.5) |
 | Visible browser control (Playwright) | — | **Can't** | Needs a desktop Chromium driver. Phone: `web_fetch` + Custom Tabs; cloud browser on own VPS is 24.4 |
@@ -4321,100 +4321,187 @@ app, on a real phone, in both flavors where allowed.
 
 ---
 
-#### Phase 23 — Money and proof [D3, D2, D8, A1] — `[ ]`
+#### Phase 23 — Money and proof [D3, D2, D8, A1] — `[~]` (2026-12-15: everything is built and tested on the server, the web UI and the phone; a card checkout ran live in a real browser against a local test shop. Owner steps still open: the first real ₹1 UPI payment, approving a desktop payment on the phone, and a payment provider's test mode)
+
+Built phone-first, because the owner asked for it to work on the phone-only agent too.
+Also done in the same change (owner requests, 2026-12-15):
+- [x] **Embedded cards in the phone's chat.** Tools attach a card to the reply
+  (`device/TurnCards.kt`, coroutine context; the model sees one line per card in its
+  history, not the JSON). `show_route` (phone location, Android geocoder then Nominatim,
+  OSRM routing for drive/walk/bike, a straight line when routing fails) and `show_place`
+  (`device/MapTools.kt`) draw an OpenStreetMap map with the route in the chat
+  (`ui/components/MapCard.kt`: tiles cached on disk for 7 days, duration pill, turns,
+  Start = Google Maps navigation, Open in Maps). Needs no Google account or key.
+  `open_map` stays for "take me there now". **Checked on the owner's Redmi 2026-12-15**
+  (MiniMax M3.1 Flash): Nellore → Kempegowda airport by car (354 km, 4 h 38 min, via
+  Tirupati) and a walk to Nellore railway station (7.0 km, 1 h 33 min, street-level
+  route); **Maps** opened Google Maps with the same start, end and Walk mode (its
+  estimate 6.5 km, 1 h 30). Fixed from the check: the start read "25/1/1131" (first
+  part of the street address), now the area ("Netaji Nagar, Nellore", `Geo.areaLabel`);
+  "Open in Maps" was cut off, now "Maps".
+- [x] **Learning Room on the phone** (`device/DeviceLearning.kt`, DeviceDb 6 → 7): topics,
+  plan (Paedagogus) and module (Magister) chats locked to the teacher's prompt and
+  tools, the nine question types with the server's code grading ported
+  (`[answer q=…]` graded before the model sees it, `question_graded`), insights,
+  "from a syllabus" for text files; the phone's tabs are now Chat, Tasks, Learning,
+  Memory. **Checked on the Redmi 2026-12-15:** "How rainbows form" (Curious) → Paedagogus
+  built an 8-module path with `set_learning_plan` → module 1 started on its own, Magister
+  put a single-choice question card in the chat, the answer was graded "Correct" in code
+  at once, and the next question followed. Seen: the teacher went to questions with
+  little teaching first (model behaviour; watch it).
+- [x] **No Setup mode on the phone:** the switch card is hidden in on-device mode and a
+  `setup` turn runs as `agent`.
+- [x] **Secure fields for phones** (`ui/components/SecureField.kt`): a 56 dp field with a
+  lock, password keyboard (no suggestions), hold-to-peek (hides on release), Paste that
+  clears the clipboard after, only the length shown, and no screenshots or Recents
+  thumbnail while it's on screen (FLAG_SECURE). Used for the chat's secret card, the
+  sudo password dialog, model API keys (phone and server), vault forms (card number with
+  a number pad, no peek), channel tokens, Add secret and connector client secrets. The
+  Learning Room's "Learn something new" is a bottom sheet with big depth tiles.
+  **Checked on the Redmi:** while Vault → Add is open the window has FLAG_SECURE (a
+  screenshot comes out black) and it is cleared when the dialog closes.
+- [x] **Settings → Model → change model, keeping the key** (found in the phone check: NVIDIA
+  retired the phone's model, Mistral Large 4, on 2026-12-15 and every turn failed with
+  HTTP 410; the only fix was retyping the key). The refresh button on a saved model lists
+  the provider's live models with the sealed key and switches after a test call
+  (`changeModel`, `listModelsFor`, `/api/device/models` action `change`). Used on the
+  Redmi to move to NVIDIA `minimaxai/minimax-m3.1-flash`; `docs/FREE_MODELS.md` updated.
+
 **23.1 Biometric-signed approvals** [D3]
-- [ ] Android: a Keystore key that requires user authentication (StrongBox where present),
-  registered with the agent at pairing.
-- [ ] Risky approvals, from any device, are confirmed with a fingerprint or face check
-  that signs a challenge (action hash + nonce). The server verifies the signature.
-- [ ] Desktop approval cards offer "approve on phone".
-- [ ] Tests: valid signature, replayed nonce, wrong key, tampered action.
+- [x] Android: a Keystore EC P-256 key that requires user authentication (StrongBox where
+  present, `device/ApprovalKey.kt`); the prompt is the framework BiometricPrompt with a
+  CryptoObject (`ui/components/Biometric.kt`; fingerprint, face or screen lock).
+- [x] Risky approvals are confirmed with a fingerprint that signs `namma-approval-v1|nonce|
+  sha256(action)`. On the phone agent: sends (`*_send`, SMS, notification replies) and
+  payments always, or every asking step (Settings → Spending → "Confirm with fingerprint");
+  Auto mode and "Always here" don't skip a signed step; a tap without a valid signature
+  is refused.
+- [x] Server, wired 2026-12-15 (`core/signed_gate.py`, `server/api.py make_approval`): a
+  money tool always needs the paired phone's signature (no phone key → refused with a
+  notice); sends (`RISKY_TOOLS`) need it when a phone is paired and fall back to a tap
+  when none is; mode risky / all / off (payments only) in Settings → Spending. A verified
+  signature for a money tool mints the single-use payment token (23.2). Routes:
+  `/api/approvals/keys` (GET/POST/DELETE), `/api/approvals/mode`.
+- [x] Desktop approval cards offer "approve on phone": a signed card shows the
+  fingerprint hint and only Deny (`Activity.jsx`); a refused signature shows a toast
+  (`notice` event).
+- [x] The phone, linked to a server, registers its approval key (`PhoneBridge`), shows a
+  signed request from any chat on that server ("Asked from your computer") with the dry-run
+  line (amount, site, card), and **re-derives the action hash itself** before signing: a
+  message that doesn't name this exact call can't be signed (`ChatViewModel`).
+- [x] Tests: valid signature, replayed nonce, wrong key, tampered action, expiry, revoked
+  key (`test_capabilities.py`, `Phase23Test`); the same action-hash vector (with ₹, quotes,
+  floats, null) is asserted on both sides; over the WebSocket a payment runs only with the
+  phone's signature, never with an unsigned Allow (`test_phase23.py`).
+- [!] **Owner step:** approve one desktop payment on the phone (the phone linked to the
+  desktop or VPS agent) — not yet done on a real phone.
 
 **23.2 Capability tokens** [D2]
-- [ ] Add `core/capabilities.py`: macaroon-style tokens minted by the gate, with caveats
-  (merchant, max amount, expiry, recipients, use count) and an HMAC chain.
-- [ ] Sub-agents and routines receive attenuated tokens. They can narrow but never widen.
-- [ ] The executor checks the token before any side effect; the token is logged in audit.
-- [ ] Tests: attenuation, widening attempt refused, expiry, use count.
+- [x] `core/capabilities.py`: macaroon-style tokens (HMAC chain over caveats `tool`,
+  `merchant`, `currency`, `max_amount`, `expires`, `recipients`, `uses`), root key in
+  `capability.key`, use counts kept by the gate, unknown caveats fail closed,
+  `payment_token()` = that merchant, at most that amount, once, for 10 minutes.
+- [x] Wired into the executor: a money tool (`Tool.money`) runs only with a token for that
+  exact call (granted by the signed approval) or a held one, after the caps check
+  (`ToolRegistry.execute → _money_refusal`); the audit line names the token by fingerprint.
+- [x] Sub-agents and routines hold no token, so they can't pay (money tools are also
+  stripped from them as destructive). `for_child()` (shorter expiry, one use) is built and
+  tested for when a parent ever hands one down.
+- [x] Tests: attenuation, widening refused, tampering, expiry, use count across restart, no
+  token = no payment, a token works once.
 
 **23.3 Payment intents, the default** (D-5)
-- [ ] UPI: build a `upi://pay` intent (payee, amount, note) on the phone. The user pays
-  in their own UPI app with their PIN. The agent never holds money or the PIN.
-- [ ] Other payments: open the merchant's own payment page or app at the right step
-  (deep link) and let the user pay.
-- [ ] Record the outcome (intent result, bank SMS or receipt mail) in the run history and
-  the expense ledger.
-- [ ] Tests: intents built correctly for each payee type; outcome parsing.
+- [x] Phone, 2026-12-15: `upi_pay` (group payments, always fingerprint-signed) puts a
+  payment card in the chat (`device/Payments.kt`, `ui/components/PaymentCard.kt`). Pay →
+  fingerprint → the signed approval releases the `upi://pay` link (pa, pn, am, cu=INR, tn,
+  tr) → the owner's own UPI app, PIN typed there → the app's result (txnId, Status, txnRef
+  must match) lands in the ledger. A failed or cancelled payment can be paid again; caps
+  are checked again at Pay. Found and fixed in the phone check: (1) the phone's money hard
+  block (`upi_?pay` in `PhonePolicy` name rules) blocked `upi_pay` outright: the exact
+  built-in name is now exempt (`USER_PAYS`, D-5) and every other money tool — including an
+  MCP tool whose short name is `upi_pay` — is still blocked (`PhonePolicyTest`); (2)
+  preparing the card asked for a fingerprint and Pay asked again: Pay is now the one
+  signed step; (3) an unpaid card counted toward the budget forever: only authorized /
+  submitted / paid / unknown count.
+- [x] Server / desktop: `prepare_payment` (`tools/payments.py`; payee by UPI ID, account +
+  IFSC, or a bill's `upi://` link with its reference replaced) puts a ```` ```payment ````
+  card in the chat: amount, payee, a QR any UPI app can scan, Pay on a phone browser, and
+  "I paid it" / "Didn't pay" (`webui/src/components/PaymentCard.jsx`). The agent never holds
+  money or the PIN. Above "always ask above" it asks before the card is made.
+- [x] Outcome: the UPI app's response, a bank SMS / mail (`parse_bank_message`, the
+  `payment_check` tool) or the owner's word settles the ledger row
+  (`/api/payments/{id}/result`); `spending_summary` reports the month.
+- [x] Tests: each payee type, link parsing, response and bank-message parsing, caps.
+- [!] **Owner step:** pay one real ₹1 by UPI on the phone (fingerprint, then the UPI PIN in
+  the owner's own app). Not done yet; I never tap Pay.
+- [ ] Other payments: open the merchant's own payment page or app at the right step (deep
+  link) — not built; card checkout (23.4) covers card-only sites.
 
-**23.4 Guarded card checkout, Nod-style** (D-5)
-Only for platforms where a card is the only way to pay. Money is involved, so **every
-safeguard below is required**.
-- [ ] **Opt-in:** off by default. The user turns on card checkout per card in
-  Settings → Vault, then allows specific merchant domains.
-- [ ] **Card in the vault** (17.5): number, expiry and name, **never the CVC**. The model
-  only sees `vault://card/<label>`.
-- [ ] **Merchant login** with vault credentials through secure fill (17.5): bound to the
-  domain, never seen by the model. Each sign-in is logged and the user is notified.
-- [ ] **Approval before paying:**
-  - an approval card shows the merchant, items, **exact amount and currency** read from
-    the checkout page, and the card label;
-  - the user confirms with the phone's fingerprint (23.1);
-  - that mints a single-use capability token (23.2) for that merchant and amount only.
-- [ ] **Amount check in code:** just before submitting, re-read the payable amount from
-  the page. Stop and ask again if it differs from the approved amount, or if the currency
-  or merchant domain changed.
-- [ ] **CVC per payment:** the user types it on the phone or in a desktop secure dialog.
-  It goes straight to the fill step and is used once, never stored or logged.
-- [ ] **Sealed OTP reader** (3-D Secure and bank OTPs):
-  - a separate component outside the agent loop, with **no network access and no
-    tools**;
-  - it reads only the newest OTP from the user's bank, by SMS (Android SMS User Consent)
-    or by mail through the linked mailbox, matched on sender and a short time window
-    that this payment opened;
-  - it extracts the code with deterministic parsers, using a single-purpose on-device
-    helper only as a fallback (D-3);
-  - when the bank's message names the merchant and amount, they must match the approved
-    payment, otherwise it stops;
-  - it passes **only the digits** to the fill step. The OTP and the message never enter
-    model context, the transcript or the logs.
-- [ ] **Hard limits:**
-  - per-transaction cap, monthly cap and merchant allowlist (23.5);
-  - never save a new card on a merchant site;
-  - no subscriptions or recurring charges without their own approval;
-  - never on banking, wallet, crypto or trading sites (the hard-blocked list, 17.3).
-- [ ] **After paying:** capture the order id and receipt, record them in the ledger and run
-  history, notify the user, and register the merchant's cancel or refund link if it has
-  one (23.6).
-- [ ] **Kill switch:** one tap in the app or the tray turns off all card checkout at once.
-- [ ] Tests (mocked, test card numbers only):
-  - an amount mismatch stops the payment;
-  - a wrong domain refuses the fill;
-  - the CVC is never persisted;
-  - the OTP reader has no network (sockets blocked in the test), returns digits only, and
-    rejects an old OTP or one that names a different merchant or amount;
-  - caps are enforced;
-  - no token means no submit.
-- [ ] Live check with a payment provider's test mode (test card numbers) before any real
-  use.
+**23.4 Guarded card checkout, Nod-style** (D-5) — `card_checkout` (`core/checkout.py`,
+`tools/checkout.py`), built 2026-12-15
+- [x] **Opt-in:** off by default; Settings → Spending turns on card checkout, each vault
+  card, and the merchant allowlist. Banking, wallet, crypto and trading sites are always
+  refused.
+- [x] **Card in the vault** (17.5): number, expiry and name, never the CVC; the model only
+  sees `vault://card/<last4>`. Merchant sign-in uses the existing vault fill (17.5).
+- [x] **Approval before paying:** the card shows merchant, items, the exact amount and
+  currency read from the page in code, and the card label (`preview`); the phone's
+  fingerprint signs it (always — no tap fallback); that mints the single-use token for
+  that merchant and amount.
+- [x] **Amount check in code** before filling and again just before Pay; a changed amount,
+  currency or site stops it. A page that looks like a subscription stops it unless that
+  was approved.
+- [x] **CVC per payment** through the secure password dialog, used once, never stored or
+  logged.
+- [x] **Sealed OTP reader** (`core/sealed_otp.py`): no network, no tools, pure code; bank
+  messages from the paired phone's SMS app (`sealed_sms`, an internal bridge call the model
+  never sees; only fresh code-like messages leave the phone) and the linked mailbox;
+  matched on the card's last four or the bank's sender and the payment's time window;
+  amount and merchant must match; only the digits reach the fill step.
+- [x] **Hard limits:** per-payment and monthly caps and the allowlist checked in code; a
+  "save card" box is unticked; recurring charges need their own approval.
+- [x] **After paying:** order id captured, ledger row, notification, and the merchant's
+  cancel link registered as an Undo (23.6). Kill switch in Settings → Spending.
+- [x] Tests (mocked, test card 4242 only): amount mismatch, wrong domain, no CVC, OTP for
+  another merchant or amount, old OTP, no network in the reader, caps, no token = no
+  submit.
+- [x] **Live in a real browser, 2026-12-15** (Playwright Chrome, scratch data, a local test
+  shop on 127.0.0.1, test card 4242): page total ₹499.00 read, card filled, "save card"
+  unticked, CVC asked and filled, Pay, the bank OTP page found, the code read from a bank
+  message by the sealed reader and filled, order TS-20261215 captured, ledger row "paid".
+  The check found two reader bugs, both fixed with a regression test: "382910 is your OTP …
+  on card XX4242" read the masked card digits, and a code ending a sentence ("is 771204.")
+  was skipped; "OTP for txn of …" also read "txn" as a different merchant.
+- [!] **Owner step:** a payment provider's test mode (test keys from the owner) before any
+  real card use.
 
 **23.5 Spending caps**
-- [ ] Monthly budget, per-merchant caps, and a per-transaction "always ask above"
-  amount, enforced in the gate (not the prompt).
-- [ ] A Spending page with the ledger.
+- [x] Phone: monthly budget, per-payment cap (default ₹10,000), per-payee caps and a
+  payments kill switch, checked when a payment is created and again at Pay.
+- [x] Server: the same caps plus "always ask above" (default ₹2,000), card-checkout switch,
+  cards, merchants and OTP senders (`core/money.py`), enforced in the executor, not the
+  prompt.
+- [x] Settings → Spending on the web (`SpendingTab.jsx`): this month, caps, payments and card
+  switches, per-card opt-in, allowlist, OTP senders, the approvals mode and paired phones
+  with Remove, the open Undo list and the ledger. The phone has its own Spending page.
 
 **23.6 Undo for actions** [D8]
-- [ ] Each connector action registers a compensation (unsend within the window, delete
-  the event, archive the draft, cancel link).
-- [ ] An **Undo** button in the audit view and Activity view while the window is open.
-- [ ] Dry-run preview for browser flows ("this is the form I'm about to submit").
-- [ ] Tests per compensation.
+- [x] Compensations (`core/undo.py`): a Gmail send waits in its window as a draft
+  (`undo.send_delay_s`, default 20 s) and Undo keeps it unsent; a calendar event is deleted;
+  a reminder or task is removed; a card checkout's cancel link opens.
+- [x] An **Undo** button on the finished step in Activity (with the seconds left) and in
+  Settings → Security's audit view and Settings → Spending (`/api/undo`).
+- [x] Dry-run preview for browser flows: clicking a submit shows "This is the form I'm about
+  to submit" with the fields (secrets masked) on the approval card.
+- [x] Tests per compensation, the window closing, the agent attaching `undo` to the step.
 
 **Done when:**
-- a bill is paid end to end through a UPI intent;
+- a bill is paid end to end through a UPI intent; **[!] owner's ₹1 payment**
 - a guarded card checkout completes in a payment provider's test mode, with a
   fingerprint approval, a capped single-use token, the amount check, the sealed OTP
-  reader and a ledger entry;
-- both are verified on a real phone.
+  reader and a ledger entry; **[~] done against a local test shop; provider test mode is
+  the owner's step**
+- both are verified on a real phone. **[!] owner steps**
 
 ---
 
@@ -4796,6 +4883,10 @@ From `STAND_OUT.md`:
 ---
 
 ## 10. Change log
+
+- **2026-12-15 (Phase 23 completed in code: server, web and phone):** Server: signed approvals wired into the approval flow (`core/signed_gate.py`), capability tokens required by the executor for money tools, spending caps and a ledger (`core/money.py`), `prepare_payment` / `payment_check` / `spending_summary` (`tools/payments.py`), guarded card checkout with the sealed OTP reader (`core/checkout.py`, `core/sealed_otp.py`, `tools/checkout.py`), undo for mail sends (delayed draft), calendar events, reminders and tasks (`core/undo.py`), form dry-run previews, and routes for keys, mode, spending, payment results and undo. Web: approve-on-phone cards, form/checkout previews, the UPI payment card with a QR, Undo on steps, Settings → Spending, Undo in the audit view. Phone: registers its approval key with the linked server, approves signed requests from any chat after re-deriving the action hash, and feeds bank OTP messages to the sealed reader (`sealed_sms`, internal). Live: a card checkout in a real browser against a local test shop (test card 4242) paid end to end; it found and fixed three OTP-reader bugs. Installed on the Redmi (starts cleanly). Owner steps left: a real ₹1 UPI payment, approving a desktop payment on the phone, and a provider's test mode. Tests: `test_phase23.py` 31; full suite 2,961 passed / 3 skipped; web 303; Android full and play 328 each, 0 failures, 1 skipped.
+- **2026-12-15 (Phase 23 phone check on the owner's Redmi):** route cards (car and walk) with the Maps hand-off, the Learning Room (path, lesson, question card graded in code), a ₹1 payment card (not paid), Settings → Spending and the secure field's FLAG_SECURE all seen working on the phone. Fixed from the check: the money hard block stopped `upi_pay` (exact-name exemption, D-5), two fingerprints per payment (preparing no longer asks), unpaid cards holding budget, the start label and a cut-off button on the route card, and no way to change a retired model without retyping the key (Settings → Model → change; NVIDIA retired Mistral Large 4 today, the phone now uses MiniMax M3.1 Flash). Tests: `Phase23Test` 19, `PhonePolicyTest` +1; Android totals in §1.
+- **2026-12-15 (Phase 23 on the phone, plus embedded cards, the phone Learning Room, secure fields):** Phone: fingerprint-signed approvals (Keystore P-256 key, BiometricPrompt + CryptoObject, signed nonce + action hash checked before the step runs; Auto mode can't skip it), UPI payment cards with a ledger, caps and kill switch (Settings → Spending), map cards for routes and places (OSM tiles + OSRM, tap for Google Maps), the Learning Room run by the phone's agent (DeviceDb 6 → 7), no Setup mode on the phone, and `SecureField` for every secret input. Server: `core/capabilities.py` (macaroon-style capability tokens) and `core/approval_signing.py` (phone-key verifier), both tested but not yet wired into the executor or approval flow. Not started: 23.4 card checkout, 23.6 undo. Tests: `test_capabilities.py` 12, `Phase23Test` 18; full suite 2,930 passed / 3 skipped; Android full and play 325 each, 0 failures, 1 skipped (after the phone check below).
 
 - **2026-12-15 (Phase 22 complete on the phone):** "Hey Namma Agent" opened the assistant overlay on the owner's Redmi (score 0.99999, overlay 125 ms later). Fixed on the way: the mel TFLite model's stored `[1, 1]` input (Play services prepares before resizing; now `[1, 1760]`, `scripts/wakeword_tflite_shape.py`), XNNPack retried off, a name with no model falls back to the shipped one with a note, the service keeps its stop reason. Phone and desktop features match to 4 decimals. Android full and play builds 305 tests each, 0 failures, 1 skipped (`WakeWordTest` 8). Left: fewer false rejects (about 1 in 3 live tries heard on each device), a realtime live check.
 - **2026-12-15 (Phase 22: voice):** wake word "Hey <name>" (phrase from `assistant.name`): trainer `scripts/train_wakeword.py`; desktop spotter `core/wake_spotter.py` (RAM-only ring buffer, pauses on lock, tray toggle, `/api/wake`) opens the voice orb (`desktop/src/voiceorb.js`, web `/orb`); Android `voice/WakeWord.kt` + `WakeWordService.kt` (microphone foreground service; charging / home Wi-Fi / low-battery options). Model: 0 false accepts in 5.3 held-out validation hours at 0.998, 23.2 % false rejects (target met on that measure; see Phase 22). Realtime voice (`core/realtime.py`, `/ws/realtime`, Gemini Live / OpenAI Realtime with an `ask_agent` hand-off), mocked only. Indic voice: Groq Whisper + edge-tts Indian voices, Whisper's invented silence text dropped, adaptive silence gate in the orb. D-23. Checked live on the owner's voice on Windows: heard, orb, transcript, answer (1 of a few tries heard). Tests: Python 2,918 passed, 3 skipped; web UI 295; desktop 56; Android full build 303 (4 `ScreensTest` failures from the in-progress Phase 26 UI work, not voice; `WakeWordTest` 6/6). Left: the phone check (owner enables the wake word), a realtime live check (needs a Google AI Studio key), fewer false rejects.

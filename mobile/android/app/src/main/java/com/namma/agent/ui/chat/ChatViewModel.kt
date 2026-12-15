@@ -89,7 +89,15 @@ internal fun Msg.withLaterUsage(o: JsonObject): Msg = copy(
 
 data class Approval(val id: String, val tool: String, val args: String,
                     /** Phase 17: why the gate asks; [warning] = a target came from outside content. */
-                    val reason: String = "", val warning: Boolean = false)
+                    val reason: String = "", val warning: Boolean = false,
+                    /** Phase 23.1: (nonce, message) to sign with the fingerprint, for a risky step. */
+                    val challenge: Pair<String, String>? = null,
+                    /** The signed message doesn't name this exact action: never sign it. */
+                    val mismatch: Boolean = false,
+                    /** Asked by another chat on the linked agent (the computer): approve here. */
+                    val remote: Boolean = false,
+                    /** What will be paid or submitted (amount, site, card), from the server's dry run. */
+                    val preview: String = "")
 data class Todo(val text: String, val status: String)
 data class ModuleDone(val topicId: String, val moduleTitle: String, val done: Int, val total: Int, val nextId: String?, val nextTitle: String?)
 
@@ -287,6 +295,13 @@ class ChatViewModel(private val app: AppState, initialSession: String?) : ViewMo
 
     // ── live events ────────────────────────────────────────────────────────
 
+    /** The phone re-derives the action hash itself and signs only if the message names this exact call. */
+    private fun signsThisAction(ch: Pair<String, String>, tool: String, args: kotlinx.serialization.json.JsonElement?): Boolean =
+        runCatching {
+            val action = JsonObject(mapOf("tool" to kotlinx.serialization.json.JsonPrimitive(tool), "args" to (args ?: JsonObject(emptyMap()))))
+            ch.second == com.namma.agent.device.ApprovalVerifier.message(ch.first, com.namma.agent.device.ApprovalVerifier.actionHash(action))
+        }.getOrDefault(false)
+
     private fun mine(e: JsonObject): Boolean {
         val sid = e.s("session_id")
         val cur = _sessionId.value
@@ -366,8 +381,15 @@ class ChatViewModel(private val app: AppState, initialSession: String?) : ViewMo
                         why = com.namma.agent.data.decisionWhy(e["decision"] as? JsonObject) ?: it[idx].why) })
                 }
             }
-            "approval_request" -> if (mine(e)) approvals.add(Approval(e.s("id"), e.s("tool"), argsLine(e["args"], 400),
-                reason = e.s("reason"), warning = e.b("warning")))
+            // A signed step asked anywhere on the linked agent (e.g. a payment started on
+            // the computer) is approved here, on the phone, with the fingerprint.
+            "approval_request" -> if ((mine(e) || e.o("challenge").s("nonce").isNotBlank()) && approvals.none { it.id == e.s("id") }) {
+                val ch = e.o("challenge").takeIf { it.s("nonce").isNotBlank() }?.let { it.s("nonce") to it.s("message") }
+                approvals.add(Approval(e.s("id"), e.s("tool"), argsLine(e["args"], 400),
+                    reason = e.s("reason"), warning = e.b("warning"), challenge = ch,
+                    mismatch = ch != null && !signsThisAction(ch, e.s("tool"), e["args"]),
+                    remote = !mine(e), preview = previewLine(e["preview"] as? JsonObject)))
+            }
             "approval_resolved" -> approvals.removeAll { it.id == e.s("id") }
             "password_request" -> if (busy.value) password.value = e.s("id") to e.s("prompt")
             "todo_updated" -> if (mine(e)) {
@@ -443,6 +465,19 @@ class ChatViewModel(private val app: AppState, initialSession: String?) : ViewMo
         updateStream { it.copy(steps = it.steps + step) }
     }
 
+    /** One line of the server's dry run: "INR 499.00 at amazon.in · card ••4242 · ⚠ …" or a form's fields. */
+    private fun previewLine(p: JsonObject?): String {
+        p ?: return ""
+        return when (p.s("kind")) {
+            "checkout" -> listOf(
+                "${p.s("page_currency").ifBlank { p.s("currency") }} ${"%.2f".format(p.d("page_amount")?.takeIf { it > 0 } ?: p.d("amount") ?: 0.0)} at ${p.s("page_site").ifBlank { p.s("merchant") }}",
+                p.s("card_label"), if (p.b("recurring")) "recurring" else "", p.s("warning").let { if (it.isBlank()) "" else "⚠ $it" },
+            ).filter { it.isNotBlank() }.joinToString(" · ")
+            "form" -> "Submits: " + p.objs("fields").joinToString(", ") { "${it.s("label")}: ${it.s("value")}" }.take(300)
+            else -> ""
+        }
+    }
+
     private fun argsLine(el: JsonElement?, max: Int = 140): String {
         val o = el as? JsonObject ?: return el?.toString()?.take(max) ?: ""
         val first = listOf("command", "query", "path", "url", "text", "name", "file", "topic").firstNotNullOfOrNull { k -> o.s(k).ifBlank { null } }
@@ -487,9 +522,9 @@ class ChatViewModel(private val app: AppState, initialSession: String?) : ViewMo
         app.link.value?.socket?.send(jsonOf("type" to "stop", "session_id" to _sessionId.value))
     }
 
-    fun answerApproval(a: Approval, approved: Boolean, forSession: Boolean = false) {
+    fun answerApproval(a: Approval, approved: Boolean, forSession: Boolean = false, signature: String? = null) {
         app.link.value?.socket?.send(jsonOf("type" to "approval_response", "id" to a.id, "approved" to approved,
-            "scope" to if (forSession) "session" else "once"))
+            "scope" to if (forSession) "session" else "once", "nonce" to a.challenge?.first, "signature" to signature))
         approvals.remove(a)
     }
 

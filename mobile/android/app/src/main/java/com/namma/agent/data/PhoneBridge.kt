@@ -42,22 +42,53 @@ class PhoneBridge(private val context: Context, private val app: AppState, priva
             app.link.collectLatest { link ->
                 if (link == null || link.isDevice) return@collectLatest
                 launch {
+                    var keySent = false
                     combine(link.socket.state, app.store.phoneBridge) { s, on -> s to on }.collect { (s, on) ->
-                        if (s == LinkState.Online) link.socket.send(hello(deviceLabel(), if (on) tools else emptyList()))
+                        if (s != LinkState.Online) return@collect
+                        link.socket.send(hello(deviceLabel(), if (on) tools else emptyList(), sealedSms = on))
+                        // Phase 23.1: this phone approves sends and payments with its fingerprint.
+                        if (!keySent) keySent = registerApprovalKey(link)
                     }
                 }
                 link.socket.events.collect { msg ->
                     if (msg.s("type") != "phone_tool_call") return@collect
                     launch(Dispatchers.Default) {
                         val on = runCatching { app.store.phoneBridgeNow() }.getOrDefault(true)
-                        link.socket.send(if (on) runCall(tools, msg) else refuse(msg, "Using this phone is turned off in its settings."))
+                        link.socket.send(when {
+                            !on -> refuse(msg, "Using this phone is turned off in its settings.")
+                            msg.s("name") == SEALED_SMS -> sealedSms(msg)
+                            else -> runCall(tools, msg)
+                        })
                     }
                 }
             }
         }
     }
 
+    /** The bank's OTP messages for the server's sealed reader (23.4) — server code only, never the model. */
+    private fun sealedSms(msg: JsonObject): JsonObject {
+        val since = ((msg["args"] as? JsonObject)?.get("since") as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull() ?: 0.0
+        val rows = NotificationTools(context).sealedOtpTexts((since * 1000).toLong())
+        val out = JsonArray(rows.map { jsonOf("from" to it.from, "text" to it.text, "ts" to it.time / 1000.0) })
+        return jsonOf("type" to "phone_tool_result", "id" to msg.s("id"), "ok" to true, "result" to out.toString())
+    }
+
+    /** Register this phone's Keystore approval key with the linked server (true once done or not possible). */
+    private suspend fun registerApprovalKey(link: Link): Boolean {
+        if (!com.namma.agent.device.ApprovalKey.supported) return true
+        val pub = runCatching { com.namma.agent.device.ApprovalKey.publicKey() }.getOrNull() ?: return true
+        val prefs = context.getSharedPreferences("namma_approvals", Context.MODE_PRIVATE)
+        val id = prefs.getString("install_id", null) ?: ("phone-" + java.util.UUID.randomUUID().toString().take(12)).also {
+            prefs.edit().putString("install_id", it).apply()
+        }
+        return runCatching {
+            link.api.post("/api/approvals/keys", jsonOf("device_id" to id, "public_key" to pub, "label" to deviceLabel()))
+            true
+        }.getOrDefault(false)
+    }
+
     companion object {
+        const val SEALED_SMS = "sealed_sms"
         private val OFFERED_GROUPS = setOf("apps", PlatformTools.GROUP)
         private val OFFERED_EXTRA = setOf("device_info")
         const val CALL_TIMEOUT_MS = 85_000L
@@ -66,13 +97,20 @@ class PhoneBridge(private val context: Context, private val app: AppState, priva
         fun bridgedTools(phoneTools: List<PhoneTool>, own: List<PhoneTool>): List<PhoneTool> =
             (phoneTools.filter { it.group in OFFERED_GROUPS || it.name in OFFERED_EXTRA } + own).distinctBy { it.name }
 
-        fun hello(label: String, tools: List<PhoneTool>): JsonObject = jsonOf(
+        fun hello(label: String, tools: List<PhoneTool>, sealedSms: Boolean = false): JsonObject = jsonOf(
             "type" to "phone_hello", "label" to label,
             "tools" to JsonArray(tools.map {
                 jsonOf("name" to it.name, "description" to it.description, "parameters" to it.parameters, "destructive" to it.destructive,
                     // What other people wrote (notifications, the clipboard): the server treats it as a taint source.
                     "untrusted" to PhoneGate.untrusted(it.name, it.group))
-            }),
+            } + listOfNotNull(if (sealedSms) SEALED_SPEC else null)),
+        )
+
+        /** Internal: the server's code may call it; the model never sees it (23.4). */
+        val SEALED_SPEC: JsonObject = jsonOf(
+            "name" to SEALED_SMS, "internal" to true, "destructive" to false, "untrusted" to true,
+            "description" to "Recent bank one-time-code messages, for the sealed OTP reader only.",
+            "parameters" to jsonOf("type" to "object", "properties" to jsonOf("since" to jsonOf("type" to "number"))),
         )
 
         /** Run one `phone_tool_call` and build its `phone_tool_result`. Never throws. */

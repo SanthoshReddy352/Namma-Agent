@@ -22,6 +22,7 @@ import { SecurityTab } from "./settings/SecurityTab.jsx";
 import { RulesTab } from "./settings/RulesTab.jsx";
 import { ProactivityTab } from "./settings/ProactivityTab.jsx";
 import { VaultTab } from "./settings/VaultTab.jsx";
+import { SpendingTab } from "./settings/SpendingTab.jsx";
 import { ConnectorsTab } from "./settings/ConnectorsTab.jsx";
 import { NotificationsTab } from "./settings/NotificationsTab.jsx";
 import { PersonaTab } from "./settings/PersonaTab.jsx";
@@ -182,6 +183,7 @@ export default function Settings({ onClose, section, onSectionChange, theme, onT
                 {tab === "Security" && <SecurityTab />}
                 {tab === "Rules" && <RulesTab />}
                 {tab === "Vault" && <VaultTab />}
+                {tab === "Spending" && <SpendingTab />}
                 {tab === "Connectors" && <ConnectorsTab />}
                 {tab === "Checkpoints" && <CheckpointsTab />}
 

@@ -1,5 +1,10 @@
 package com.namma.agent.ui.screens
 
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.clickable
+import androidx.compose.runtime.LaunchedEffect
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
@@ -164,10 +169,8 @@ fun DeviceModelSetup(onDone: () -> Unit, onCancel: (() -> Unit)?, firstRun: Bool
                     placeholder = { Text("https://my-server.example.com/v1") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.fillMaxWidth())
             }
-            OutlinedTextField(key, { key = it.trim() }, label = { Text(if (p.b("needs_key")) "API key" else "API key (if it needs one)") },
-                singleLine = true, visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
-                trailingIcon = { IconButton(onClick = { showKey = !showKey }) { Icon(if (showKey) T.EyeOff else T.Eye, if (showKey) "Hide key" else "Show key") } },
-                modifier = Modifier.fillMaxWidth())
+            com.namma.agent.ui.components.SecureField(key, { key = it.trim() }, label = if (p.b("needs_key")) "API key" else "API key (if it needs one)",
+                supporting = "Sealed with this phone's Keystore. It never goes into a chat.", modifier = Modifier.fillMaxWidth())
             if (p.s("key_url").isNotBlank()) TextButton(onClick = {
                 runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(p.s("key_url")))) }
             }) { Text("Get a key ↗") }
@@ -206,6 +209,7 @@ fun DeviceModelSettings(nav: Nav) {
     val data = rememberLoaded { it.get("/api/device/settings") }
     var adding by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<JsonObject?>(null) }
+    var changing by remember { mutableStateOf<JsonObject?>(null) }
     if (adding) { DeviceModelSetup(onDone = { adding = false; data.reload() }, onCancel = { adding = false }); return }
     SubScreen("Model", nav, subtitle = "On this phone") {
         Body(data) { s ->
@@ -229,6 +233,7 @@ fun DeviceModelSettings(nav: Nav) {
                                     Text(listOf(m.s("provider"), m.s("model"), if (m.b("key_set")) "key sealed" else "no key").filter { it.isNotBlank() }
                                         .joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = t.fgMuted)
                                 }
+                                IconButton(onClick = { changing = m }) { Icon(T.Refresh, "Change the model of ${m.s("label").ifBlank { m.s("model") }}", tint = t.fgMuted) }
                                 IconButton(onClick = { removing = m }) { Icon(T.Trash, "Remove ${m.s("label").ifBlank { m.s("model") }}", tint = t.fgSubtle) }
                             }
                         }
@@ -238,6 +243,7 @@ fun DeviceModelSettings(nav: Nav) {
             }
         }
     }
+    changing?.let { m -> ChangeModelSheet(m, onDone = { changing = null; data.reload(); app.refreshConfig() }) }
     removing?.let { m ->
         ConfirmDialog("Remove ${m.s("label").ifBlank { m.s("model") }}?", "Its key is deleted from this phone.", "Remove", destructive = true,
             onConfirm = { actions.run("Removed", after = { data.reload(); app.refreshConfig() }) { it.post("/api/device/models", jsonOf("action" to "remove", "id" to m.s("id"))) } },
@@ -483,3 +489,60 @@ private fun DeviceDocuments() {
     }
 }
 
+
+
+/**
+ * Settings → Model → change (2026-12-15): another model from the same provider, keeping
+ * the sealed key. The list comes from the provider with that key; the new model gets a
+ * test call before the sheet closes, so a retired or tool-less model shows up here.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ChangeModelSheet(m: JsonObject, onDone: () -> Unit) {
+    val app = LocalApp.current
+    val t = NammaTheme.tokens
+    val scope = rememberCoroutineScope()
+    var models by remember { mutableStateOf<List<String>?>(null) }
+    var query by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    LaunchedEffect(m.s("id")) {
+        val r = runCatching { app.link.value?.api?.post("/api/device/models/list", jsonOf("id" to m.s("id"))) }.getOrNull()
+        models = r?.a("models")?.map { (it as kotlinx.serialization.json.JsonPrimitive).content }.orEmpty()
+        if (r?.b("ok") != true) status = r?.s("error")?.ifBlank { null } ?: "Couldn't reach the provider."
+    }
+    ModalBottomSheet(onDismissRequest = { if (!busy) onDone() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = t.bg) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 20.dp).imePadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Change model", style = MaterialTheme.typography.headlineSmall)
+            Text("${m.s("provider")} · now ${m.s("model")}. The saved key is kept.", style = MaterialTheme.typography.bodySmall, color = t.fgMuted)
+            OutlinedTextField(query, { query = it }, singleLine = true, placeholder = { Text("Search models") },
+                leadingIcon = { Icon(T.Search, null) }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
+            if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodyMedium, color = if (status.startsWith("✓")) t.success else t.danger)
+            val list = models
+            if (list == null) Row(Modifier.fillMaxWidth().padding(24.dp), horizontalArrangement = Arrangement.Center) { CircularProgressIndicator() }
+            else LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
+                val shown = list.filter { query.isBlank() || it.contains(query.trim(), ignoreCase = true) }
+                if (shown.isEmpty()) item { Text("No models match.", color = t.fgSubtle, modifier = Modifier.padding(12.dp)) }
+                items(shown, key = { it }) { id ->
+                    val current = id == m.s("model")
+                    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(enabled = !busy && !current) {
+                        busy = true; status = "Trying $id…"
+                        scope.launch {
+                            val api = app.link.value?.api
+                            try {
+                                val r = api?.post("/api/device/models", jsonOf("action" to "change", "id" to m.s("id"), "model" to id))
+                                if (r?.b("ok") != true) { status = r?.s("error") ?: "Couldn't change it."; return@launch }
+                                val test = api.post("/api/device/models/test", jsonOf("id" to m.s("id")))
+                                if (test.b("ok")) { status = "✓ $id answered"; kotlinx.coroutines.delay(700); onDone() }
+                                else status = "Changed, but the test call failed: " + test.s("error").take(200)
+                            } catch (e: Exception) { status = e.message ?: "Couldn't change it." } finally { busy = false }
+                        }
+                    }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(id, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f), color = if (current) t.fgSubtle else t.fg)
+                        if (current) Text("now", style = MaterialTheme.typography.labelMedium, color = t.fgSubtle)
+                    }
+                }
+            }
+        }
+    }
+}

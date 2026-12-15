@@ -113,6 +113,15 @@ export const removeVaultEntry = (handle) => j(`/api/vault?handle=${encodeURIComp
 const cjson = (url, body, method = "POST") => j(url, {
   method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}),
 });
+// Phase 23: spending, payments, phone approval keys, undo.
+export const fetchSpending = () => j("/api/spending");
+export const saveSpending = (caps) => cjson("/api/spending", { caps });
+export const paymentResult = (id, body) => cjson(`/api/payments/${encodeURIComponent(id)}/result`, body);
+export const setApprovalMode = (mode) => cjson("/api/approvals/mode", { mode });
+export const revokeApprovalKey = (deviceId) => j(`/api/approvals/keys/${encodeURIComponent(deviceId)}`, { method: "DELETE" });
+export const fetchUndo = (sessionId = "") => j(`/api/undo${sessionId ? `?session_id=${encodeURIComponent(sessionId)}` : ""}`);
+export const runUndo = (id) => cjson(`/api/undo/${encodeURIComponent(id)}`, {});
+
 export const fetchConnectors = () => j("/api/connectors");
 export const connectConnector = (id, body) => cjson(`/api/connectors/${encodeURIComponent(id)}/connect`, body);
 export const pollConnectorDevice = (id, flowId) => cjson(`/api/connectors/${encodeURIComponent(id)}/device/poll`, { flow_id: flowId });
@@ -854,6 +863,14 @@ export function useNammaAgent() {
           openSessionRef.current?.(key);
         }
         break;
+      case "notice":
+        // Phase 23: a short message from the server (a refused signed approval…).
+        window.dispatchEvent(new CustomEvent("namma-automation-notice", { detail: { ...msg, title: "Approval" } }));
+        break;
+      case "undo_done":
+        // An Undo ran (here or in another tab): the step's button goes away.
+        if (key) patch(key, (cur) => ({ timeline: cur.timeline.map((t) => (t.undo?.id === msg.id ? { ...t, undo: { ...t.undo, done: msg.ok ? "undone" : "failed" } } : t)) }));
+        break;
       case "approval_resolved":
         // Answered (here or in another tab/window) or expired: drop the card.
         if (key) patch(key, (cur) => ({ timeline: cur.timeline.filter((t) => !(t.kind === "approval" && t.id === msg.id)) }));
@@ -961,7 +978,8 @@ export function useNammaAgent() {
             // streamed chunks — same text, plus anything held back mid-stream).
             copy[idx] = { ...copy[idx], state: msg.ok ? "ok" : "fail", summary: msg.summary,
                           output: msg.output || copy[idx].output, ms: msg.ms,
-                          ...(msg.decision ? { decision: msg.decision } : {}) };
+                          ...(msg.decision ? { decision: msg.decision } : {}),
+                          ...(msg.undo ? { undo: msg.undo } : {}) };
           }
           return { timeline: copy };
         });
@@ -992,7 +1010,9 @@ export function useNammaAgent() {
         // removed when the user answers (respondApproval).
         patch(key, (cur) => ({
           timeline: [...cur.timeline, { kind: "approval", id: msg.id, tool: msg.tool, args: msg.args,
-                                        reason: msg.reason || "", warning: !!msg.warning }],
+                                        reason: msg.reason || "", warning: !!msg.warning,
+                                        // Phase 23: signed on the phone; a dry-run preview
+                                        signed: !!msg.signed, preview: msg.preview || null }],
           status: "thinking",
         }));
         playSound("approval");

@@ -258,8 +258,13 @@ fun ChatScreen(
         },
         "secret" to { src -> SecretCard(src) { saved -> vm.send("[setup] saved $saved to the vault.") } },
         "signin" to { src -> com.namma.agent.ui.screens.ChatSigninCard(src) { report -> vm.send(report) } },
-        "setup-switch" to { src -> SetupSwitchCard(src) { text -> vm.setMode("setup"); vm.send(text) } },
+        // On the phone there's no Setup mode: keys go in Settings' secure fields instead.
+        "setup-switch" to { src -> if (app.link.value?.isDevice != true) SetupSwitchCard(src) { text -> vm.setMode("setup"); vm.send(text) } },
         "replies" to { _ -> },
+        // Embedded windows (2026-12-15): a route or a place on a map, a UPI payment.
+        "route" to { src -> com.namma.agent.ui.components.RouteCard(src) },
+        "place" to { src -> com.namma.agent.ui.components.PlaceCard(src) },
+        "payment" to { src -> com.namma.agent.ui.components.PaymentCard(src) },
     )
 
     Box(Modifier.fillMaxSize()) {
@@ -342,7 +347,7 @@ fun ChatScreen(
             val dockPlan = if (todosFor != null && lastPrompt != null && todosFor == (lastPrompt.dbId ?: lastPrompt.id)) vm.todos.toList() else emptyList()
             AnimatedVisibility(dockRuns.isNotEmpty()) { RunsStrip(dockRuns, onCancel = { vm.cancelRun(it) }) }
             AnimatedVisibility(dockPlan.isNotEmpty()) { TodoStrip(dockPlan) }
-            vm.approvals.forEach { a -> ApprovalCard(a, onAnswer = { ok, session -> vm.answerApproval(a, ok, session) }) }
+            vm.approvals.forEach { a -> ApprovalCard(a, onAnswer = { ok, session, sig -> vm.answerApproval(a, ok, session, sig) }) }
             val extras = if (!embedded) emptyList() else buildList {
                 add(MenuAction("Workspace: runs, plan, files", T.LayoutGrid) { workspace = if (vm.runs.isNotEmpty()) "runs" else if (vm.todos.isNotEmpty()) "plan" else "files" })
                 add(MenuAction(if (autoSpeak) "Stop reading replies aloud" else "Read replies aloud", T.Volume) { scope.launch { app.store.setAutoSpeak(!autoSpeak) } })
@@ -561,10 +566,14 @@ private fun MessageRow(
 private fun UserBubble(text: String) {
     val t = NammaTheme.tokens
     val answer = Regex("""^\[answer q=[^\]]+]\s*(\{.*\})\s*$""", RegexOption.DOT_MATCHES_ALL).find(text)
-    val system = text.startsWith("[build path]") || text.startsWith("[setup]")
+    val system = text.startsWith("[build path]") || text.startsWith("[setup]") || text.startsWith("[start lesson]")
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
         when {
-            system -> SmallChip(if (text.startsWith("[setup]")) text.removePrefix("[setup]").trim().replaceFirstChar { it.uppercase() } else "Building the learning path…")
+            system -> SmallChip(when {
+                text.startsWith("[setup]") -> text.removePrefix("[setup]").trim().replaceFirstChar { it.uppercase() }
+                text.startsWith("[start lesson]") -> "Starting the lesson…"
+                else -> "Building the learning path…"
+            })
             answer != null -> {
                 // Message.jsx AnswerBubble: the card shows the question; this shows the whole answer.
                 val (shown, confidence) = remember(text) { parseAnswer(answer.groupValues[1]) }
@@ -793,28 +802,52 @@ private fun TodoStrip(todos: List<Todo>) {
 }
 
 @Composable
-private fun ApprovalCard(a: Approval, onAnswer: (approved: Boolean, forSession: Boolean) -> Unit) {
+private fun ApprovalCard(a: Approval, onAnswer: (approved: Boolean, forSession: Boolean, signature: String?) -> Unit) {
     val t = NammaTheme.tokens
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var signing by remember(a.id) { mutableStateOf(false) }
+    var err by remember(a.id) { mutableStateOf("") }
     Surface(
         color = t.surfaceRaised, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, t.warning.copy(alpha = 0.5f)),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).semantics { liveRegion = LiveRegionMode.Assertive },
     ) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(T.ShieldCheck, null, tint = t.warning)
+                Icon(if (a.challenge != null) T.Fingerprint else T.ShieldCheck, null, tint = t.warning)
                 Spacer(Modifier.width(8.dp))
                 Text("Allow ${pretty(a.tool)}?", style = MaterialTheme.typography.titleSmall)
             }
+            if (a.remote) Text("Asked from your computer", style = MaterialTheme.typography.labelSmall, color = t.fgSubtle, modifier = Modifier.padding(top = 4.dp))
+            if (a.preview.isNotBlank()) Text(a.preview, style = MaterialTheme.typography.bodyMedium, color = t.fg, modifier = Modifier.padding(top = 6.dp))
             if (a.args.isNotBlank()) Text(a.args, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace), color = t.fgMuted,
                 maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
             if (a.reason.isNotBlank()) Text((if (a.warning) "⚠ " else "") + a.reason, style = MaterialTheme.typography.bodySmall,
                 color = if (a.warning) t.danger else t.fgMuted, modifier = Modifier.padding(top = 6.dp))
+            if (a.challenge != null) Text("This one sends or pays in your name, so it needs your fingerprint (or screen lock).",
+                style = MaterialTheme.typography.labelSmall, color = t.fgSubtle, modifier = Modifier.padding(top = 6.dp))
+            if (a.mismatch) Text("This approval doesn't match the action it would run, so it can't be signed. Deny it.",
+                style = MaterialTheme.typography.bodySmall, color = t.danger, modifier = Modifier.padding(top = 6.dp))
+            if (err.isNotBlank()) Text(err, style = MaterialTheme.typography.bodySmall, color = t.danger, modifier = Modifier.padding(top = 6.dp))
             Spacer(Modifier.size(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DeskButton("Deny", ghost = true) { onAnswer(false, false) }
-                // A target that came from outside content is asked about every time.
-                if (!a.warning) DeskButton("Always here", ghost = true) { onAnswer(true, true) }
-                DeskButton("Allow") { onAnswer(true, false) }
+                DeskButton("Deny", ghost = true, enabled = !signing) { onAnswer(false, false, null) }
+                // A target that came from outside content is asked about every time, and so is a signed step.
+                if (!a.warning && a.challenge == null) DeskButton("Always here", ghost = true) { onAnswer(true, true, null) }
+                val ch = a.challenge
+                if (a.mismatch) Unit
+                else if (ch == null) DeskButton("Allow") { onAnswer(true, false, null) }
+                else DeskButton(if (signing) "Confirming…" else "Allow with fingerprint", icon = T.Fingerprint, enabled = !signing) {
+                    signing = true; err = ""
+                    scope.launch {
+                        when (val r = com.namma.agent.ui.components.signWithBiometric(ctx, "Allow ${pretty(a.tool)}?", a.args.take(80), ch.second)) {
+                            is com.namma.agent.ui.components.Signed.Ok -> onAnswer(true, false, r.signature)
+                            com.namma.agent.ui.components.Signed.Cancelled -> Unit
+                            is com.namma.agent.ui.components.Signed.Unavailable -> err = r.reason
+                        }
+                        signing = false
+                    }
+                }
             }
         }
     }
@@ -1138,7 +1171,6 @@ private fun SecretCard(source: String, onSaved: (String) -> Unit) {
     val spec = remember(source) { runCatching { JsonCodec.parseToJsonElement(source).obj() }.getOrNull() }
     val keyName = spec?.s("name").orEmpty()
     var value by remember { mutableStateOf("") }
-    var show by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var saved by remember { mutableStateOf(spec?.b("set") == true) }
     var err by remember { mutableStateOf("") }
@@ -1149,43 +1181,40 @@ private fun SecretCard(source: String, onSaved: (String) -> Unit) {
             ?.let { saved = it.o("env_set").b(keyName) }
     }
     if (spec == null || keyName.isBlank()) { Text("(a secure field couldn't be shown)", color = t.fgSubtle); return }
-    Surface(shape = RoundedCornerShape(16.dp), color = t.surfaceRaised, border = BorderStroke(1.dp, t.border), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    fun save() {
+        if (busy || value.isBlank()) return
+        busy = true; err = ""
+        scope.launch {
+            try {
+                val r = app.link.value?.api?.post("/api/setup/secret", jsonOf("name" to keyName, "value" to value.trim()))
+                if (r?.b("ok") == true) { value = ""; saved = true; onSaved(keyName) } else err = r?.s("error")?.ifBlank { null } ?: "Couldn't save — try again."
+            } catch (e: Exception) { err = e.message ?: "Couldn't save." } finally { busy = false }
+        }
+    }
+    Surface(shape = RoundedCornerShape(20.dp), color = t.surfaceRaised, border = BorderStroke(1.dp, if (saved) t.success.copy(alpha = 0.45f) else t.border),
+        modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(T.Lock, null, Modifier.size(14.dp), tint = t.accent)
-                Spacer(Modifier.width(6.dp))
-                Text("SECURE KEY FIELD", style = MaterialTheme.typography.labelSmall, color = t.accent, fontWeight = FontWeight.SemiBold)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(spec.s("label").ifBlank { keyName }, style = MaterialTheme.typography.titleSmall)
-                Spacer(Modifier.width(8.dp))
-                Text(keyName, style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace), color = t.fgSubtle)
-            }
-            if (saved) Text("✓ saved in the vault", style = MaterialTheme.typography.labelMedium, color = t.success)
-            if (spec.s("why").isNotBlank()) Text(spec.s("why"), style = MaterialTheme.typography.bodySmall, color = t.fgMuted)
-            OutlinedTextField(
-                value = value, onValueChange = { value = it }, singleLine = true,
-                placeholder = { Text(if (saved) "Saved — paste a new value to replace it" else "Paste it here (never shown in chat)") },
-                visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
-                trailingIcon = { IconButton(onClick = { show = !show }) { Icon(if (show) T.EyeOff else T.Eye, if (show) "Hide" else "Show") } },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                DeskButton(if (busy) "Saving…" else "Save", enabled = !busy && value.isNotBlank()) {
-                    busy = true; err = ""
-                    scope.launch {
-                        try {
-                            val r = app.link.value?.api?.post("/api/setup/secret", jsonOf("name" to keyName, "value" to value.trim()))
-                            if (r?.b("ok") == true) { value = ""; saved = true; onSaved(keyName) } else err = r?.s("error")?.ifBlank { null } ?: "Couldn't save — try again."
-                        } catch (e: Exception) { err = e.message ?: "Couldn't save." } finally { busy = false }
-                    }
+                Box(Modifier.size(32.dp).clip(CircleShape).background(t.accentWash), contentAlignment = Alignment.Center) {
+                    Icon(T.ShieldCheck, null, Modifier.size(18.dp), tint = t.accent)
                 }
-                if (spec.s("url").isNotBlank()) TextButton(onClick = {
-                    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(spec.s("url")))) }
-                }) { Text("Get one ↗") }
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(spec.s("label").ifBlank { keyName }, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(keyName, style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace), color = t.fgSubtle)
+                }
             }
-            Text("Stored in the encrypted vault, not in chat or config files.", style = MaterialTheme.typography.labelSmall, color = t.fgSubtle)
-            if (err.isNotBlank()) Text(err, style = MaterialTheme.typography.bodySmall, color = t.danger)
+            if (spec.s("why").isNotBlank()) Text(spec.s("why"), style = MaterialTheme.typography.bodySmall, color = t.fgMuted)
+            com.namma.agent.ui.components.SecureField(value, { value = it; err = "" }, label = "Secret value", saved = saved,
+                error = err.ifBlank { null }, enabled = !busy, onDone = { save() },
+                supporting = "Goes straight to the encrypted vault — never into the chat, the model or a log.")
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                DeskButton(if (busy) "Saving…" else if (saved) "Replace" else "Save securely", icon = T.Lock, enabled = !busy && value.isNotBlank(),
+                    modifier = Modifier.weight(1f)) { save() }
+                if (spec.s("url").isNotBlank()) DeskButton("Get one", ghost = true, icon = T.ExternalLink) {
+                    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(spec.s("url")))) }
+                }
+            }
         }
     }
 }
@@ -1195,14 +1224,13 @@ private fun PasswordDialog(prompt: String, onSubmit: (String?) -> Unit) {
     var value by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = { onSubmit(null) },
+        icon = { Icon(T.Lock, null) },
         title = { Text("Password needed") },
         text = {
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(prompt.ifBlank { "A command needs your sudo password." }, style = MaterialTheme.typography.bodyMedium)
-                Spacer(Modifier.size(8.dp))
-                OutlinedTextField(value, { value = it }, label = { Text("Password") }, singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
-                Text("Sent once to your agent, never stored.", style = MaterialTheme.typography.labelSmall, color = NammaTheme.tokens.fgSubtle)
+                com.namma.agent.ui.components.SecureField(value, { value = it }, label = "Password", allowPeek = true,
+                    supporting = "Sent once to your agent, never stored.", onDone = { if (value.isNotEmpty()) onSubmit(value) })
             }
         },
         confirmButton = { TextButton(onClick = { onSubmit(value) }, enabled = value.isNotEmpty()) { Text("Send") } },

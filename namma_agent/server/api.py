@@ -1907,6 +1907,101 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
     def vault_delete(handle: str):
         return service.vault_delete(handle)
 
+    # -- Phase 23: phone approval keys, spending, payments, undo ----------------
+
+    @app.get("/api/approvals/keys")
+    def approval_keys():
+        from namma_agent.core.approval_signing import get_signer
+        sg = get_signer()
+        return {"ok": True, "mode": sg.mode(), "keys": sg.keys(), "has_key": sg.has_key()}
+
+    @app.post("/api/approvals/keys")
+    def approval_key_register(request: Request, body: dict):
+        """A paired phone registers the public half of its Keystore approval key. A
+        linked device registers under its own id (it can't name another device)."""
+        from namma_agent.core.approval_signing import get_signer
+        body = dict(body or {})
+        principal = getattr(request.state, "principal", None) or {}
+        device_id = principal.get("device_id") or str(body.get("device_id") or "").strip()
+        if not device_id:
+            return {"ok": False, "error": "device_id is required"}
+        out = get_signer().register(device_id, str(body.get("public_key") or ""),
+                                    str(body.get("label") or "")[:80])
+        return {**approval_keys(), **out}
+
+    @app.delete("/api/approvals/keys/{device_id}")
+    def approval_key_revoke(device_id: str):
+        from namma_agent.core.approval_signing import get_signer
+        revoked = get_signer().revoke(device_id)
+        return {**approval_keys(), "revoked": revoked}
+
+    @app.post("/api/approvals/mode")
+    def approval_mode(body: dict):
+        from namma_agent.core.approval_signing import get_signer
+        try:
+            get_signer().set_mode(str((body or {}).get("mode") or ""))
+        except ValueError as exc:
+            return {**approval_keys(), "ok": False, "error": str(exc)}
+        return approval_keys()
+
+    @app.get("/api/spending")
+    def spending():
+        from namma_agent.core.approval_signing import get_signer
+        from namma_agent.core.money import get_money
+        from namma_agent.core.vault import get_vault
+        cards = [{"handle": e["handle"], "last4": e.get("last4", ""), "expiry": e.get("expiry", ""),
+                  "domains": e.get("domains", [])} for e in get_vault().list() if e.get("type") == "card"]
+        sg = get_signer()
+        return {"ok": True, **get_money().overview(), "cards": cards,
+                "approvals": {"mode": sg.mode(), "keys": sg.keys(), "has_key": sg.has_key()}}
+
+    @app.post("/api/spending")
+    def spending_save(body: dict):
+        from namma_agent.core.money import get_money
+        caps = (body or {}).get("caps")
+        if isinstance(caps, dict):
+            get_money().save_caps(caps)
+        return spending()
+
+    @app.post("/api/payments/{pid}/result")
+    def payment_result(pid: str, body: dict):
+        """What happened to a payment: the UPI app's result string, a pasted bank SMS,
+        or the user's own word ("paid" / "cancelled")."""
+        from namma_agent.core.money import MoneyError, get_money, parse_bank_message, parse_upi_response
+        body = dict(body or {})
+        m = get_money()
+        try:
+            if body.get("response"):
+                r = parse_upi_response(str(body["response"]))
+                row = m.update(pid, status=r["status"], **{k: v for k, v in r.items() if k != "status"})
+            elif body.get("message"):
+                o = parse_bank_message(str(body["message"]))
+                if not o:
+                    return {"ok": False, "error": "That message doesn't look like a payment."}
+                row = m.update(pid, status="paid" if o["status"] == "success" else "failure",
+                               bank_ref=o.get("ref", ""), outcome="bank message")
+            else:
+                said = str(body.get("status") or "")
+                if said not in ("paid", "cancelled", "failure"):
+                    return {"ok": False, "error": "status must be paid, cancelled or failure"}
+                row = m.update(pid, status=said, outcome="you said so")
+        except MoneyError as exc:
+            return {"ok": False, "error": str(exc)}
+        return {"ok": True, "payment": row}
+
+    @app.get("/api/undo")
+    def undo_list(session_id: str = ""):
+        from namma_agent.core.undo import get_undo
+        return {"ok": True, "actions": get_undo().open(session_id or None)}
+
+    @app.post("/api/undo/{uid}")
+    def undo_run(uid: str):
+        from namma_agent.core.undo import get_undo
+        out = get_undo().run(uid)
+        publish({"type": "undo_done", "id": uid, "ok": out.get("ok"),
+                 "session_id": out.get("session_id", "")})
+        return out
+
     @app.post("/api/secrets/migrate")
     def secrets_migrate(body: SecretsMigrateBody):
         """Opt-in migration of secret-looking .env entries into the OS vault."""
@@ -2559,19 +2654,9 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
         publish({"type": event, **payload})
 
     def make_approval(session_id: str):
-        def approval(tool: str, args: dict) -> bool:
-            from namma_agent.core.policy import current_ask_reason, session_allow_ok
-            # Already approved for the whole session? Run it without prompting —
-            # unless the gate asks because a target came from untrusted content.
-            if tool in session_allow.get(session_id, set()) and session_allow_ok():
-                return True
-            aid = str(next(counter))
-            resp_q: queue.Queue = queue.Queue()
-            approvals[aid] = resp_q
-            publish({"type": "approval_request", "id": aid, "tool": tool,
-                     "args": args, "session_id": session_id,
-                     "reason": current_ask_reason(),
-                     "warning": not session_allow_ok()})
+        def wait_card(aid: str, resp_q: "queue.Queue", card: dict):
+            """Publish one approval card and wait for its answer (None: Stop or timeout)."""
+            publish(card)
             # Wait for the answer in short slices so Stop also releases a turn
             # parked on an approval card (it used to block for up to 300 s).
             resp = None
@@ -2581,7 +2666,7 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
                     flag = cancel_flags.get(session_id)
                     if (flag and flag.get("stop")) or time.monotonic() >= deadline:
                         approvals.pop(aid, None)
-                        return False
+                        return None
                     try:
                         resp = resp_q.get(timeout=0.25)
                     except queue.Empty:
@@ -2589,13 +2674,45 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
             finally:
                 # Every open tab drops the card, whoever answered.
                 publish({"type": "approval_resolved", "id": aid, "session_id": session_id})
+            return resp if isinstance(resp, dict) else {"approved": bool(resp)}
+
+        def approval(tool: str, args: dict) -> bool:
+            from namma_agent.core.policy import current_ask_reason, session_allow_ok
+            from namma_agent.core.signed_gate import preview_of, signed_approval
+            tool_obj = service.registry.get(tool) if getattr(service, "registry", None) else None
+            preview = preview_of(tool_obj, args)
+
+            def card(extra: dict) -> dict:
+                aid = str(next(counter))
+                resp_q: queue.Queue = queue.Queue()
+                approvals[aid] = resp_q
+                item = {"type": "approval_request", "id": aid, "tool": tool,
+                        "args": args, "session_id": session_id,
+                        "reason": current_ask_reason(),
+                        "warning": not session_allow_ok(), **extra}
+                if preview:
+                    item["preview"] = preview
+                return wait_card(aid, resp_q, item)
+
+            # Phase 23.1: sends and payments are approved with a fingerprint on the
+            # paired phone (a signed challenge), never a click.
+            signed = signed_approval(
+                tool, args, tool_obj, card,
+                notice=lambda text: publish({"type": "notice", "session_id": session_id,
+                                             "text": text}))
+            if signed is not None:
+                return signed
+            # Already approved for the whole session? Run it without prompting —
+            # unless the gate asks because a target came from untrusted content.
+            if tool in session_allow.get(session_id, set()) and session_allow_ok():
+                return True
+            resp = card({})
+            if resp is None:
+                return False
             # The client answers with {approved, scope}: scope "session" remembers
-            # the tool so later calls in this chat skip the prompt. (A bare bool is
-            # still honored for safety.)
-            if not isinstance(resp, dict):
-                return bool(resp)
+            # the tool so later calls in this chat skip the prompt.
             approved = bool(resp.get("approved"))
-            if approved and resp.get("scope") == "session":
+            if approved and resp.get("scope") == "session" and session_allow_ok():
                 session_allow.setdefault(session_id, set()).add(tool)
             return approved
         return approval
@@ -2793,7 +2910,10 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
                     q = approvals.pop(msg.get("id"), None)
                     if q is not None:
                         q.put({"approved": bool(msg.get("approved")),
-                               "scope": msg.get("scope") or "once"})
+                               "scope": msg.get("scope") or "once",
+                               # Phase 23.1: a phone's fingerprint signature
+                               "nonce": str(msg.get("nonce") or ""),
+                               "signature": str(msg.get("signature") or "")})
                 elif mtype == "password_response":
                     # Hand the secret straight to the waiting tool; never log it.
                     q = passwords.pop(msg.get("id"), None)

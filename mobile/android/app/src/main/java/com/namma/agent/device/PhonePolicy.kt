@@ -259,6 +259,9 @@ object PhonePolicy {
         "wazirx", "coindcx", "coinswitch", "trading212", "vanguard")
     private val BANK_CONTEXT = Regex("\\b(bank|beneficiary|account number|ifsc|iban|swift|upi|wallet)\\b", I)
 
+    /** Built-in tools that hand a payment to the user to make (exact names). */
+    val USER_PAYS = setOf("upi_pay")
+
     private val NAME_RULES = listOf(
         "trade" to Regex("(place|create|submit|modify|cancel)_?(an_?)?(order|trade)s?$|(^|_)(buy|sell)_?(stock|share|crypto|coin|" +
             "security|etf|option)s?|(^|_)trade$|square_?off", I),
@@ -290,6 +293,11 @@ object PhonePolicy {
     /** The hard-block category of a call, or "" — reads the tool's name and its "what to click/do" fields, never message bodies. */
     fun hardBlock(f: Facts, extra: Map<String, String> = emptyMap()): String {
         extra[f.tool]?.takeIf { it in CATEGORIES }?.let { return it }
+        // D-5 / Phase 23.3: the built-in UPI card only *prepares* a payment. The user pays in
+        // their own UPI app with their PIN, after a fingerprint-signed approval on the card;
+        // the agent never holds money or the PIN. Exact name only: an MCP or other tool that
+        // happens to be called "upi_pay" is still blocked.
+        if (f.tool in USER_PAYS) return ""
         val name = if (f.tool.startsWith("mcp_")) f.tool.split("_", limit = 3).last() else f.tool
         NAME_RULES.firstOrNull { it.second.containsMatchIn(name) }?.let { return it.first }
         val text = actionText(f.args).ifBlank { return "" }

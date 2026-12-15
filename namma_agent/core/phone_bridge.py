@@ -45,6 +45,11 @@ class PhoneBridge:
         self._conn: Optional[object] = None
         self._label = ""
         self._names: list[str] = []
+        # Phase 23.4: tools the phone offers to this server's code only (the sealed
+        # OTP reader's bank SMS), never registered as tools the model can call.
+        self._internal: set[str] = set()
+        global _active
+        _active = self
 
     # -- connection life ---------------------------------------------------
 
@@ -56,7 +61,10 @@ class PhoneBridge:
             self._drop_tools()
             self._conn, self._push, self._label = conn, push, (label or "your phone").strip()[:60]
             names = []
+            self._internal = {str(t["name"]) for t in specs if t.get("internal")}
             for spec in specs[:60]:
+                if spec.get("internal"):
+                    continue
                 name = PREFIX + spec["name"]
                 self._registry.register(
                     name,
@@ -130,6 +138,12 @@ class PhoneBridge:
             return _image_result(name, text, image)
         return text
 
+    def call_internal(self, name: str, args: dict) -> Any:
+        """Call a tool the phone offered to this server's code only (never the model)."""
+        if name not in self._internal:
+            raise RuntimeError(f"The phone doesn't offer '{name}'.")
+        return self.call(name, args)
+
     def _handler(self, phone_name: str) -> Callable[[dict], Any]:
         return lambda args: self.call(phone_name, args)
 
@@ -137,6 +151,14 @@ class PhoneBridge:
         for name in self._names:
             self._registry.unregister(name)
         self._names = []
+
+
+_active: Optional["PhoneBridge"] = None
+
+
+def active_bridge() -> Optional["PhoneBridge"]:
+    """The bridge of this process (None before the service made one)."""
+    return _active
 
 
 #: Largest picture the phone may send (base64 characters, ~3 MB of JPEG).

@@ -182,12 +182,17 @@ class DeviceSettingsRoutes(private val agent: DeviceAgent) : DeviceRoutes {
                 val m = agent.addModel(b.s("provider"), b.s("type"), b.s("base_url"), b.s("model"), b.s("label"), b.s("api_key"))
                 jsonOf("ok" to true, "id" to m.id)
             } catch (e: IllegalArgumentException) { jsonOf("ok" to false, "error" to e.message) }
+            "change" -> try {
+                jsonOf("ok" to true, "id" to agent.changeModel(r.body.s("id"), r.body.s("model")).id)
+            } catch (e: IllegalArgumentException) { jsonOf("ok" to false, "error" to e.message) }
             "remove" -> { agent.removeModel(r.body.s("id")); jsonOf("ok" to true) }
             "activate" -> { agent.db.put("active_model", r.body.s("id")); jsonOf("ok" to true) }
             else -> jsonOf("ok" to false, "error" to "unknown action")
         }
         r.isPost("/api/device/models/list") -> try {
-            jsonOf("ok" to true, "models" to agent.listProviderModels(r.body.s("type"), r.body.s("base_url"), r.body.s("api_key")))
+            val models = if (r.body.s("id").isNotBlank()) agent.listModelsFor(r.body.s("id"))
+                else agent.listProviderModels(r.body.s("type"), r.body.s("base_url"), r.body.s("api_key"))
+            jsonOf("ok" to true, "models" to models)
         } catch (e: Exception) { jsonOf("ok" to false, "error" to (e.message ?: "Couldn't list models."), "models" to emptyList<String>()) }
         r.isPost("/api/device/models/test") -> try {
             jsonOf("ok" to true, "reply" to agent.testModel(r.body.s("id")))

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { copyText } from "../clipboard.js";
 import DecisionWhy, { notableDecision } from "./DecisionWhy.jsx";
-import { IconActivity, IconAlertTriangle, IconChevronDown, IconCircleCheck, IconCircleX, IconLoader2, IconMessage, IconSparkles } from "@tabler/icons-react";
+import { IconActivity, IconAlertTriangle, IconArrowBackUp, IconChevronDown, IconCircleCheck, IconCircleX, IconDeviceMobile, IconFingerprint, IconLoader2, IconMessage, IconSparkles } from "@tabler/icons-react";
+import { runUndo } from "../api.js";
 
 // ── Friendly tool labels (Hermes-style: "Searched …", "Ran …", "Opened …") ──────
 // Map a tool name + its args to a short human phrase. Unknown tools fall back to a
@@ -160,9 +161,72 @@ function TerminalBlock({ item }) {
 // Inline tool-approval prompt (Hermes-style): shows what the assistant wants to run,
 // right where it happens in the activity stream, with Approve / Deny actions. Used
 // only in the LIVE timeline — persisted activity records the outcome as a tool step.
+// Phase 23.6 dry run: the form a click is about to submit, or the checkout the
+// card is about to pay (amount read from the page in code).
+export function ApprovalPreview({ preview }) {
+  if (!preview) return null;
+  if (preview.kind === "checkout") {
+    const cur = preview.page_currency || preview.currency;
+    const amt = typeof preview.page_amount === "number" ? preview.page_amount : preview.amount;
+    return (
+      <div className="mt-1.5 rounded-lg border border-border bg-surface px-2.5 py-2 text-sm space-y-0.5" aria-label="What will be paid">
+        <div className="font-medium text-fg">{cur} {Number(amt).toFixed(2)} <span className="text-fg-subtle font-normal">at {preview.page_site || preview.merchant}</span></div>
+        {preview.card_label && <div className="text-xs text-fg-subtle">with {preview.card_label}</div>}
+        {(preview.items || []).length > 0 && <div className="text-xs text-fg-muted">{preview.items.join(" · ")}</div>}
+        {preview.recurring && <div className="text-xs text-warning">A recurring charge</div>}
+        {preview.warning && <div className="text-xs text-danger font-medium">⚠ {preview.warning}</div>}
+      </div>
+    );
+  }
+  if (preview.kind === "form") {
+    return (
+      <div className="mt-1.5 rounded-lg border border-border bg-surface px-2.5 py-2 text-xs" aria-label="The form about to be submitted">
+        <div className="text-fg-subtle mb-1">This is the form I'm about to submit{preview.button ? ` (“${preview.button}”)` : ""}:</div>
+        <table className="w-full"><tbody>
+          {(preview.fields || []).map((f, i) => (
+            <tr key={i} className="align-top">
+              <td className="pr-3 py-0.5 text-fg-subtle whitespace-nowrap">{f.label || "—"}</td>
+              <td className="py-0.5 text-fg break-all">{f.value || <span className="text-fg-subtle">(empty)</span>}</td>
+            </tr>
+          ))}
+        </tbody></table>
+        {preview.action && <div className="mt-1 text-fg-subtle break-all">{preview.method} → {preview.action}</div>}
+      </div>
+    );
+  }
+  return null;
+}
+
 function ApprovalCard({ item, onApprove }) {
   const [open, setOpen] = useState(false);
   const hasArgs = item.args && Object.keys(item.args).length > 0;
+  if (item.signed) {
+    // Phase 23.1: sends and payments are approved with a fingerprint on the paired
+    // phone — a click here can't do it. Deny still works from anywhere.
+    return (
+      <li className="rounded-xl border border-brand/40 bg-accent-wash px-3 py-2.5" aria-live="polite">
+        <div className="flex items-start gap-2">
+          <IconFingerprint size={16} stroke={1.8} className="mt-0.5 shrink-0 text-brand" aria-hidden="true" />
+          <div className="min-w-0 flex-1">
+            <div className="text-sm text-fg">
+              Approve on your phone to <span className="font-medium">{toolAction(item.tool, item.args)}</span>.
+            </div>
+            <div className="mt-0.5 text-xs text-fg-subtle flex items-center gap-1">
+              <IconDeviceMobile size={13} aria-hidden="true" /> Open the app on your phone and confirm with your fingerprint.
+            </div>
+            {item.reason && <div className="mt-0.5 text-xs text-fg-subtle">{item.reason}</div>}
+            <ApprovalPreview preview={item.preview} />
+            <div className="flex flex-wrap gap-2 mt-2">
+              <button onClick={() => onApprove?.(item.id, false, "once")}
+                      className="px-3 py-1 rounded-md text-fg-soft border border-border hover:bg-surface-hover text-sm">
+                Deny
+              </button>
+            </div>
+          </div>
+        </div>
+      </li>
+    );
+  }
   return (
     <li className="rounded-xl border border-amber-300/70 dark:border-amber-500/40 bg-amber-50/80 dark:bg-amber-500/10 px-3 py-2.5">
       <div className="flex items-start gap-2">
@@ -182,6 +246,7 @@ function ApprovalCard({ item, onApprove }) {
               {open ? "Hide details" : "Show details"}
             </button>
           )}
+          <ApprovalPreview preview={item.preview} />
           {open && hasArgs && (
             <pre className="mt-1.5 text-xs bg-surface-sunken rounded-md p-2.5 overflow-auto max-h-40 text-fg-muted">
               {JSON.stringify(item.args, null, 2)}
@@ -300,8 +365,40 @@ function ToolRow({ it }) {
         </button>
       )}
       {why && !open && <div className="mt-1 ml-5"><DecisionWhy decision={it.decision} /></div>}
+      {it.undo && <UndoButton undo={it.undo} />}
       {open && <Inspector item={it} />}
     </li>
+  );
+}
+
+// Phase 23.6: take a step back while its window is open (delete the event, keep the
+// mail unsent, remove the reminder…).
+export function UndoButton({ undo }) {
+  const [state, setState] = useState(undo.done || "");
+  const [msg, setMsg] = useState("");
+  const [now, setNow] = useState(() => Date.now() / 1000);
+  useEffect(() => {
+    if (state) return undefined;
+    const t = setInterval(() => setNow(Date.now() / 1000), 1000);
+    return () => clearInterval(t);
+  }, [state]);
+  const left = Math.max(0, Math.round(undo.expires - now));
+  if (!state && left <= 0) return null;
+  if (state === "undone") return <div className="ml-5 text-xs text-fg-subtle">Undone{msg ? ` — ${msg}` : "."}</div>;
+  if (state === "failed") return <div className="ml-5 text-xs text-danger">Couldn't undo{msg ? `: ${msg}` : "."}</div>;
+  return (
+    <button type="button" disabled={state === "busy"}
+            onClick={async () => {
+              setState("busy");
+              const r = await runUndo(undo.id).catch(() => null);
+              setMsg(r?.message || r?.error || "");
+              setState(r?.ok ? "undone" : "failed");
+            }}
+            title={undo.label}
+            className="ml-5 mt-0.5 inline-flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-xs text-fg-soft hover:bg-surface-hover disabled:opacity-50">
+      <IconArrowBackUp size={13} aria-hidden="true" />
+      {state === "busy" ? "Undoing…" : `Undo${left < 120 ? ` (${left} s)` : ""}`}
+    </button>
   );
 }
 

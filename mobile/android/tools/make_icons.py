@@ -35,6 +35,7 @@ code route bolt lock list-check notes clock download external-link photo affilia
 logout home layout-grid users player-pause moon sun brightness-half language robot hammer compass
 book books flag topology-star-3 database box archive pin rocket mood-smile hand-stop
 arrows-maximize chart-dots-3 list-details focus-centered zoom-in zoom-out
+car walk bike bus map-pin navigation currency-rupee fingerprint receipt clipboard credit-card wallet arrow-back-up
 """.split()
 
 NS = "http://schemas.android.com/apk/res/android"

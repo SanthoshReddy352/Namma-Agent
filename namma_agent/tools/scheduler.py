@@ -146,7 +146,19 @@ def _remove(args: dict) -> ToolResult:
     return ToolResult(ok=True, content=f"Removed reminder #{rid}.")
 
 
+def _undo_reminder(params: dict) -> dict:
+    out = _remove({"id": params["id"]})
+    return {"ok": out.ok, "message": out.content if out.ok else out.error}
+
+
 def register(registry: ToolRegistry) -> None:
+    # Phase 23.6: a reminder the agent added can be taken back for a day.
+    from namma_agent.core import undo
+    undo.undoer("reminder_remove", _undo_reminder)
+    undo.compensate("add_reminder", lambda args, data: {
+        "label": f"Remove reminder #{data['id']}: {str(data.get('text') or '')[:60]}",
+        "kind": "reminder_remove", "params": {"id": int(data["id"])}, "window_s": 24 * 3600}
+        if isinstance(data, dict) and data.get("id") else None)
     registry.register("add_reminder", "Save a reminder/to-do for later.", {
         "type": "object",
         "properties": {

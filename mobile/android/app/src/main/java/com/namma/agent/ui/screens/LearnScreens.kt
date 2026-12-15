@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -195,41 +196,60 @@ private fun NewTopicDialog(seed: String, onDismiss: () -> Unit, onCreated: (Stri
             } catch (e: Exception) { snack.showSnackbar(e.friendly()) } finally { busy = false }
         }
     }
-    AlertDialog(
-        onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text("Learn something new") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(topic, { topic = it }, label = { Text("Topic") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Text("How deep?", style = MaterialTheme.typography.labelLarge)
-                DEPTHS.forEach { (id, lb) ->
-                    Row(Modifier.fillMaxWidth().heightIn(min = TouchTarget).selectable(depth == id, role = Role.RadioButton) { depth = id },
-                        verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(depth == id, null)
-                        Spacer(Modifier.width(8.dp))
-                        Column { Text(lb.first, style = MaterialTheme.typography.bodyLarge); Text(lb.second, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    val t = com.namma.agent.ui.theme.NammaTheme.tokens
+    fun create() {
+        val api = app.link.value?.api ?: return
+        if (topic.isBlank() || busy) return
+        busy = true
+        scope.launch {
+            try {
+                val id = api.post("/api/learning", jsonOf("topic" to topic.trim(), "depth" to depth)).o("topic").s("id")
+                onDismiss(); if (id.isNotBlank()) onCreated(id)
+            } catch (e: Exception) { snack.showSnackbar(e.friendly()) } finally { busy = false }
+        }
+    }
+    // A bottom sheet, not a dialog: on a phone the keyboard and thumbs live at the bottom.
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = { if (!busy) onDismiss() },
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = t.bg) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp).imePadding(),
+            verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text("Learn something new", style = MaterialTheme.typography.headlineSmall)
+            OutlinedTextField(topic, { topic = it.take(120) }, placeholder = { Text("e.g. How vaccines train the immune system") },
+                label = { Text("What do you want to learn?") }, singleLine = false, maxLines = 3,
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                    capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences,
+                    imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { create() }),
+                modifier = Modifier.fillMaxWidth())
+            Text("How deep?", style = MaterialTheme.typography.labelLarge)
+            DEPTHS.chunked(2).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    row.forEach { (id, lb) ->
+                        val on = depth == id
+                        Surface(onClick = { depth = id }, shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+                            color = if (on) t.accentWash else t.surfaceRaised,
+                            border = androidx.compose.foundation.BorderStroke(if (on) 2.dp else 1.dp, if (on) t.accent else t.border),
+                            modifier = Modifier.weight(1f).heightIn(min = 76.dp).semantics { contentDescription = "${lb.first}: ${lb.second}" }) {
+                            Column(Modifier.padding(12.dp)) {
+                                Text(lb.first, style = MaterialTheme.typography.titleSmall, color = if (on) t.accent else t.fg)
+                                Text(lb.second, style = MaterialTheme.typography.bodySmall, color = t.fgMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
                     }
                 }
-                OutlinedButton(onClick = { syllabus.launch("*/*") }, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget)) {
-                    Icon(T.FileUpload, null); Spacer(Modifier.width(8.dp)); Text("Or build it from a syllabus file")
-                }
-                if (busy) Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)); Text("Working…") }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                val api = app.link.value?.api ?: return@TextButton
-                busy = true
-                scope.launch {
-                    try {
-                        val id = api.post("/api/learning", jsonOf("topic" to topic.trim(), "depth" to depth)).o("topic").s("id")
-                        onDismiss(); if (id.isNotBlank()) onCreated(id)
-                    } catch (e: Exception) { snack.showSnackbar(e.friendly()) } finally { busy = false }
-                }
-            }, enabled = topic.isNotBlank() && !busy) { Text("Create") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("Cancel") } },
-    )
+            Button(onClick = { create() }, enabled = topic.isNotBlank() && !busy, shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)) {
+                if (busy) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Spacer(Modifier.width(10.dp)) }
+                Text(if (busy) "Working…" else "Create my path", style = MaterialTheme.typography.titleSmall)
+            }
+            OutlinedButton(onClick = { syllabus.launch("*/*") }, enabled = !busy, shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = TouchTarget)) {
+                Icon(T.FileUpload, null); Spacer(Modifier.width(8.dp)); Text("Or build it from a syllabus file")
+            }
+        }
+    }
 }
 
 @Composable

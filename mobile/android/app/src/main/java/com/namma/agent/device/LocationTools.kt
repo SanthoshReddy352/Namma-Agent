@@ -113,13 +113,24 @@ class LocationTools(private val context: Context) {
         return "Near ${addr ?: "an unknown address"} (${coords(loc.latitude, loc.longitude)}, accurate to about ${loc.accuracy.toInt()} m)."
     }
 
-    private suspend fun reverse(lat: Double, lng: Double): String? = geocode { g ->
+    internal suspend fun reverse(lat: Double, lng: Double): String? = geocode { g ->
         if (Build.VERSION.SDK_INT >= 33) suspendCancellableCoroutine { c ->
             g.getFromLocation(lat, lng, 1, object : Geocoder.GeocodeListener {
                 override fun onGeocode(list: MutableList<Address>) = c.resume(list.firstOrNull()?.let(::addressLine))
                 override fun onError(message: String?) = c.resume(null)
             })
         } else @Suppress("DEPRECATION") g.getFromLocation(lat, lng, 1)?.firstOrNull()?.let(::addressLine)
+    }
+
+    /** The area the phone is in ("Indiranagar, Bengaluru"), not a street address. */
+    internal suspend fun area(lat: Double, lng: Double): String? = geocode { g ->
+        val a: Address? = if (Build.VERSION.SDK_INT >= 33) suspendCancellableCoroutine { c ->
+            g.getFromLocation(lat, lng, 1, object : Geocoder.GeocodeListener {
+                override fun onGeocode(list: MutableList<Address>) = c.resume(list.firstOrNull())
+                override fun onError(message: String?) = c.resume(null)
+            })
+        } else @Suppress("DEPRECATION") g.getFromLocation(lat, lng, 1)?.firstOrNull()
+        a?.let { Geo.areaLabel(it.subLocality, it.locality, it.subAdminArea) }
     }
 
     internal suspend fun lookup(place: String): Address? = geocode { g ->
