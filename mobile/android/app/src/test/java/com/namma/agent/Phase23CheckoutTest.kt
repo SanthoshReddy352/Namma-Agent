@@ -131,6 +131,10 @@ class Phase23CheckoutTest {
         assertEquals(caps, SpendingCaps.from(caps.json()))
     }
 
+    // Its first 8 digits, spaced or not: the first four alone can turn up inside a
+    // timestamp (1797438600…) and fail the check by chance.
+    private val CARD = Regex("""4386\D?2894""")
+
     // ── approval and token ──────────────────────────────────────────────────
 
     @Test fun thePageAmountIsApprovedWithAFingerprintAndTheTokenOpensTheCardOnce() {
@@ -139,7 +143,7 @@ class Phase23CheckoutTest {
         val id = row.s("id")
         assertEquals("pending", row.s("status"))
         assertEquals("0153", row.s("last4"))
-        assertFalse("row never holds the number", row.toString().contains("4386"))
+        assertFalse("row never holds the number", CARD.containsMatchIn(row.toString()))
         // the page shows another amount, another site, or a subscription: no challenge
         assertFalse(s.checkouts.challenge(id, "https://shop.example/c", 599.0, "INR", "").b("ok"))
         assertFalse(s.checkouts.challenge(id, "https://evil.example/c", 499.0, "INR", "").b("ok"))
@@ -164,7 +168,7 @@ class Phase23CheckoutTest {
         val card = s.checkouts.openCard(id, token)
         assertEquals("4386289407660153", card.number)
         assertEquals("12/30", card.expiry)
-        assertFalse(card.toString().contains("4386"))
+        assertFalse(CARD.containsMatchIn(card.toString()))
         try { s.checkouts.openCard(id, token); fail("single use") } catch (_: ApiException) {}
     }
 
@@ -197,7 +201,7 @@ class Phase23CheckoutTest {
         assertEquals("success", row.s("status"))
         assertEquals("order_TEST123", row.s("order_id"))
         assertEquals(499.0, s.payments.spent(), 0.001)
-        assertFalse("the ledger never holds the card or codes", s.payments.get(id).toString().let { it.contains("4386") || it.contains("482913") || it.contains("\"123\"") })
+        assertFalse("the ledger never holds the card or codes", s.payments.get(id).toString().let { CARD.containsMatchIn(it) || it.contains("482913") || it.contains("\"123\"") })
     }
 
     @Test fun theUserCanFinishTheBanksStepOnThePageItselfLikeNodsTakeover() = runBlocking {

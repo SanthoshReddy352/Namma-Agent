@@ -166,6 +166,7 @@ class ScreensTest {
         shot("42_automation_run")
         back(); back()
 
+        waitText("All activity")                             // slow CI machines are still going back
         rule.onNodeWithText("All activity").performClick()
         waitText("Invoice PDFs"); waitText("Gate: only a temporary download file")
         shot("43_activity")

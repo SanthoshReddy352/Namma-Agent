@@ -14,6 +14,9 @@ from namma_agent.core.memory import Database
 from namma_agent.core.persona import load_persona
 from namma_agent.core.providers.base import LLMResponse, Provider
 
+# Windows clocks tick every ~16 ms, so a measured wait can read just under what was slept.
+TICK = 0.02
+
 
 class SlowStreamer(Provider):
     """Waits ``delay`` seconds, then streams its answer."""
@@ -44,7 +47,7 @@ def test_ttft_counts_time_before_the_turn_started():
     agent = _agent(SlowStreamer(delay=0.02))
     received = time.monotonic() - 0.5       # the prompt waited half a second in a queue
     result = agent.process_turn("hi", on_token=lambda t: None, started_at=received)
-    assert result.ttft is not None and result.ttft >= 0.5
+    assert result.ttft is not None and result.ttft >= 0.5 - TICK
 
 
 def test_ttft_is_the_models_first_token_not_app_text():
@@ -85,7 +88,7 @@ def test_ttft_is_the_models_first_token_not_app_text():
     media_at = next((at for at, t in seen if "/api/media/" in t), None)
     # Wide margins: Windows timers can be ~16 ms coarse (this flaked once at 0.2 s).
     assert media_at is not None and media_at < 0.2      # the app's text came first
-    assert result.ttft >= 0.3                           # ...but TTFT waited for the model
+    assert result.ttft >= 0.3 - TICK                           # ...but TTFT waited for the model
 
 
 def test_future_or_missing_start_falls_back_to_now():
@@ -99,7 +102,7 @@ def test_non_streaming_model_uses_first_visible_text():
     agent = _agent(SlowStreamer(delay=0.05, stream_tokens=False))
     result = agent.process_turn("hi", on_token=lambda t: None)
     # No streamed delta: the first visible text of the answer is used instead.
-    assert result.ttft is not None and result.ttft >= 0.05
+    assert result.ttft is not None and result.ttft >= 0.05 - TICK
 
 
 def test_ttft_saved_with_the_reply():
@@ -126,8 +129,8 @@ def test_breakdown_splits_queue_preparation_and_model():
     received = time.monotonic() - 0.4        # waited behind an earlier turn
     result = agent.process_turn("hi", on_token=lambda t: None, started_at=received)
     t = result.stats["timing"]
-    assert t["queue"] >= 0.4
-    assert t["model"] >= 0.2
+    assert t["queue"] >= 0.4 - TICK
+    assert t["model"] >= 0.2 - TICK
     assert t["prep"] >= 0
     assert abs(t["queue"] + t["prep"] + t["model"] - result.ttft) < 0.01
 
@@ -194,12 +197,12 @@ def test_an_approval_wait_is_its_own_part_of_the_breakdown():
     result = agent.process_turn("clean up", on_token=lambda t: None, approval=approve,
                                 emit=lambda e, p: events.append((e, p)))
     t = result.stats["timing"]
-    assert t["approval"] >= 0.3
+    assert t["approval"] >= 0.3 - TICK
     assert t["model"] < 0.2
     assert result.ttft < 0.2
     assert abs(t["queue"] + t["prep"] + t["model"] - result.ttft) < 0.01
     first = [p for e, p in events if e == "first_token"]
-    assert len(first) == 1 and first[0]["approval"] >= 0.3
+    assert len(first) == 1 and first[0]["approval"] >= 0.3 - TICK
 
 
 def test_an_approval_the_setup_planner_raises_is_not_preparation_time(monkeypatch):
@@ -221,6 +224,6 @@ def test_an_approval_the_setup_planner_raises_is_not_preparation_time(monkeypatc
     result = agent.process_turn("set up the github mcp server", on_token=lambda t: None,
                                 approval=approve)
     t = result.stats["timing"]
-    assert t["approval"] >= 0.3 and t["prep"] < 0.2
+    assert t["approval"] >= 0.3 - TICK and t["prep"] < 0.2
     assert result.ttft < 0.3
     assert abs(t["queue"] + t["prep"] + t["model"] - result.ttft) < 0.01
