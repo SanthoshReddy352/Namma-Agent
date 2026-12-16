@@ -1603,6 +1603,31 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
         url = str(((cfg.get("browser") or {}).get("cloud") or {}).get("cdp_url") or "")
         return {"on": lab.enabled("cloud_browser", cfg), "configured": bool(url), **get_live().state()}
 
+    @app.post("/api/browser/open")
+    def browser_open(body: dict):
+        """Open a page in the agent's own browser (BUG-38/39): Settings → Browser uses
+        it so the user can sign in to sites there through the live view, even when
+        the browser runs hidden."""
+        from namma_agent.core.cloud_browser import get_live
+        from namma_agent.tools import browser as _browser
+        url = str(body.get("url") or "").strip() or "about:blank"
+        if url != "about:blank":
+            if not url.startswith(("http://", "https://")):
+                url = "https://" + url
+            if not re.match(r"^https?://[\w.\-\[\]:]+(:\d+)?(/.*)?$", url):
+                raise HTTPException(status_code=400, detail="Give a web address like swiggy.com")
+        if _browser._engine() != "playwright":  # noqa: SLF001
+            raise HTTPException(status_code=409, detail=(
+                "The agent's browser needs Playwright: pip install playwright, then "
+                "playwright install chromium."))
+        try:
+            ctrl = _browser._get_controller()  # noqa: SLF001
+            info = ctrl.open_url(url)
+        except Exception as exc:  # noqa: BLE001
+            raise HTTPException(status_code=502, detail=f"The agent's browser didn't open: {exc}") from exc
+        return {**get_live().state(), "ok": True, "url": info.get("url") or url,
+                "title": info.get("title") or "", "note": getattr(ctrl, "fallback_note", "") or ""}
+
     @app.post("/api/cloud-browser")
     def cloud_browser_set(body: dict):
         """Save the cloud browser's CDP address (on the agent's own server: 127.0.0.1)."""
@@ -3198,22 +3223,19 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
                     if principal.get("kind") == "device" and isinstance(msg.get("status"), dict):
                         _mesh_status(principal, msg.get("label"), msg["status"])
                 elif mtype == "browser_watch":
-                    # Phase 24.4 (Lab: cloud_browser): live frames of the agent's browser.
-                    from namma_agent.core import lab
+                    # Live frames of the agent's browser (24.4). Not Lab-gated since
+                    # BUG-39: it is how you sign in to the agent's browser on this
+                    # computer while it runs hidden. Lab only adds the server browser.
                     from namma_agent.core.cloud_browser import get_live
-                    if lab.enabled("cloud_browser"):
-                        st = get_live().watch(str(id(conn)), push if msg.get("on") else None)
-                        push({"type": "browser_state", **st})
+                    st = get_live().watch(str(id(conn)), push if msg.get("on") else None)
+                    push({"type": "browser_state", **st})
                 elif mtype == "browser_takeover":
-                    from namma_agent.core import lab
                     from namma_agent.core.cloud_browser import get_live
-                    if lab.enabled("cloud_browser"):
-                        who = "your phone" if principal.get("kind") == "device" else "you"
-                        push({"type": "browser_state", **get_live().takeover(bool(msg.get("on")), who)})
+                    who = "your phone" if principal.get("kind") == "device" else "you"
+                    push({"type": "browser_state", **get_live().takeover(bool(msg.get("on")), who)})
                 elif mtype == "browser_input":
-                    from namma_agent.core import lab
                     from namma_agent.core.cloud_browser import get_live
-                    if lab.enabled("cloud_browser") and isinstance(msg.get("event"), dict):
+                    if isinstance(msg.get("event"), dict):
                         res = await asyncio.to_thread(get_live().send_input, msg["event"])
                         if not res.get("ok"):
                             push({"type": "browser_input_error", "error": res.get("error")})

@@ -1,9 +1,12 @@
-"""Phase 24.4 (Lab: cloud_browser): ``browser_hand_over`` — ask the user to take the
-agent's browser for one step (a sign-in, a captcha, a code the agent must not see),
-then carry on once they hand it back."""
+"""``browser_hand_over`` — ask the user to take the agent's browser for one step (a
+sign-in, a captcha, a code the agent must not see), then carry on once they hand it back.
+
+Built in Phase 24.4 for the Lab cloud browser; since 2026-12-16 (BUG-39) it works for
+the browser on this computer too, Lab or not: it is the only way to sign in to the
+agent's own browser while it runs hidden. The Lab switch now only decides whether the
+agent drives a browser on the user's server."""
 from __future__ import annotations
 
-from namma_agent.core import lab
 from namma_agent.core.cloud_browser import get_live
 from namma_agent.core.tools import ToolRegistry, ToolResult
 
@@ -35,4 +38,4 @@ def register(registry: ToolRegistry) -> None:
             "reason": {"type": "string", "description": "What the user should do, in a few words."},
             "minutes": {"type": "number", "description": "How long to wait (default 5, at most 10)."}},
          "required": ["reason"]},
-        lab.guard("cloud_browser", _hand_over), category="browser", requires=lab.requires("cloud_browser"))
+        _hand_over, category="browser")

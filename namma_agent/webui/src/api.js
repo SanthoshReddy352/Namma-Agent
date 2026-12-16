@@ -119,6 +119,8 @@ export const saveLab = (body) => cjson("/api/lab", body);
 export const fetchMesh = () => j("/api/mesh");
 export const fetchCloudBrowser = () => j("/api/cloud-browser");
 export const saveCloudBrowser = (cdp_url) => cjson("/api/cloud-browser", { cdp_url });
+// BUG-38/39: open a page in the agent's own browser (to sign in there via the live view).
+export const openAgentBrowser = (url) => cjson("/api/browser/open", { url });
 export const fetchMailbox = () => j("/api/mailbox");
 export const fetchOpenCommerce = () => j("/api/open-commerce");
 export const saveOpenCommerce = (body) => cjson("/api/open-commerce", body);

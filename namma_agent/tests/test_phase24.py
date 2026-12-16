@@ -421,14 +421,14 @@ def test_watching_starts_and_stops_the_frame_feed():
     assert ctrl.idle_hooks == []
 
 
-def test_the_hand_over_tool_is_lab_gated(monkeypatch):
+def test_the_hand_over_tool_works_without_the_lab_switch(monkeypatch):
+    # BUG-39: it is how the user signs in to the agent's own browser on this computer,
+    # so it no longer waits for Lab → Cloud browser (which only adds the server browser).
     from namma_agent.core import cloud_browser
     from namma_agent.tools import cloud_browser as tools
     reg = ToolRegistry()
     tools.register(reg)
-    assert "browser_hand_over" not in {d["name"] for d in reg.definitions()}
-    assert not reg.execute("browser_hand_over", {"reason": "x"}).ok
-    _lab_on("cloud_browser")
+    assert "browser_hand_over" in {d["name"] for d in reg.definitions()}
     calls = []
 
     class Live:
@@ -451,7 +451,7 @@ def test_the_cloud_address_is_used_only_with_the_lab_switch_on():
     assert cloud_cdp_url() == "http://127.0.0.1:9222"
 
 
-def test_cloud_browser_routes_and_socket_messages_are_gated(tmp_path, monkeypatch):
+def test_cloud_browser_routes_and_the_live_view_without_lab(tmp_path, monkeypatch):
     from namma_agent.core import cloud_browser
     from namma_agent.core.devices import DeviceStore
     from namma_agent.tests.test_gateway import _client
@@ -465,11 +465,7 @@ def test_cloud_browser_routes_and_socket_messages_are_gated(tmp_path, monkeypatc
         assert r["configured"] and r["on"] is False
         with client.websocket_connect("/ws") as ws:
             assert ws.receive_json()["type"] == "hello"
-            ws.send_json({"type": "browser_takeover", "on": True})     # Lab off: ignored
-            ws.send_json({"type": "ping"})
-            assert ws.receive_json()["type"] == "pong"
-            assert ctrl.user_control is False
-            _lab_on("cloud_browser")
+            # BUG-39: take over and type work with Lab off — the browser on this computer.
             ws.send_json({"type": "browser_takeover", "on": True})
             msgs = [ws.receive_json() for _ in range(2)]
             assert {m["type"] for m in msgs} >= {"browser_state"} and ctrl.user_control is True

@@ -79,6 +79,15 @@ def _get_controller():
                 old.close()
             except Exception:  # noqa: BLE001
                 pass
+        elif (_controller is not None and getattr(_controller, "fallback_note", "")
+              and not getattr(_controller, "user_control", False) and not _controller.profile_busy()):
+            # BUG-38: the blank fallback browser was only standing in while the user's
+            # profile was busy. It's free now, so go back to it (and its sign-ins).
+            old, _controller = _controller, None
+            try:
+                old.close()
+            except Exception:  # noqa: BLE001
+                pass
         if _controller is None:
             from namma_agent.config import load_config
             from namma_agent.core.browser_controller import BrowserController
@@ -197,6 +206,14 @@ def _page_url() -> str:
     return ctrl.current_url() if ctrl is not None else ""
 
 
+def _fallback_note() -> str:
+    """BUG-38: say so when this is the blank fallback browser, not the user's profile."""
+    with _controller_lock:
+        ctrl = _controller
+    note = getattr(ctrl, "fallback_note", "") if ctrl is not None else ""
+    return f"\n\nNOTE (tell the user): {note}" if note else ""
+
+
 def _needs_controller() -> Optional[ToolResult]:
     if _engine() != "playwright":
         return ToolResult(ok=False, content="", error=(
@@ -218,7 +235,7 @@ def _browser_goto(args: dict) -> ToolResult:
     except Exception as exc:  # noqa: BLE001
         return ToolResult(ok=False, content="", error=f"couldn't open {url}: {exc}")
     return ToolResult(ok=True, content=f"Opened {info.get('title') or url} ({info.get('url')}). "
-                      "Use browser_read to see the page.", data=info)
+                      "Use browser_read to see the page." + _fallback_note(), data=info)
 
 
 def _browser_read(args: dict) -> ToolResult:
@@ -228,14 +245,31 @@ def _browser_read(args: dict) -> ToolResult:
         info = _get_controller().read(int(args.get("max_chars") or 8000))
     except Exception as exc:  # noqa: BLE001
         return ToolResult(ok=False, content="", error=f"couldn't read the page: {exc}")
-    fields = "\n".join(
-        f"- {f.get('tag')}{('[' + f['type'] + ']') if f.get('type') else ''} "
-        f"{f.get('label') or f.get('name') or f.get('id')!r} selector={f.get('selector') or '?'}"
-        for f in info.get("fields") or [])
+    fields = "\n".join(_field_lines(info.get("fields") or []))
     body = (f"{info.get('title')}\nURL: {info.get('url')}\n\n{info.get('text')}"
             + ("\n[…truncated]" if info.get("truncated") else "")
-            + (f"\n\nFORM FIELDS:\n{fields}" if fields else ""))
+            + (f"\n\nFORM FIELDS:\n{fields}" if fields else "")
+            + _fallback_note())
     return ToolResult(ok=True, content=body, data={"url": info.get("url")})
+
+
+def _field_lines(fields: list, limit: int = 40) -> list[str]:
+    """The page's form fields the model can actually use. A control with no label,
+    name, id or selector can't be clicked or filled, so listing it only buried the
+    useful ones (a Swiggy page listed ~40 `button[submit] '' selector=?`). Ones with
+    a label but no selector are clicked by their text."""
+    out = []
+    for f in fields:
+        name = f.get("label") or f.get("name") or f.get("id") or ""
+        sel = f.get("selector") or ""
+        if not name and not sel:
+            continue
+        kind = f"{f.get('tag')}{('[' + f['type'] + ']') if f.get('type') else ''}"
+        how = f"selector={sel}" if sel else "click by its text"
+        out.append(f"- {kind} {name!r} {how}")
+    if len(out) > limit:
+        out = out[:limit] + [f"- …and {len(out) - limit} more"]
+    return out
 
 
 def _browser_click(args: dict) -> ToolResult:

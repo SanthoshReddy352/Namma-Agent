@@ -4,7 +4,7 @@ import { Section, Field, Input, Select, Toggle } from "./shared.jsx";
 import { useEffect, useState } from "react";
 import { Skeleton } from "../ui/index.js";
 import { setVoicePrefs, speak, voiceStatus } from "../../voice.js";
-import { fetchAutostart, setAutostart } from "../../api.js";
+import { fetchAutostart, openAgentBrowser, setAutostart } from "../../api.js";
 
 // Phase 9: voice uses the operating system's own speech engines (Windows
 // SAPI voices + dictation, macOS `say`, espeak-ng), with the browser's Web
@@ -185,6 +185,43 @@ export function BrowserTab({ form }) {
       <Toggle label="Open videos fullscreen" checked={!!cur("browser.fullscreen", true)} onChange={(v) => setC("browser.fullscreen", v)} />
       <Toggle label="Headless (no visible window)" checked={!!cur("browser.headless", false)} onChange={(v) => setC("browser.headless", v)} />
       <Toggle label="Identify as an AI agent to websites (some sites block agents; videos may not play)" checked={!!cur("browser.identify_as_agent", false)} onChange={(v) => setC("browser.identify_as_agent", v)} />
+      <AgentSignIn />
     </Section>
+  );
+}
+
+// The agent works in its own browser, not yours, so sign in to sites there once. It
+// opens in the live view (Take over, sign in, Hand back), so this works even when the
+// browser runs hidden.
+export function AgentSignIn() {
+  const [site, setSite] = useState("");
+  const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+  const open = (e) => {
+    e?.preventDefault();
+    setBusy(true);
+    setMsg("Opening the agent's browser…");
+    openAgentBrowser(site.trim()).then((d) => {
+      setBusy(false);
+      if (!d || !d.ok) { setMsg((d && d.detail) || "The agent's browser didn't open."); return; }
+      setMsg(d.note || "Open in the live view: press Take over, sign in, then Hand back.");
+      window.dispatchEvent(new CustomEvent("namma-open-live-browser"));
+    });
+  };
+  return (
+    <form onSubmit={open} className="flex flex-col gap-1.5 pt-2" aria-label="Sign in to sites in the agent's browser">
+      <span className="text-sm font-medium text-fg">Sign in to sites in the agent's browser</span>
+      <span className="text-xs text-fg-subtle">
+        The agent shops, books and fills forms in its own browser, not yours. Sign in there once and it stays signed in.
+      </span>
+      <div className="flex gap-2">
+        <input value={site} onChange={(e) => setSite(e.target.value)} aria-label="Site to sign in to"
+               placeholder="swiggy.com"
+               className="flex-1 rounded-lg border border-border bg-bg px-3 py-1.5 text-sm outline-none focus:border-accent" />
+        <button type="submit" disabled={busy}
+                className="rounded-lg bg-accent px-3 py-1.5 text-sm font-medium text-accent-fg disabled:opacity-60">Open</button>
+      </div>
+      {msg && <p className="text-xs text-fg-subtle" role="status">{msg}</p>}
+    </form>
   );
 }

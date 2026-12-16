@@ -1,4 +1,5 @@
-// Phase 24.4 (Lab: cloud browser): the agent's browser, live, with Take over / Hand back.
+// The agent's browser, live, with Take over / Hand back (Phase 24.4; not Lab-only since
+// BUG-39 — the browser on this computer can be signed in to this way while hidden).
 // Frames arrive as JPEG over the socket only while this panel is open. While you have
 // control, your clicks, scrolls and keys go to the page; the agent waits.
 

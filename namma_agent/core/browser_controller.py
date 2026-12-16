@@ -20,6 +20,7 @@ and the browser tools then degrade to the stdlib ``webbrowser`` path.
 """
 from __future__ import annotations
 
+import os
 import platform
 import queue
 import shutil
@@ -168,6 +169,9 @@ class BrowserController:
         self.user_control_reason = ""
         # Called with the page while no command is waiting (keeps CDP events flowing).
         self.idle_hooks: list[Callable[[Any], None]] = []
+        # BUG-38: why this is the blank fallback browser instead of the user's profile
+        # ("" when it isn't). The browser tools pass it on, so the agent can say so.
+        self.fallback_note = ""
         self.headless = headless
         self.preferred = (preferred or "auto").lower()
         self.use_system_profile = use_system_profile
@@ -235,6 +239,51 @@ class BrowserController:
         return str(dedicated)
 
     @staticmethod
+    def profile_in_use(user_data_dir) -> bool:
+        """True while another Chromium (a second agent on this computer, or a browser
+        window the user opened on it) holds this user-data-dir. Launching on it then
+        fails, and before BUG-38 the agent quietly fell back to a blank browser."""
+        d = Path(user_data_dir).expanduser()
+        if os.name == "nt":
+            lock = d / "lockfile"            # held open exclusively while Chrome runs
+            if not lock.exists():
+                return False
+            try:
+                fd = os.open(str(lock), os.O_RDWR)
+            except PermissionError:
+                return True
+            except OSError:
+                return False
+            os.close(fd)
+            return False
+        lock = d / "SingletonLock"           # a symlink to "host-pid"
+        try:
+            target = os.readlink(lock)
+        except OSError:
+            return False
+        try:
+            pid = int(str(target).rsplit("-", 1)[-1])
+            os.kill(pid, 0)
+        except (ValueError, ProcessLookupError):
+            return False
+        except PermissionError:
+            return True
+        return True
+
+    def profile_busy(self) -> bool:
+        """Is the profile this controller would launch on (not the fallback) in use?"""
+        if self.cdp_url:
+            return False
+        try:
+            browser_id = self._resolve_browser()
+        except Exception:  # noqa: BLE001
+            return False
+        if browser_id == "firefox":
+            return False
+        d = Path(self.profile_dir).expanduser().with_name(Path(self.profile_dir).name + f"-{browser_id}")
+        return self.profile_in_use(d)
+
+    @staticmethod
     def _copy_profile(src: Path, dst: Path) -> None:
         try:
             ls = src / "Local State"
@@ -296,6 +345,10 @@ class BrowserController:
                 raise
             logger.warning("[browser] %s context died on probe (%s); recovering on bundled Chromium",
                            self.active_browser, exc)
+            self.fallback_note = (
+                f"Your usual browser ({self.active_browser}) closed as it started, so this is a "
+                "blank built-in browser without your sign-ins. That usually means the same "
+                "browser profile is open somewhere else.")
             try:
                 context.close()
             except Exception:  # noqa: BLE001
@@ -399,6 +452,17 @@ class BrowserController:
             self.active_browser = "firefox"
             return ctx
 
+        if self.profile_in_use(user_data_dir):
+            logger.warning("[browser] %s profile %s is open in another process; using bundled Chromium",
+                           browser_id, user_data_dir)
+            self.fallback_note = (
+                f"The agent's {browser_id} profile ({user_data_dir}) is already open in another "
+                "program — usually a second Namma Agent on this computer, or a browser window "
+                "opened on that profile. So this is a blank built-in browser without your "
+                "sign-ins. Close the other one and try again; the agent goes back to your "
+                "profile once it is free.")
+            return self._launch_bundled(pw)
+
         exe = self._resolve_executable(browser_id)
         opts = {}
         if exe:
@@ -411,11 +475,16 @@ class BrowserController:
                 args=self._chromium_args(), ignore_default_args=["--enable-automation"], **opts,
             )
             self.active_browser = f"{browser_id}{' (real)' if exe else ''}"
+            self.fallback_note = ""
             self._finish_context(ctx)
             return ctx
         except Exception as exc:  # noqa: BLE001
             logger.warning("[browser] %s launch failed (%s); falling back to bundled Chromium",
                            browser_id, exc)
+            first = str(exc).strip().splitlines()[0][:160] if str(exc).strip() else type(exc).__name__
+            self.fallback_note = (
+                f"Your usual browser ({browser_id}) didn't start ({first}), so this is a blank "
+                "built-in browser without your sign-ins.")
 
         return self._launch_bundled(pw)
 

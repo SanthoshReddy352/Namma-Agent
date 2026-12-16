@@ -351,6 +351,14 @@ def has_inline_visual(text: str) -> bool:
 _DOWNLOAD_LINK_RE = re.compile(r"\s*·\s*\[⬇[^\]]*\]\([^)]*\)")
 
 
+def _is_own_media(url) -> bool:
+    """Only a file this app made and serves (a diagram, image, simulation or document
+    under ``/api/media/``) is shown in the reply. The browser tools also return a
+    ``url`` — the page they are on — and taking that for media pasted the whole page
+    read into the answer (owner report 2026-12-16, a Swiggy page dump)."""
+    return isinstance(url, str) and url.startswith("/api/media/")
+
+
 def surface_media(md: str) -> str:
     return _DOWNLOAD_LINK_RE.sub("", (md or "").strip()).strip()
 
@@ -1848,7 +1856,7 @@ class Agent:
                 # page's `url`, which this media path took for a generated artifact
                 # and pasted the whole flagged page into the reply (2026-11-30).
                 if result.ok and isinstance(data, dict) and not data.get("flagged"):
-                    if data.get("url") and not _have(data["url"]):
+                    if _is_own_media(data.get("url")) and not _have(data["url"]):
                         media_md = surface_media(result.as_message_content())
                     # A diagram that couldn't be rendered to an image degrades to an
                     # inline text outline — surface it the same way so the visual

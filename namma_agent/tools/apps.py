@@ -115,9 +115,11 @@ def _list_open_apps(_args: dict) -> ToolResult:
 
 def register(registry: ToolRegistry) -> None:
     registry.register("open_app",
-        "Open a desktop app, file, folder, or URL. Verifies the app actually started "
-        "and tracks it; if it's already running it says so. Use this to (re)open a "
-        "closed app — it relaunches when not running.", {
+        "Open a desktop app, file, folder, or URL for the user to look at. Verifies the "
+        "app actually started and tracks it; if it's already running it says so. Use "
+        "this to (re)open a closed app — it relaunches when not running. A URL opens in "
+        "the user's own browser, which you can't read or drive: to do something on a "
+        "website use browser_goto instead.", {
             "type": "object",
             "properties": {"target": {"type": "string", "description": "app name, file path, or URL"}},
             "required": ["target"],
