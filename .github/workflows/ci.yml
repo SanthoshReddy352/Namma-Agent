@@ -96,7 +96,7 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v6
-      - run: chmod +x gradlew && ./gradlew --no-daemon testFullDebugUnitTest testPlayDebugUnitTest assembleFullDebug assemblePlayDebug
+      - run: chmod +x gradlew && ./gradlew --no-daemon -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" testFullDebugUnitTest testPlayDebugUnitTest assembleFullDebug assemblePlayDebug   # 2g (gradle.properties) ran D8 out of heap on AGP 9.5
       - name: Screen screenshots
         if: always()
         uses: actions/upload-artifact@v7

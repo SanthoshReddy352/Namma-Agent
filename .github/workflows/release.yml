@@ -262,13 +262,13 @@ jobs:
       - name: Unit + screen tests
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon testFullDebugUnitTest testPlayDebugUnitTest
+          ./gradlew --no-daemon -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" testFullDebugUnitTest testPlayDebugUnitTest
 
       # Phase 21.4: the GitHub/winget APK is the `full` build (hands mode, Shizuku, SMS);
       # the `play` build is an AAB for the Play Store, uploaded there by hand.
       - name: Build the release APK (full) and the Play bundle
         run: |
-          ./gradlew --no-daemon assembleFullRelease bundlePlayRelease -PnammaVersion=${{ steps.ver.outputs.version }}
+          ./gradlew --no-daemon -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" assembleFullRelease bundlePlayRelease -PnammaVersion=${{ steps.ver.outputs.version }}
           mkdir -p dist play
           cp app/build/outputs/apk/full/release/app-full-release.apk "dist/NammaAgent-${{ steps.ver.outputs.version }}.apk"
           cp app/build/outputs/bundle/playRelease/app-play-release.aab "play/NammaAgent-${{ steps.ver.outputs.version }}-play.aab"
