@@ -195,6 +195,14 @@ export function ApprovalPreview({ preview }) {
       </div>
     );
   }
+  if (preview.kind === "target") {
+    // The element a click by ref lands on, with the item it belongs to.
+    return (
+      <div className="mt-1.5 rounded-lg border border-border bg-surface px-2.5 py-2 text-xs" aria-label="What I'm about to click">
+        <div className="text-fg break-all">{preview.text}</div>
+      </div>
+    );
+  }
   if (preview.kind === "desktop") {
     // Phase 24.6: one click or keystroke in another app's window.
     return (
@@ -372,9 +380,10 @@ function ApprovalCard({ item, onApprove }) {
               Allow once
             </button>
             {!item.warning && <button onClick={() => onApprove?.(item.id, true, "session")}
-                    title="Don't ask again for this tool for the rest of this chat"
+                    title={item.session_label ? "Don't ask again for this app for the rest of this chat (sends, deletes and payments still ask)"
+                                              : "Don't ask again for this tool for the rest of this chat"}
                     className="px-3 py-1 rounded-md border border-brand/60 text-brand-deep dark:text-brand hover:bg-accent-wash text-sm font-medium">
-              Allow for session
+              {item.session_label || "Allow for session"}
             </button>}
             <button onClick={() => onApprove?.(item.id, false, "once")}
                     className="px-3 py-1 rounded-md text-fg-soft border border-border hover:bg-surface-hover text-sm">

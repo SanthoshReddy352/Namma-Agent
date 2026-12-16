@@ -16,6 +16,7 @@ os.environ["NAMMA_WHATSAPP_SESSION"] = os.path.join(os.environ["NAMMA_DATA_DIR"]
 # The vault and .env too: a file vault in the throwaway dir (never the OS
 # credential store the real app uses), and a throwaway .env.
 os.environ["NAMMA_VAULT_BACKEND"] = "file"
+os.environ["NAMMA_DESKTOP_BORDER"] = "0"   # desktop use: no border window during tests
 os.environ["NAMMA_ENV_FILE"] = os.path.join(os.environ["NAMMA_DATA_DIR"], ".env")
 
 

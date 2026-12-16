@@ -2886,6 +2886,17 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
     from namma_agent.core.cloud_browser import get_live as _get_live
     _get_live().set_publisher(publish)
 
+    # Desktop use: Esc twice on the keyboard stops every running turn, like Stop.
+    def _desktop_stop() -> None:
+        running = list(cancel_flags.values())
+        for f in running:
+            f["stop"] = True
+        publish({"type": "stopped", "session_id": None, "running": bool(running)})
+        publish({"type": "notice", "session_id": None,
+                 "text": "Stopped: you pressed Esc twice while I was using the computer."})
+    from namma_agent.core import desktop_screen as _desktop_screen
+    _desktop_screen.on_stop(_desktop_stop)
+
     def sink(event: str, payload: dict):
         publish({"type": event, **payload})
 
@@ -2924,6 +2935,15 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
             tool_obj = service.registry.get(tool) if getattr(service, "registry", None) else None
             preview = preview_of(tool_obj, args)
             typed: dict = {}
+            # "Allow for this chat" covers a tool, or one scope of it (desktop: one app).
+            scope_fn = getattr(tool_obj, "session_scope", None)
+            scope = None
+            if callable(scope_fn):
+                try:
+                    scope = str(scope_fn(args) or "")
+                except Exception:  # noqa: BLE001 — unknown: ask every time
+                    scope = ""
+            allow_key = tool if scope is None else (f"{tool}@{scope}" if scope else "")
 
             def card(extra: dict) -> dict:
                 aid = str(next(counter))
@@ -2932,7 +2952,9 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
                 item = {"type": "approval_request", "id": aid, "tool": tool,
                         "args": args, "session_id": session_id,
                         "reason": current_ask_reason(),
-                        "warning": not session_allow_ok(), **extra}
+                        "warning": not session_allow_ok() or not allow_key, **extra}
+                if scope:
+                    item["session_label"] = f"Allow {scope} for this chat"
                 if preview:
                     item["preview"] = preview
                 if tool == "card_checkout":
@@ -2965,7 +2987,7 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
                 return signed
             # Already approved for the whole session? Run it without prompting —
             # unless the gate asks because a target came from untrusted content.
-            if tool in session_allow.get(session_id, set()) and session_allow_ok():
+            if allow_key and allow_key in session_allow.get(session_id, set()) and session_allow_ok():
                 return True
             resp = card({})
             if resp is None:
@@ -2973,8 +2995,8 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
             # The client answers with {approved, scope}: scope "session" remembers
             # the tool so later calls in this chat skip the prompt.
             approved = bool(resp.get("approved"))
-            if approved and resp.get("scope") == "session" and session_allow_ok():
-                session_allow.setdefault(session_id, set()).add(tool)
+            if approved and resp.get("scope") == "session" and session_allow_ok() and allow_key:
+                session_allow.setdefault(session_id, set()).add(allow_key)
             return approved
         return approval
 

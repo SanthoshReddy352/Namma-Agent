@@ -27,12 +27,6 @@ FEATURES: dict[str, tuple[str, str, str]] = {
         "better moment.",
         "phone",
     ),
-    "desktop_control": (
-        "Desktop control",
-        "Read and use other apps' windows on this computer through the "
-        "accessibility tree. Every click and keystroke asks first.",
-        "desktop",
-    ),
     "cloud_browser": (
         "Cloud browser",
         "A browser on your own server that you can watch live and take over from "

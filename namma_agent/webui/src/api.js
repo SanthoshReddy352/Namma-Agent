@@ -1052,7 +1052,9 @@ export function useNammaAgent() {
                                         // Phase 23: signed on the phone; a dry-run preview
                                         signed: !!msg.signed, preview: msg.preview || null,
                                         // Phase 23.4 (Nod-style): the card takes the security code
-                                        needsCvc: !!msg.needs_cvc }],
+                                        needsCvc: !!msg.needs_cvc,
+                                        // desktop use: "Allow notepad for this chat"
+                                        session_label: msg.session_label || "" }],
           status: "thinking",
         }));
         playSound("approval");

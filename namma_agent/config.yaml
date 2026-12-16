@@ -578,7 +578,6 @@ lab:
   features:
     mesh: false             # pick the device each step runs on
     situation: false        # the phone's one-line situation summary feeds nudge timing
-    desktop_control: false  # other apps' windows through the accessibility tree
     cloud_browser: false    # a browser on your own server, watch live and take over
     shadow_display: false   # (phone) apps on a hidden second screen, needs Shizuku
     mailbox: false          # an address you forward receipts and tickets to

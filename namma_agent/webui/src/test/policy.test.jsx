@@ -91,6 +91,18 @@ describe("tool steps", () => {
     expect(onApprove).toHaveBeenCalledWith("7", false, "once");
   });
 
+  it("a desktop card allows one app for the chat and says what a click lands on", () => {
+    const onApprove = vi.fn();
+    render(<StepList onApprove={onApprove} items={[
+      { kind: "approval", id: "9", tool: "desktop_point", args: {}, reason: "", session_label: "Allow notepad for this chat",
+        preview: { kind: "desktop", text: "Click the Save button", window: "Untitled - Notepad" } },
+      { kind: "approval", id: "10", tool: "browser_click", args: { ref: "e12" }, reason: "",
+        preview: { kind: "target", text: 'Click button "Add to cart" (for Cetaphil · ₹326)' } }]} />);
+    fireEvent.click(screen.getByText("Allow notepad for this chat"));
+    expect(onApprove).toHaveBeenCalledWith("9", true, "session");
+    expect(screen.getByText('Click button "Add to cart" (for Cetaphil · ₹326)')).toBeTruthy();
+  });
+
   it("a plain approval card keeps 'Allow for session'", () => {
     render(<StepList items={[{ kind: "approval", id: "8", tool: "write_file", args: {},
       reason: "Tools that change things outside the chat ask first." }]} />);

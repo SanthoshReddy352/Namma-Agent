@@ -266,7 +266,7 @@ def _fake_uia(monkeypatch, answers):
     return calls
 
 
-def test_desktop_tools_are_lab_gated_ask_first_and_show_the_action(monkeypatch):
+def test_desktop_tools_work_without_lab_ask_first_and_show_the_action(monkeypatch):
     from namma_agent.tools import desktop_control as tools
     calls = _fake_uia(monkeypatch, [
         {"ok": True, "windows": [{"handle": 42, "title": "Untitled - Notepad", "app": "notepad"}]},
@@ -277,9 +277,7 @@ def test_desktop_tools_are_lab_gated_ask_first_and_show_the_action(monkeypatch):
     ])
     reg = ToolRegistry()
     tools.register(reg)
-    assert not {"desktop_windows", "desktop_ui_tree", "desktop_ui_act"} & {d["name"] for d in reg.definitions()}
-    assert not reg.execute("desktop_windows", {}).ok and calls == []
-    _lab_on("desktop_control")
+    # Desktop use v2 (2026-12-17): on without the Lab switch.
     assert {"desktop_windows", "desktop_ui_tree", "desktop_ui_act"} <= {d["name"] for d in reg.definitions()}
     act = reg.get("desktop_ui_act")
     assert act.destructive and not reg.get("desktop_ui_tree").destructive

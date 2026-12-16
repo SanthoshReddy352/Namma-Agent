@@ -53,6 +53,10 @@ class Tool:
     # Phase 23.6: what the approval card shows before a browser submit ("this is the
     # form I'm about to submit"); returns a dict or None.
     preview: Optional[Callable[[dict], Any]] = None
+    # "Allow for this chat" normally covers the whole tool. A tool with a scope
+    # covers one part of it per answer (desktop actions: one app); "" means this
+    # call can't be covered (a send, a delete) and always asks.
+    session_scope: Optional[Callable[[dict], str]] = None
 
     def unavailable_reason(self) -> str:
         if self.requires is None:

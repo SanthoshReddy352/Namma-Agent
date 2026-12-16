@@ -456,6 +456,22 @@ def secure_fill(page, selector: str, value: str, vault: Optional[Vault] = None) 
     """Fill ``selector`` on ``page`` with ``value``; a vault handle is resolved here,
     after the gate, with domain binding and the top-frame rule. Returns what
     happened, never the secret."""
+    from namma_agent.core.page_snapshot import in_frame, ref_of
+    if ref_of(selector):
+        # A ref from browser_read: page-wide, so say which frame it is in from the
+        # ref itself (``f1e3`` is inside an embedded frame) — the top-frame rule
+        # for vault values must hold for refs too.
+        loc = page.locator(selector)
+        if loc.count() == 0:
+            raise LookupError(f"{ref_of(selector)} isn't on the page any more; call browser_read again")
+        in_top = not in_frame(selector)
+        if is_handle(value):
+            v = vault or get_vault()
+            secret = v.resolve(value, page.url, top_frame=in_top)
+            loc.first.fill(secret)
+            return {"filled": selector, "from": value.split("#")[0], "url": page.url}
+        loc.first.fill(value)
+        return {"filled": selector, "url": page.url, **({"frame": True} if not in_top else {})}
     loc = page.main_frame.locator(selector)
     in_top = loc.count() > 0
     if not in_top:

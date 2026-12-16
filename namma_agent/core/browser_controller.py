@@ -639,25 +639,94 @@ class BrowserController:
         except Exception:  # noqa: BLE001
             return ""
 
-    def read(self, max_chars: int = 8000) -> dict:
+    def _snapshot(self, page) -> str:
+        """The page as a tree with a ref on each element, private values hidden
+        (core/page_snapshot.py). Runs on the browser thread."""
+        from namma_agent.core import page_snapshot as ps
+        from namma_agent.core.secrets import redact
+
+        def sensitive(ref: str):
+            try:
+                return bool(page.locator(f"aria-ref={ref}").evaluate(ps.SENSITIVE_JS, timeout=2_000))
+            except Exception:  # noqa: BLE001 — can't tell: hide it
+                return None
+        raw = page.aria_snapshot(mode="ai")
+        snap = redact(ps.mask_values(raw, sensitive))
+        self.last_snapshot = snap
+        return snap
+
+    def read(self, max_chars: int = 12000, find: str = "") -> dict:
         def _do(page):
-            text = page.evaluate("() => document.body ? document.body.innerText : ''") or ""
-            fields = page.evaluate(_FIELDS_JS) or []
-            return {"title": page.title(), "url": page.url, "text": text[:max_chars],
-                    "truncated": len(text) > max_chars, "fields": fields[:60]}
+            from namma_agent.core import page_snapshot as ps
+            try:
+                snap = self._snapshot(page)
+            except Exception as exc:  # noqa: BLE001 — older Playwright: the text read
+                logger.info("[browser] tree read failed (%s); reading text", exc)
+                text = page.evaluate("() => document.body ? document.body.innerText : ''") or ""
+                fields = page.evaluate(_FIELDS_JS) or []
+                return {"title": page.title(), "url": page.url, "text": text[:max_chars],
+                        "truncated": len(text) > max_chars, "fields": fields[:60]}
+            body, truncated = ps.render(snap, find=find, max_chars=max_chars)
+            return {"title": page.title(), "url": page.url, "tree": body, "truncated": truncated}
         return self._call(_do)
 
-    def click(self, selector: str = "", text: str = "") -> dict:
+    def describe_ref(self, ref: str) -> str:
+        """'button "Add to cart"' (for "Cetaphil … · ₹326") from the last read, or ""."""
+        from namma_agent.core import page_snapshot as ps
+        snap = getattr(self, "last_snapshot", "") or ""
+        what = ps.names(snap).get(ref, "")
+        if not what:
+            return ""
+        ctx = ps.context_of(snap, ref)
+        return f"{what} (for {ctx})" if ctx else what
+
+    @staticmethod
+    def _locate(page, selector: str = "", text: str = "", ref: str = ""):
+        from namma_agent.core import page_snapshot as ps
+        if ref:
+            return page.locator(ps.ref_selector(ref))
+        frame = page.main_frame
+        return frame.locator(selector) if selector else frame.get_by_text(text, exact=False)
+
+    def click(self, selector: str = "", text: str = "", ref: str = "") -> dict:
         def _do(page):
-            frame = page.main_frame
-            loc = frame.locator(selector) if selector else frame.get_by_text(text, exact=False)
-            if loc.count() == 0:
-                raise LookupError(f"nothing matches {selector or text!r} on this page")
+            loc = self._locate(page, selector, text, ref)
+            try:
+                count = loc.count()
+            except Exception as exc:  # noqa: BLE001 — a ref from an older read
+                raise LookupError(f"{ref} isn't on the page any more; call browser_read again") from exc
+            if count == 0:
+                raise LookupError(f"nothing matches {ref or selector or text!r} on this page"
+                                  + ("; call browser_read again" if ref else ""))
+            # A link that opens a new tab (Amazon's product links do): open it in this
+            # tab instead, the one the agent reads and the user watches.
+            try:
+                href = loc.first.evaluate(
+                    "e => { const a = e.closest('a'); return a && a.target === '_blank' && "
+                    "/^https?:/.test(a.href) ? a.href : ''; }", timeout=2_000)
+            except Exception:  # noqa: BLE001
+                href = ""
+            if href:
+                page.goto(href, wait_until="domcontentloaded", timeout=_NAV_TIMEOUT)
+                return {"title": page.title(), "url": page.url}
+            before = list(page.context.pages)
             loc.first.click(timeout=10_000)
             try:
                 page.wait_for_load_state("domcontentloaded", timeout=8_000)
             except Exception:  # noqa: BLE001 — a click that doesn't navigate is fine
                 pass
+            # Anything else that opened a tab (a script's window.open): follow it here.
+            opened = [p for p in page.context.pages if p not in before]
+            if opened:
+                tab = opened[-1]
+                try:
+                    tab.wait_for_load_state("domcontentloaded", timeout=8_000)
+                except Exception:  # noqa: BLE001
+                    pass
+                url = tab.url
+                tab.close()
+                if url and url != "about:blank":
+                    page.goto(url, wait_until="domcontentloaded", timeout=_NAV_TIMEOUT)
             return {"title": page.title(), "url": page.url}
         return self._call(_do)
 
@@ -665,7 +734,7 @@ class BrowserController:
         from namma_agent.core.vault import secure_fill
         return self._call(lambda page: secure_fill(page, selector, value))
 
-    def form_preview(self, selector: str = "", text: str = "") -> Optional[dict]:
+    def form_preview(self, selector: str = "", text: str = "", ref: str = "") -> Optional[dict]:
         """Phase 23.6 dry run: the form a click would submit — its fields with what is
         in them now (secret fields masked) and where it posts — or None when the
         target isn't a submit control. Never starts the browser."""
@@ -673,8 +742,7 @@ class BrowserController:
             return None
 
         def _do(page):
-            frame = page.main_frame
-            loc = frame.locator(selector) if selector else frame.get_by_text(text, exact=False)
+            loc = self._locate(page, selector, text, ref)
             if loc.count() == 0:
                 return None
             info = loc.first.evaluate(_FORM_PREVIEW_JS)
