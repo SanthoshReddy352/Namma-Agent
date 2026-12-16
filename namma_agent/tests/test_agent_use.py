@@ -306,3 +306,17 @@ def test_find_with_many_words_falls_back_to_the_best_matches():
     blocks = ps.find_blocks(SHOP, "Cetaphil price discount")
     assert blocks and "Cetaphil" in blocks[0] and "[ref=e12]" in blocks[0]
     assert ps.find_blocks(SHOP, "sunscreen spf") == []
+
+
+def test_the_agent_uses_its_own_tools_before_clicking_apps():
+    from namma_agent.core.persona import _AGENT_PREAMBLE
+    from namma_agent.core.tools import ToolRegistry
+    from namma_agent.tools import desktop_control
+    text = " ".join(_AGENT_PREAMBLE.split())
+    first, browser, last = (text.index("an app's own tool or connector first"),
+                            text.index("then your own browser for websites"),
+                            text.index("clicking an app on screen only when neither can do it"))
+    assert first < browser < last
+    reg = ToolRegistry()
+    desktop_control.register(reg)
+    assert "no tool or connector of yours" in reg.get("desktop_windows").description

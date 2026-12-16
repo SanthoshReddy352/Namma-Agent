@@ -275,7 +275,9 @@ def register(registry: ToolRegistry) -> None:
     registry.register(
         "desktop_windows",
         "List the open windows on this computer (handle, title, app), to use another app. Then read "
-        "one with desktop_ui_tree, or look at it with desktop_screenshot.",
+        "one with desktop_ui_tree, or look at it with desktop_screenshot. Only when no tool or "
+        "connector of yours can do the job (messages, mail, calendar, files and websites have their "
+        "own tools).",
         {"type": "object", "properties": {}},
         _windows, category="desktop_ui", requires=needs)
     registry.register(
