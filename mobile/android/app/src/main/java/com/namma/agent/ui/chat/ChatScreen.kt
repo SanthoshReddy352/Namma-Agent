@@ -265,6 +265,7 @@ fun ChatScreen(
         "route" to { src -> com.namma.agent.ui.components.RouteCard(src) },
         "place" to { src -> com.namma.agent.ui.components.PlaceCard(src) },
         "payment" to { src -> com.namma.agent.ui.components.PaymentCard(src) },
+        "checkout" to { src -> com.namma.agent.ui.components.CheckoutCard(src) },
     )
 
     Box(Modifier.fillMaxSize()) {
@@ -347,7 +348,7 @@ fun ChatScreen(
             val dockPlan = if (todosFor != null && lastPrompt != null && todosFor == (lastPrompt.dbId ?: lastPrompt.id)) vm.todos.toList() else emptyList()
             AnimatedVisibility(dockRuns.isNotEmpty()) { RunsStrip(dockRuns, onCancel = { vm.cancelRun(it) }) }
             AnimatedVisibility(dockPlan.isNotEmpty()) { TodoStrip(dockPlan) }
-            vm.approvals.forEach { a -> ApprovalCard(a, onAnswer = { ok, session, sig -> vm.answerApproval(a, ok, session, sig) }) }
+            vm.approvals.forEach { a -> ApprovalCard(a, onAnswer = { ok, session, sig, cvc -> vm.answerApproval(a, ok, session, sig, cvc) }) }
             val extras = if (!embedded) emptyList() else buildList {
                 add(MenuAction("Workspace: runs, plan, files", T.LayoutGrid) { workspace = if (vm.runs.isNotEmpty()) "runs" else if (vm.todos.isNotEmpty()) "plan" else "files" })
                 add(MenuAction(if (autoSpeak) "Stop reading replies aloud" else "Read replies aloud", T.Volume) { scope.launch { app.store.setAutoSpeak(!autoSpeak) } })
@@ -802,12 +803,15 @@ private fun TodoStrip(todos: List<Todo>) {
 }
 
 @Composable
-private fun ApprovalCard(a: Approval, onAnswer: (approved: Boolean, forSession: Boolean, signature: String?) -> Unit) {
+private fun ApprovalCard(a: Approval, onAnswer: (approved: Boolean, forSession: Boolean, signature: String?, cvc: String?) -> Unit) {
     val t = NammaTheme.tokens
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var signing by remember(a.id) { mutableStateOf(false) }
     var err by remember(a.id) { mutableStateOf("") }
+    var cvc by remember(a.id) { mutableStateOf("") }
+    var cvcLen by remember(a.id) { mutableStateOf(3) }
+    val cvcReady = !a.needsCvc || cvc.length == cvcLen
     Surface(
         color = t.surfaceRaised, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, t.warning.copy(alpha = 0.5f)),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).semantics { liveRegion = LiveRegionMode.Assertive },
@@ -828,20 +832,29 @@ private fun ApprovalCard(a: Approval, onAnswer: (approved: Boolean, forSession: 
                 style = MaterialTheme.typography.labelSmall, color = t.fgSubtle, modifier = Modifier.padding(top = 6.dp))
             if (a.mismatch) Text("This approval doesn't match the action it would run, so it can't be signed. Deny it.",
                 style = MaterialTheme.typography.bodySmall, color = t.danger, modifier = Modifier.padding(top = 6.dp))
+            if (a.needsCvc && !a.mismatch) {
+                // Nod-style: the security code goes in the same card as the amount, then the fingerprint.
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
+                    Text("Security code of the card", style = MaterialTheme.typography.titleSmall, color = t.fg, modifier = Modifier.weight(1f))
+                    androidx.compose.material3.TextButton(onClick = { cvcLen = if (cvcLen == 3) 4 else 3; cvc = "" }) { Text(if (cvcLen == 3) "4 digits?" else "3 digits?") }
+                }
+                com.namma.agent.ui.components.CodeBoxes(cvc, { cvc = it }, cvcLen, "Card security code", secret = true, autoFocus = false)
+                Text("Used once for this payment, never saved.", style = MaterialTheme.typography.labelSmall, color = t.fgSubtle, modifier = Modifier.padding(top = 6.dp))
+            }
             if (err.isNotBlank()) Text(err, style = MaterialTheme.typography.bodySmall, color = t.danger, modifier = Modifier.padding(top = 6.dp))
             Spacer(Modifier.size(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DeskButton("Deny", ghost = true, enabled = !signing) { onAnswer(false, false, null) }
+                DeskButton("Deny", ghost = true, enabled = !signing) { onAnswer(false, false, null, null) }
                 // A target that came from outside content is asked about every time, and so is a signed step.
-                if (!a.warning && a.challenge == null) DeskButton("Always here", ghost = true) { onAnswer(true, true, null) }
+                if (!a.warning && a.challenge == null) DeskButton("Always here", ghost = true) { onAnswer(true, true, null, null) }
                 val ch = a.challenge
                 if (a.mismatch) Unit
-                else if (ch == null) DeskButton("Allow") { onAnswer(true, false, null) }
-                else DeskButton(if (signing) "Confirming…" else "Allow with fingerprint", icon = T.Fingerprint, enabled = !signing) {
+                else if (ch == null) DeskButton("Allow") { onAnswer(true, false, null, null) }
+                else DeskButton(if (signing) "Confirming…" else if (a.needsCvc) "Pay with fingerprint" else "Allow with fingerprint", icon = T.Fingerprint, enabled = !signing && cvcReady) {
                     signing = true; err = ""
                     scope.launch {
                         when (val r = com.namma.agent.ui.components.signWithBiometric(ctx, "Allow ${pretty(a.tool)}?", a.args.take(80), ch.second)) {
-                            is com.namma.agent.ui.components.Signed.Ok -> onAnswer(true, false, r.signature)
+                            is com.namma.agent.ui.components.Signed.Ok -> onAnswer(true, false, r.signature, cvc.takeIf { a.needsCvc })
                             com.namma.agent.ui.components.Signed.Cancelled -> Unit
                             is com.namma.agent.ui.components.Signed.Unavailable -> err = r.reason
                         }

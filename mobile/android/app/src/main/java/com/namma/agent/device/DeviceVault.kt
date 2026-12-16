@@ -124,6 +124,19 @@ class DeviceVault(private val kv: Kv, private val sealer: Sealer) {
 
     // ── internals ───────────────────────────────────────────────────────────
 
+    /**
+     * Phase 23.4: a card's number, expiry and name for the sealed fill step of a card
+     * checkout ([CardCheckouts.openCard], after a fingerprint-signed approval). Never
+     * reaches the model, the transcript or the logs; the fill is recorded.
+     */
+    internal fun cardForCheckout(handle: String, site: String): JsonObject {
+        val meta = index()[handle] ?: throw VaultError("no vault entry $handle")
+        if (meta.s("type") != "card") throw VaultError("$handle isn't a card")
+        val e = entry(handle)
+        record(handle, "number", true, "card checkout at $site")
+        return e
+    }
+
     private fun record(handle: String, field: String, ok: Boolean, reason: String) = synchronized(lock) {
         val idx = index()
         val meta = idx[handle] ?: return
@@ -216,6 +229,8 @@ class DeviceVault(private val kv: Kv, private val sealer: Sealer) {
         fun normDomain(raw: String): String {
             var d = raw.trim().lowercase().substringAfter("://").substringBefore('/').substringBefore(':').trimEnd('.')
             if (d.startsWith("www.")) d = d.removePrefix("www.")
+            // A shop on this phone itself (a test shop) or an IP address stays as it is: "127.0.0.1" was cut to "0.1".
+            if (d == "localhost" || Regex("^\\d{1,3}(\\.\\d{1,3}){3}$").matches(d)) return d
             if (d.isBlank() || '.' !in d) throw VaultError("give the site, like amazon.in")
             val parts = d.split('.')
             val twoLevel = parts.size >= 3 && parts[parts.size - 2] in setOf("co", "com", "net", "org", "gov", "ac", "edu")

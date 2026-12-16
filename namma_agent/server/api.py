@@ -482,6 +482,12 @@ def _room_info(service, session_id: str) -> dict:
         return {}
 
 
+def _digits(v) -> str:
+    """A card security code: 3 or 4 digits, else ""."""
+    v = str(v or "").strip()
+    return v if v.isdigit() and len(v) in (3, 4) else ""
+
+
 def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
     service = service or NammaAgentService()
     app = FastAPI(title="Namma Agent")
@@ -2626,6 +2632,10 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
         _broadcast.subscribe(lambda e, p: event_log.publish({"type": e, **p}))
     approvals: dict[str, queue.Queue] = {}
     passwords: dict[str, queue.Queue] = {}
+    # Phase 23.4 (Nod-style): a card's security code typed in an open checkout
+    # approval card, by approval id. Memory only; it moves to the checkout once the
+    # fingerprint approves, and is dropped otherwise. Never logged or published.
+    card_secrets: dict[str, str] = {}
     # Tools the user chose to "allow for the rest of this session", keyed by
     # session id — remembered for that chat only.
     session_allow: dict[str, set[str]] = {}
@@ -2653,9 +2663,14 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
     def sink(event: str, payload: dict):
         publish({"type": event, **payload})
 
+    # Open approval cards, sent again to every socket that connects while they wait
+    # (a phone that was asleep when a payment asked for its fingerprint).
+    open_cards: dict[str, dict] = {}
+
     def make_approval(session_id: str):
         def wait_card(aid: str, resp_q: "queue.Queue", card: dict):
             """Publish one approval card and wait for its answer (None: Stop or timeout)."""
+            open_cards[aid] = {k: v for k, v in card.items() if k != "seq"}
             publish(card)
             # Wait for the answer in short slices so Stop also releases a turn
             # parked on an approval card (it used to block for up to 300 s).
@@ -2673,6 +2688,7 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
                         continue
             finally:
                 # Every open tab drops the card, whoever answered.
+                open_cards.pop(aid, None)
                 publish({"type": "approval_resolved", "id": aid, "session_id": session_id})
             return resp if isinstance(resp, dict) else {"approved": bool(resp)}
 
@@ -2681,6 +2697,7 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
             from namma_agent.core.signed_gate import preview_of, signed_approval
             tool_obj = service.registry.get(tool) if getattr(service, "registry", None) else None
             preview = preview_of(tool_obj, args)
+            typed: dict = {}
 
             def card(extra: dict) -> dict:
                 aid = str(next(counter))
@@ -2692,7 +2709,17 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
                         "warning": not session_allow_ok(), **extra}
                 if preview:
                     item["preview"] = preview
-                return wait_card(aid, resp_q, item)
+                if tool == "card_checkout":
+                    item["needs_cvc"] = True       # the card takes the security code (Nod-style)
+                try:
+                    resp = wait_card(aid, resp_q, item)
+                finally:
+                    cvc = card_secrets.pop(aid, None)
+                if isinstance(resp, dict):
+                    cvc = resp.pop("cvc", None) or cvc
+                if cvc:
+                    typed["cvc"] = cvc
+                return resp
 
             # Phase 23.1: sends and payments are approved with a fingerprint on the
             # paired phone (a signed challenge), never a click.
@@ -2701,6 +2728,14 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
                 notice=lambda text: publish({"type": "notice", "session_id": session_id,
                                              "text": text}))
             if signed is not None:
+                cvc = typed.pop("cvc", None)
+                if signed and cvc and tool == "card_checkout":
+                    from namma_agent.core.checkout import stash_cvc
+                    from namma_agent.tools.checkout import _approved, cvc_key
+                    try:
+                        stash_cvc(cvc_key(session_id, _approved(args)), cvc)
+                    except Exception:  # noqa: BLE001 — bad args: the tool refuses them itself
+                        pass
                 return signed
             # Already approved for the whole session? Run it without prompting —
             # unless the gate asks because a target came from untrusted content.
@@ -2881,6 +2916,11 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
             sub["unsubscribe"] = unsubscribe
             for item in replay:
                 push(item)
+            # Phase 23.1: approvals still waiting reach a device that just connected.
+            replayed = {str(i.get("id")) for i in replay if i.get("type") == "approval_request"}
+            for aid, card in list(open_cards.items()):
+                if aid not in replayed:
+                    push(dict(card))
             if not ok:
                 push({"type": "resync_required", "boot": event_log.boot,
                       "seq": event_log.seq})
@@ -2913,7 +2953,19 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
                                "scope": msg.get("scope") or "once",
                                # Phase 23.1: a phone's fingerprint signature
                                "nonce": str(msg.get("nonce") or ""),
-                               "signature": str(msg.get("signature") or "")})
+                               "signature": str(msg.get("signature") or ""),
+                               # Phase 23.4: the CVC typed in the phone's approval card
+                               "cvc": _digits(msg.get("cvc"))})
+                elif mtype == "approval_secret":
+                    # The CVC typed in an open checkout card (desktop). Kept only while
+                    # that card waits; never logged.
+                    aid = str(msg.get("id") or "")
+                    if aid in approvals:
+                        code = _digits(msg.get("cvc"))
+                        if code:
+                            card_secrets[aid] = code
+                        else:
+                            card_secrets.pop(aid, None)
                 elif mtype == "password_response":
                     # Hand the secret straight to the waiting tool; never log it.
                     q = passwords.pop(msg.get("id"), None)

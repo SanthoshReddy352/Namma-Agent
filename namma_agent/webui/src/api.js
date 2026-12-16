@@ -871,6 +871,17 @@ export function useNammaAgent() {
         // An Undo ran (here or in another tab): the step's button goes away.
         if (key) patch(key, (cur) => ({ timeline: cur.timeline.map((t) => (t.undo?.id === msg.id ? { ...t, undo: { ...t.undo, done: msg.ok ? "undone" : "failed" } } : t)) }));
         break;
+      case "checkout_status":
+        // Phase 23.4: a card checkout's live steps — one card per chat, updated in place.
+        patch(key, (cur) => {
+          const prev = cur.timeline.find((t) => t.kind === "checkout");
+          const end = ["done", "unconfirmed", "stopped"].includes(msg.step);
+          const item = { kind: "checkout", step: msg.step, text: msg.text || "", merchant: msg.merchant,
+                         reached: end ? (prev?.reached || "fill") : msg.step,
+                         amount: msg.amount, currency: msg.currency, at: Date.now() };
+          return { timeline: prev ? cur.timeline.map((t) => (t === prev ? item : t)) : [...cur.timeline, item] };
+        });
+        break;
       case "approval_resolved":
         // Answered (here or in another tab/window) or expired: drop the card.
         if (key) patch(key, (cur) => ({ timeline: cur.timeline.filter((t) => !(t.kind === "approval" && t.id === msg.id)) }));
@@ -1012,7 +1023,9 @@ export function useNammaAgent() {
           timeline: [...cur.timeline, { kind: "approval", id: msg.id, tool: msg.tool, args: msg.args,
                                         reason: msg.reason || "", warning: !!msg.warning,
                                         // Phase 23: signed on the phone; a dry-run preview
-                                        signed: !!msg.signed, preview: msg.preview || null }],
+                                        signed: !!msg.signed, preview: msg.preview || null,
+                                        // Phase 23.4 (Nod-style): the card takes the security code
+                                        needsCvc: !!msg.needs_cvc }],
           status: "thinking",
         }));
         playSound("approval");
@@ -1330,7 +1343,15 @@ export function useNammaAgent() {
   // (allow this tool for the rest of the chat — the server then stops prompting for
   // it). Sends the decision, then drops the card from whichever session's timeline
   // holds it (so it stops rendering).
-  const respondApproval = useCallback((id, approved, scope = "once") => {
+  const respondApproval = useCallback((id, approved, scope = "once", secret = "") => {
+    if (scope === "secret") {
+      // Phase 23.4: the card's security code typed in an open checkout card. The
+      // card stays open (the fingerprint on the phone approves); "" clears it.
+      if (id != null && wsRef.current?.readyState === 1) {
+        wsRef.current.send(JSON.stringify({ type: "approval_secret", id, cvc: secret }));
+      }
+      return;
+    }
     if (id != null && wsRef.current?.readyState === 1) {
       wsRef.current.send(JSON.stringify({ type: "approval_response", id, approved, scope }));
     }

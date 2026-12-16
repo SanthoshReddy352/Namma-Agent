@@ -7,7 +7,9 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +28,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -39,6 +42,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.window.Dialog
+import androidx.core.graphics.drawable.toBitmap
+import com.namma.agent.device.Upi
+import com.namma.agent.device.UpiHandoff
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -75,9 +83,10 @@ internal fun rupees(amount: Double): String {
 
 /**
  * Phase 23.3: the `payment` card. The agent prepared a UPI payment; the user pays it:
- * Pay → fingerprint (23.1, signs the exact payee, amount and reference) → the phone's
- * own agent releases the `upi://pay` link → the user's UPI app, where they enter
- * their PIN. The outcome goes into the ledger (Settings → Spending).
+ * Pay → fingerprint (23.1, signs the exact payee, amount and reference) → the payment goes
+ * to the user's UPI app as a QR (UPI apps decline a payment to a person that another app
+ * starts with a link; [UpiHandoff]); they enter the PIN there and tell the card how it went. A shop can
+ * still be paid with the `upi://pay` link. The outcome goes into the ledger (Settings → Spending).
  */
 @Composable
 fun PaymentCard(source: String) {
@@ -92,6 +101,9 @@ fun PaymentCard(source: String) {
     var busy by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf("") }
     var confirmKeyless by remember { mutableStateOf<String?>(null) }
+    var viaLink by remember { mutableStateOf(false) }
+    var pickApp by remember { mutableStateOf<List<UpiHandoff.App>?>(null) }
+    var usedApp by remember { mutableStateOf(UpiHandoff.remembered(ctx)) }
     val api = app.link.value?.api
 
     LaunchedEffect(id) {
@@ -116,13 +128,47 @@ fun PaymentCard(source: String) {
         catch (_: ActivityNotFoundException) { busy = false; err = "No UPI app on this phone. Install one (Google Pay, PhonePe, BHIM, Paytm…) and try again." }
     }
 
+    /** This payment's link, rebuilt from the ledger row (same as the signed one). */
+    fun link(): String {
+        val r = row ?: spec
+        return Upi.uri(r.s("vpa"), r.s("payee"), r.d("amount") ?: 0.0, r.s("note"), r.s("ref"))
+    }
+
+    fun handOff(app: UpiHandoff.App) {
+        if (UpiHandoff.handOff(ctx, app, link(), spec.s("vpa"))) { UpiHandoff.remember(ctx, app.pkg); usedApp = app.pkg }
+        else err = "Couldn't open ${app.label}. Open your UPI app yourself and pay to ${spec.s("vpa")}."
+    }
+
+    /** Paying a person: the payment QR goes to the user's UPI app (remembered after the first pick). */
+    fun payInApp(choose: Boolean = false) {
+        val apps = UpiHandoff.apps(ctx)
+        val known = apps.firstOrNull { it.pkg == usedApp }
+        when {
+            apps.isEmpty() -> err = "No UPI app on this phone. Install one (Google Pay, PhonePe, BHIM, Paytm…) and try again."
+            known != null && !choose -> handOff(known)
+            apps.size == 1 -> handOff(apps[0])
+            else -> pickApp = apps
+        }
+    }
+
     fun authorize(body: JsonObject) = scope.launch {
         val r = runCatching { api?.post("/api/payments/$id/authorize", body) }.getOrElse { err = it.friendly(); busy = false; return@launch }
-        if (r?.b("ok") == true) launch(r.s("uri")) else { err = r?.s("error").orEmpty().ifBlank { "Couldn't approve the payment." }; busy = false }
+        if (r?.b("ok") == true) { if (viaLink) launch(r.s("uri")) else { busy = false; payInApp() } }
+        else { err = r?.s("error").orEmpty().ifBlank { "Couldn't approve the payment." }; busy = false }
         runCatching { api?.get("/api/payments/$id") }.getOrNull()?.o("payment")?.let { row = it }
     }
 
-    fun pay() {
+    fun report(paid: Boolean) {
+        busy = true; err = ""
+        scope.launch {
+            runCatching { api?.post("/api/payments/$id/manual", jsonOf("paid" to paid)) }
+                .onSuccess { row = it?.o("payment") ?: row }.onFailure { err = it.friendly() }
+            busy = false
+        }
+    }
+
+    fun pay(link: Boolean = false) {
+        viaLink = link
         busy = true; err = ""
         scope.launch {
             val ch = runCatching { api?.post("/api/payments/$id/challenge") }.getOrElse { err = it.friendly(); busy = false; return@launch }
@@ -141,7 +187,7 @@ fun PaymentCard(source: String) {
         "success" -> "Paid" to t.success
         "submitted" -> "Submitted — your bank will confirm" to t.warning
         "failure" -> "Payment failed — no money left your account" to t.danger
-        "authorized" -> "Waiting for your UPI app…" to t.fgMuted
+        "authorized" -> "" to t.fgMuted
         "unknown" -> "Outcome unknown — check your UPI app or bank SMS" to t.warning
         else -> "" to t.fgMuted
     }
@@ -165,8 +211,23 @@ fun PaymentCard(source: String) {
                 Text(spec.s("vpa"), style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace), color = t.fgSubtle)
             }
             if (spec.s("note").isNotBlank()) Text("“${spec.s("note")}”", style = MaterialTheme.typography.bodyMedium, color = t.fgMuted)
-            if (statusText.isNotBlank()) Text(statusText + (row?.s("txn_id")?.takeIf { it.isNotBlank() }?.let { " · Txn $it" } ?: ""),
+            if (statusText.isNotBlank()) Text(statusText + (row?.s("txn_id")?.takeIf { it.isNotBlank() && it != "null" }?.let { " · Txn $it" } ?: ""),
                 style = MaterialTheme.typography.bodySmall, color = statusColor)
+            if (status == "authorized" && row != null) {
+                Text("Your UPI app has this payment with ${spec.s("vpa")} and ${rupees(amount)} filled in. Check them, enter your PIN there, then come back and say how it went.",
+                    style = MaterialTheme.typography.bodySmall, color = t.fgMuted)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(onClick = { report(true) }, enabled = !busy,
+                        colors = ButtonDefaults.buttonColors(containerColor = t.accent, contentColor = t.accentFg),
+                        shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("I paid") }
+                    OutlinedButton(onClick = { report(false) }, enabled = !busy,
+                        shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("It didn't go through") }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { payInApp() }) { Text("Open UPI app again") }
+                    TextButton(onClick = { payInApp(choose = true) }) { Text("Use another app") }
+                }
+            }
             if (status in setOf("pending", "failure") && row != null) {
                 Button(onClick = { pay() }, enabled = !busy && api != null,
                     colors = ButtonDefaults.buttonColors(containerColor = t.accent, contentColor = t.accentFg),
@@ -176,8 +237,9 @@ fun PaymentCard(source: String) {
                     Spacer(Modifier.width(10.dp))
                     Text(if (status == "failure") "Try again" else "Pay ${rupees(amount)}", style = MaterialTheme.typography.titleSmall)
                 }
-                Text("You confirm with your fingerprint, then enter your UPI PIN in your own UPI app. The agent never sees your PIN and can't pay for you.",
+                Text("You confirm with your fingerprint; your UPI app opens with this payment filled in and you enter your PIN there. The agent never sees your PIN and can't pay for you.",
                     style = MaterialTheme.typography.labelSmall, color = t.fgSubtle)
+                TextButton(onClick = { pay(link = true) }, enabled = !busy && api != null) { Text("Paying a shop? Use a payment link instead") }
             }
             if (err.isNotBlank()) Text(err, style = MaterialTheme.typography.bodySmall, color = t.danger)
         }
@@ -189,5 +251,31 @@ fun PaymentCard(source: String) {
             text = { Text("To ${spec.s("payee")} (${spec.s("vpa")}). This phone can't sign approvals with a fingerprint, so you confirm here and with your UPI PIN.") },
             confirmButton = { TextButton(onClick = { confirmKeyless = null; busy = true; authorize(jsonOf("nonce" to nonce, "keyless" to true)) }) { Text("Continue to UPI app") } },
             dismissButton = { TextButton(onClick = { confirmKeyless = null }) { Text("Cancel") } })
+    }
+
+    pickApp?.let { apps ->
+        Dialog(onDismissRequest = { pickApp = null }) {
+            Surface(shape = RoundedCornerShape(24.dp), color = t.surfaceRaised, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(vertical = 20.dp)) {
+                    Text("Pay ${rupees(amount)} with", style = MaterialTheme.typography.titleMedium, color = t.fg,
+                        modifier = Modifier.padding(horizontal = 24.dp))
+                    Text("The app opens with the payee and amount filled in. You only enter your PIN.",
+                        style = MaterialTheme.typography.bodySmall, color = t.fgMuted,
+                        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 12.dp))
+                    apps.forEach { app ->
+                        Row(verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(14.dp))
+                                .clickable { pickApp = null; handOff(app) }.padding(horizontal = 12.dp, vertical = 12.dp)) {
+                            val icon = remember(app.pkg) { runCatching { app.icon?.toBitmap(96, 96)?.asImageBitmap() }.getOrNull() }
+                            if (icon != null) Image(icon, null, Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)))
+                            else Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(t.accentWash))
+                            Spacer(Modifier.width(14.dp))
+                            Text(app.label, style = MaterialTheme.typography.bodyLarge, color = t.fg, modifier = Modifier.weight(1f))
+                        }
+                    }
+                    TextButton(onClick = { pickApp = null }, modifier = Modifier.align(Alignment.End).padding(end = 12.dp, top = 4.dp)) { Text("Cancel") }
+                }
+            }
+        }
     }
 }

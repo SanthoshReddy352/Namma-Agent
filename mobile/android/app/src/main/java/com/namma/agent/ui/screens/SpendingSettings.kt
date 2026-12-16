@@ -19,12 +19,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.namma.agent.data.a
 import com.namma.agent.data.b
 import com.namma.agent.data.d
 import com.namma.agent.data.jsonOf
 import com.namma.agent.data.o
 import com.namma.agent.data.objs
 import com.namma.agent.data.s
+import com.namma.agent.data.strings
 import com.namma.agent.ui.Nav
 import com.namma.agent.ui.components.ListRow
 import com.namma.agent.ui.components.SectionLabel
@@ -64,6 +66,26 @@ internal fun SpendingSettings(nav: Nav) {
                 item { ToggleRow("Payments on this phone", caps.b("enabled", true), "Off: the agent can't prepare any payment (kill switch)") { save(jsonOf("caps" to jsonOf("enabled" to it))) } }
                 item { AmountRow("Monthly budget", caps.d("monthly") ?: 0.0, "0 = no monthly budget") { save(jsonOf("caps" to jsonOf("monthly" to it))) } }
                 item { AmountRow("Most per payment", caps.d("per_payment") ?: 0.0, "0 = no cap (UPI's own limit still applies)") { save(jsonOf("caps" to jsonOf("per_payment" to it))) } }
+                // Phase 23.4: guarded card checkout — off until turned on, per card and per shop.
+                item { SectionLabel("Card checkout") }
+                item {
+                    ToggleRow("Card checkout", caps.b("card_checkout"),
+                        "Pays on a shop's card page with a saved card, where a card is the only way. You approve each payment with your fingerprint and type the security code") {
+                        save(jsonOf("caps" to jsonOf("card_checkout" to it)))
+                    }
+                }
+                val cards = o.objs("vault_cards")
+                val onCards = caps.a("cards").strings()
+                if (cards.isEmpty()) item { Hint("No saved cards yet. Add one in Settings → Vault: number, expiry and name, and the shops it may be used on. The security code is never saved.") }
+                items(cards, key = { "card" + it.s("handle") }) { c ->
+                    val h = c.s("handle")
+                    ToggleRow("Card ••${c.s("last4")}", h in onCards, h) { on ->
+                        save(jsonOf("caps" to jsonOf("cards" to (if (on) onCards + h else onCards - h).distinct())))
+                    }
+                }
+                item {
+                    ShopsRow(caps.a("card_merchants").strings()) { list -> save(jsonOf("caps" to jsonOf("card_merchants" to list))) }
+                }
                 item { SectionLabel("Approvals") }
                 item {
                     ChoiceRow("Confirm with fingerprint", listOf("risky" to "Sends and payments", "all" to "Every step that asks", "off" to "Only payments"),
@@ -87,6 +109,17 @@ internal fun SpendingSettings(nav: Nav) {
             }
         }
     }
+}
+
+@Composable
+private fun ShopsRow(value: List<String>, onSave: (List<String>) -> Unit) {
+    var text by remember(value) { mutableStateOf(value.joinToString(", ")) }
+    val parsed = text.split(Regex("[,\\s]+")).map { it.trim().lowercase() }.filter { it.isNotBlank() }.distinct()
+    OutlinedTextField(text, { text = it }, label = { Text("Shops allowed (sites)") },
+        supportingText = { Text("Comma-separated, e.g. amazon.in, irctc.co.in. Banking, wallet, crypto and trading sites are always refused.") },
+        shape = RoundedCornerShape(14.dp),
+        trailingIcon = { TextButton(onClick = { onSave(parsed) }, enabled = parsed != value) { Text("Save") } },
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
 }
 
 @Composable

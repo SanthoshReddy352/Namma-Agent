@@ -50,6 +50,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
+import com.namma.agent.data.ApiException
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -180,9 +181,10 @@ class Phase23Test {
     @Test fun upiIntentsAreBuiltForEachPayee() {
         assertTrue(Upi.validVpa("ravi.k@okaxis")); assertTrue(Upi.validVpa("9876543210@ybl"))
         assertFalse(Upi.validVpa("ravi")); assertFalse(Upi.validVpa("@okaxis")); assertFalse(Upi.validVpa("ravi@1bank"))
-        assertEquals("upi://pay?pa=ravi.k%40okaxis&pn=Ravi%20K&am=450.50&cu=INR&tn=Dinner%20%26%20movie&tr=NA1",
+        // No tr: UPI apps decline a person-to-person intent that carries one.
+        assertEquals("upi://pay?pa=ravi.k%40okaxis&pn=Ravi%20K&am=450.50&cu=INR&tn=Dinner%20%26%20movie",
             Upi.uri("ravi.k@okaxis", "Ravi K", 450.5, "Dinner & movie", "NA1"))
-        assertEquals("upi://pay?pa=shop%40paytm&am=99.00&cu=INR&tr=NA2", Upi.uri("shop@paytm", "", 99.0, "", "NA2"))
+        assertEquals("upi://pay?pa=shop%40paytm&am=99.00&cu=INR", Upi.uri("shop@paytm", "", 99.0, "", "NA2"))
         try { Upi.uri("x@ybl", "", 0.0, "", "r"); fail() } catch (_: IllegalArgumentException) {}
         try { Upi.uri("x@ybl", "", 100_000.01, "", "r"); fail() } catch (_: IllegalArgumentException) {}
     }
@@ -191,6 +193,8 @@ class Phase23Test {
         assertEquals(mapOf("status" to "success", "txn_id" to "T1", "txn_ref" to "NA1", "approval_ref" to "99", "response_code" to "00"),
             Upi.parseResponse("txnId=T1&responseCode=00&Status=SUCCESS&txnRef=NA1&ApprovalRefNo=99"))
         assertEquals("failure", Upi.parseResponse("status=FAILURE&txnRef=NA1").getValue("status"))
+        // what the owner's UPI app returned on 2026-12-15 (shown as "Txn null" before)
+        assertEquals(mapOf("status" to "submitted", "response_code" to "02"), Upi.parseResponse("txnId=null&responseCode=02&Status=SUBMITTED"))
         assertEquals("submitted", Upi.parseResponse("Status=Submitted").getValue("status"))
         assertEquals("unknown", Upi.parseResponse(null).getValue("status"))
         assertEquals("₹1,20,000.50", rupees(120_000.5)); assertEquals("₹450.00", rupees(450.0))
@@ -224,21 +228,52 @@ class Phase23Test {
         // the real one
         val ok = p.authorize(row.s("id"), ch.s("nonce"), sign(keys, ch.s("message")), keyless = false)
         assertTrue(ok.toString(), ok.b("ok"))
-        assertTrue(ok.s("uri").startsWith("upi://pay?pa=ravi%40okaxis&pn=Ravi&am=450.00&cu=INR&tn=Dinner&tr=NA"))
+        assertEquals("upi://pay?pa=ravi%40okaxis&pn=Ravi&am=450.00&cu=INR&tn=Dinner", ok.s("uri"))
         assertEquals("authorized", p.get(row.s("id"))!!.s("status"))
         assertEquals("fingerprint-signed", p.get(row.s("id"))!!.s("approval"))
         // the same nonce can't pay twice
         assertFalse(p.authorize(row.s("id"), ch.s("nonce"), sign(keys, ch.s("message")), keyless = false).b("ok"))
     }
 
+    @Test fun thePaymentQrHandedToTheUpiAppCarriesTheExactLink() {
+        val link = Upi.uri("9398542229@fam", "Test", 1.0, "Test payment", "NA1")
+        val bmp = com.namma.agent.device.UpiHandoff.qr(link, 360)
+        val px = IntArray(360 * 360).also { bmp.getPixels(it, 0, 360, 0, 0, 360, 360) }
+        val src = com.google.zxing.RGBLuminanceSource(360, 360, px)
+        val read = com.google.zxing.qrcode.QRCodeReader().decode(com.google.zxing.BinaryBitmap(com.google.zxing.common.HybridBinarizer(src)))
+        assertEquals(link, read.text)
+        assertFalse(read.text.contains("tr="))
+    }
+
+    @Test fun aPaymentToAPersonIsPaidInTheUpiAppAndReportedBack() {
+        // UPI apps decline a payment to a person that another app starts (owner's phone,
+        // 2026-12-15): the user pays to the UPI ID in their app and says how it went.
+        val keys = ecKeys()
+        val p = payments(keys)
+        val row = p.create("9398542229@fam", "Test", 1.0, "Test payment", "s1")
+        try { p.manual(row.s("id"), paid = true); fail("not authorized yet") } catch (_: ApiException) {}
+        fun authorize(id: String) {
+            val ch = p.challenge(id)
+            assertTrue(p.authorize(id, ch.s("nonce"), sign(keys, ch.s("message")), keyless = false).b("ok"))
+        }
+        authorize(row.s("id"))
+        // "it didn't go through": the card can be paid again, and it no longer counts
+        assertEquals("pending", p.manual(row.s("id"), paid = false).s("status"))
+        assertEquals(0.0, p.spent(), 0.001)
+        authorize(row.s("id"))
+        val paid = p.manual(row.s("id"), paid = true)
+        assertEquals("success", paid.s("status"))
+        assertTrue(paid.s("outcome").contains("you said"))
+        assertEquals(1.0, p.spent(), 0.001)
+        try { p.manual(row.s("id"), paid = false); fail("already reported") } catch (_: ApiException) {}
+    }
+
     @Test fun theOutcomeLandsInTheLedger() {
         val p = payments(null)
         val row = p.create("ravi@okaxis", "Ravi", 200.0, "", "s1")
-        val ref = row.s("ref")
         assertTrue(p.authorize(row.s("id"), "", "", keyless = true).let { it.b("ok") || it.s("error").contains("key") })
-        // a result naming another reference is not trusted
-        assertEquals("unknown", p.result(row.s("id"), "Status=SUCCESS&txnRef=OTHER", false).s("status"))
-        assertEquals("success", p.result(row.s("id"), "txnId=T9&Status=SUCCESS&txnRef=$ref", false).s("status"))
+        // the link carries no tr, so the app's own txnRef is just recorded
+        assertEquals("success", p.result(row.s("id"), "txnId=T9&Status=SUCCESS&txnRef=APP123", false).s("status"))
         assertEquals("T9", p.get(row.s("id"))!!.s("txn_id"))
         val failed = p.create("shop@ybl", "", 50.0, "", "s1")
         assertEquals("failure", p.result(failed.s("id"), "Status=FAILURE", false).s("status"))
@@ -473,5 +508,12 @@ class Phase23Test {
         assertEquals("sealed_sms", spec.s("name"))
         assertTrue(spec.b("internal"))
         assertTrue(com.namma.agent.data.PhoneBridge.hello("Redmi", emptyList()).objs("tools").isEmpty())
+    }
+
+    @Test fun `the app declares the biometric permission the fingerprint prompt needs`() {
+        // Found on the Redmi (2026-12-15): Pay failed with "Must have USE_BIOMETRIC permission".
+        val manifest = listOf("src/main/AndroidManifest.xml", "app/src/main/AndroidManifest.xml")
+            .map { java.io.File(it) }.first { it.exists() }.readText()
+        assertTrue(manifest.contains("android.permission.USE_BIOMETRIC"))
     }
 }

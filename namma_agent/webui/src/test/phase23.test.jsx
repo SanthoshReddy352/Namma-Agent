@@ -43,6 +43,35 @@ describe("approval cards", () => {
     expect(onApprove).toHaveBeenCalledWith("7", false, "once");
   });
 
+  it("a card checkout card takes the security code next to the amount, then asks for the fingerprint", () => {
+    const onApprove = vi.fn();
+    render(<StepList onApprove={onApprove} items={[{ kind: "approval", id: "9", tool: "card_checkout", args: {}, signed: true,
+      needsCvc: true, preview: { kind: "checkout", merchant: "amazon.in", page_site: "amazon.in", page_amount: 499,
+                                 page_currency: "INR", card_label: "card ••0153", items: ["USB cable"] } }]} />);
+    expect(screen.getByText("₹499.00")).toBeTruthy();
+    expect(screen.getByText(/•••• ••0153/)).toBeTruthy();
+    const box = screen.getByLabelText("Card security code");
+    expect(box.getAttribute("type")).toBe("password");
+    fireEvent.change(box, { target: { value: "12a" } });
+    expect(onApprove).not.toHaveBeenCalled();
+    fireEvent.change(box, { target: { value: "123" } });
+    expect(onApprove).toHaveBeenCalledWith("9", null, "secret", "123");
+    expect(screen.getByText(/Now approve with your fingerprint/)).toBeTruthy();
+    fireEvent.change(box, { target: { value: "12" } });
+    expect(onApprove).toHaveBeenLastCalledWith("9", null, "secret", "");
+    fireEvent.click(screen.getByText("Deny"));
+    expect(onApprove).toHaveBeenLastCalledWith("9", false, "once");
+  });
+
+  it("shows where a card checkout is, and hands the bank's page to the user", () => {
+    const { rerender } = render(<StepList items={[{ kind: "checkout", step: "bank", reached: "bank", merchant: "amazon.in",
+      text: "You have control: type your bank's code on the bank's page in the agent's browser window." }]} />);
+    expect(screen.getByText("Card checkout at amazon.in")).toBeTruthy();
+    expect(screen.getByText(/You have control/)).toBeTruthy();
+    rerender(<StepList items={[{ kind: "checkout", step: "done", reached: "confirm", merchant: "amazon.in", text: "Paid INR 499.00 · order X1" }]} />);
+    expect(screen.getByText("Paid INR 499.00 · order X1")).toBeTruthy();
+  });
+
   it("shows the form a click is about to submit, secrets masked", () => {
     render(<StepList onApprove={() => {}} items={[{ kind: "approval", id: "8", tool: "browser_click", args: { text: "Submit" },
       preview: { kind: "form", button: "Submit", method: "POST", action: "https://x.in/f",

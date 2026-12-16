@@ -29,7 +29,7 @@ describe("Settings → Vault", () => {
   it("lists entries by handle and opens the fill history with refusals", async () => {
     render(<VaultTab />);
     expect(await screen.findByText("vault://amazon.in/login")).toBeTruthy();
-    expect(screen.getByText("•••• 4242 · 12/29")).toBeTruthy();
+    expect(screen.getByText("•••• 4242 · expires 12/29")).toBeTruthy();
     fireEvent.click(screen.getByText("Fill history (2, 1 refused)"));
     expect(screen.getByText(/refused: the page is on evil.com/)).toBeTruthy();
   });
@@ -41,8 +41,33 @@ describe("Settings → Vault", () => {
     expect(screen.queryByLabelText(/cvc|cvv|security code/i)).toBeNull();
     expect(screen.getByText(/security code \(CVC\) is never stored/)).toBeTruthy();
     expect(screen.getByLabelText("Card number").getAttribute("type")).toBe("password");
-    fireEvent.click(screen.getByText("Save to vault"));
-    expect(await screen.findByText(/say which sites/)).toBeTruthy();
+    expect(screen.getByText("Save to vault").closest("button").disabled).toBe(true);
+  });
+
+  it("the card form groups the number, checks it, writes MM/YY and takes shops as chips", async () => {
+    render(<VaultTab />);
+    await screen.findByText("vault://amazon.in/login");
+    fireEvent.click(screen.getByRole("radio", { name: "Card" }));
+    const num = screen.getByLabelText("Card number");
+    fireEvent.change(num, { target: { value: "4386 2894 0766 0154" } });
+    expect(screen.getByText(/doesn't check out/)).toBeTruthy();
+    fireEvent.change(num, { target: { value: "4386289407660153" } });
+    expect(num.value).toBe("4386 2894 0766 0153");
+    expect(screen.getByText(/Looks right · Visa ending 0153/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Expiry"), { target: { value: "1" } });
+    fireEvent.change(screen.getByLabelText("Expiry"), { target: { value: "12" } });
+    expect(screen.getByLabelText("Expiry").value).toBe("12/");
+    fireEvent.change(screen.getByLabelText("Expiry"), { target: { value: "12/30" } });
+    const save = screen.getByText("Save to vault").closest("button");
+    expect(save.disabled).toBe(true);                                   // no shop yet
+    const site = screen.getByLabelText("Sites that may use it");
+    fireEvent.change(site, { target: { value: "https://www.Amazon.in/cart" } });
+    fireEvent.keyDown(site, { key: "Enter" });
+    expect(screen.getByLabelText("Remove amazon.in")).toBeTruthy();
+    expect(save.disabled).toBe(false);
+    fireEvent.click(save);
+    await waitFor(() => expect(addVaultEntry).toHaveBeenLastCalledWith(
+      { type: "card", number: "4386289407660153", expiry: "12/30", domains: "amazon.in" }));
   });
 
   it("saves a login and clears the form", async () => {

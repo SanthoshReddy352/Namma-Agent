@@ -19,7 +19,7 @@ import kotlin.coroutines.CoroutineContext
 class TurnCards : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<TurnCards> {
         /** The fence languages the chat renders as cards. */
-        val LANGS = setOf("route", "place", "payment", "question")
+        val LANGS = setOf("route", "place", "payment", "checkout", "question")
 
         private val FENCE = Regex("```(" + LANGS.joinToString("|") + ")\\n(.*?)\\n```", RegexOption.DOT_MATCHES_ALL)
 

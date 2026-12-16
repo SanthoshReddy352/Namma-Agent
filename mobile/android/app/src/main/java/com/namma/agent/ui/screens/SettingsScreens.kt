@@ -1246,14 +1246,17 @@ private fun VaultSettings(nav: Nav) {
                         entries.forEach { e ->
                             val fills = e.objs("fills")
                             val refused = fills.count { !it.b("ok", true) }
-                            val detail = when (e.s("type")) {
-                                "login" -> e.s("username"); "card" -> "•••• ${e.s("last4")} · ${e.s("expiry")}"
-                                "totp" -> e.s("label"); else -> e.s("identity")
+                            val sites = e.a("domains").strings().joinToString(", ")
+                            val (title, detail) = when (e.s("type")) {
+                                "card" -> "Card •••• ${e.s("last4")}" to "Expires ${e.s("expiry")} · for $sites"
+                                "login" -> sites to e.s("username").ifBlank { "Login" }
+                                "totp" -> sites to "2-step code" + (e.s("label").takeIf { it.isNotBlank() }?.let { " · $it" } ?: "")
+                                else -> sites to e.s("identity")
                             }
-                            ListRow("${VAULT_TYPE[e.s("type")] ?: e.s("type")} · ${e.a("domains").strings().joinToString(", ")}",
-                                listOf(detail, if (fills.isEmpty()) "no fills yet" else "${fills.size} fills" + if (refused > 0) ", $refused refused" else "")
+                            ListRow(title,
+                                listOf(detail, if (fills.isEmpty()) "not used yet" else "used ${fills.size}×" + if (refused > 0) ", $refused refused" else "")
                                     .filter { it.isNotBlank() }.joinToString(" · "),
-                                T.Key, onClick = { history = e },
+                                when (e.s("type")) { "card" -> T.CreditCard; "totp" -> T.Clock; else -> T.Key }, onClick = { history = e },
                                 trailing = { IconButton(onClick = { deleting = e.s("handle") }) { Icon(T.Trash, "Delete ${e.s("handle")}", tint = t.fgSubtle) } })
                         }
                     }
@@ -1278,65 +1281,17 @@ private fun VaultSettings(nav: Nav) {
             confirmButton = { TextButton(onClick = { history = null }) { Text("Close") } },
             dismissButton = { TextButton(onClick = { editing = e; history = null }) { Text("Edit") } })
     }
-    editing?.let { e ->
-        val kind = e.s("type")
-        // Every field starts blank and blank means "keep": a stored value is never shown.
-        val vals = remember(e) { mutableStateMapOf<String, String>().apply {
-            if (kind == "card") put("domains", e.a("domains").strings().joinToString(", "))
-            if (kind == "totp") put("label", e.s("label"))
-        } }
-        AlertDialog(onDismissRequest = { editing = null }, title = { Text("Edit ${e.s("handle")}") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    // The placeholder only shows on a focused field, so say it up front
-                    // (phone check 2026-12-14: the form looked like it had lost the entry).
-                    Text("Leave a field blank to keep what's saved.", style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    VAULT_FORMS[kind].orEmpty().forEach { (key, label, secret) ->
-                        if (secret) com.namma.agent.ui.components.SecureField(vals[key].orEmpty(), { vals[key] = it }, label = label, saved = true,
-                            allowPeek = key != "number", modifier = Modifier.fillMaxWidth())
-                        else OutlinedTextField(vals[key].orEmpty(), { vals[key] = it }, label = { Text(label) }, singleLine = true,
-                            placeholder = { Text("unchanged") }, modifier = Modifier.fillMaxWidth())
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = {
-                val changed = vals.filterValues { it.isNotBlank() }
-                actions.run("Saved", after = { editing = null; data.reload() }) { api ->
-                    val r = api.patch("/api/vault?handle=" + java.net.URLEncoder.encode(e.s("handle"), "UTF-8"),
-                        jsonOf(*changed.map { (k, v) -> k to v }.toTypedArray()))
-                    if (!r.b("ok")) throw IllegalStateException(r.s("error").ifBlank { "Couldn't save it" })
-                }
-            }) { Text("Save") } },
-            dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } })
-    }
-    if (adding) {
-        var kind by remember { mutableStateOf("login") }
-        val vals = remember { mutableStateMapOf<String, String>() }
-        AlertDialog(onDismissRequest = { adding = false }, title = { Text("Add to vault") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        VAULT_FORMS.keys.forEach { k ->
-                            FilterChip(selected = kind == k, onClick = { kind = k; vals.clear() }, label = { Text(VAULT_TYPE[k] ?: k) })
-                        }
-                    }
-                    VAULT_FORMS.getValue(kind).forEach { (key, label, secret) ->
-                        if (secret) com.namma.agent.ui.components.SecureField(vals[key].orEmpty(), { vals[key] = it }, label = label, numeric = key == "number",
-                            modifier = Modifier.fillMaxWidth())
-                        else OutlinedTextField(vals[key].orEmpty(), { vals[key] = it }, label = { Text(label) }, singleLine = true,
-                            modifier = Modifier.fillMaxWidth())
-                    }
-                    if (kind == "card") Text("The security code (CVC) is never stored — you type it at checkout.", style = MaterialTheme.typography.bodySmall, color = t.fgMuted)
-                }
-            },
-            confirmButton = { TextButton(onClick = {
-                actions.run("Saved to the vault", after = { adding = false; data.reload() }) { api ->
-                    val r = api.post("/api/vault", jsonOf("type" to kind, *vals.map { (k, v) -> k to v }.toTypedArray()))
-                    if (!r.b("ok")) throw IllegalStateException(r.s("error").ifBlank { "Couldn't save it" })
-                }
-            }) { Text("Save") } },
-            dismissButton = { TextButton(onClick = { adding = false }) { Text("Cancel") } })
+    if (adding || editing != null) {
+        val api = com.namma.agent.LocalApp.current.link.value?.api
+        val target = editing
+        VaultEditor(target, onDismiss = { adding = false; editing = null }) { body ->
+            try {
+                val r = if (target != null) api!!.patch("/api/vault?handle=" + java.net.URLEncoder.encode(target.s("handle"), "UTF-8"), body)
+                    else api!!.post("/api/vault", body)
+                if (!r.b("ok")) r.s("error").ifBlank { "Couldn't save it" }
+                else { adding = false; editing = null; data.reload(); null }
+            } catch (e: Exception) { e.message ?: "Couldn't save it" }
+        }
     }
     deleting?.let { h ->
         ConfirmDialog("Delete $h?", "The assistant can no longer fill it. This can't be undone.", "Delete", destructive = true,

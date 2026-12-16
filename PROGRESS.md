@@ -33,10 +33,10 @@
 | | |
 |---|---|
 | Version | 2.4.4 (`namma_agent/version.py`; `desktop/package.json` matches) |
-| Test suite | **2,961 passed, 3 skipped** (2026-12-15, Phase 23 completed in code: `test_phase23.py` 31; web UI 303; Android full and play 328 each, 0 failures, 1 skipped; 2,930 after Phase 23 + phone check: `test_capabilities.py` 12; Android full and play builds 325 tests each, 0 failures, 1 skipped, `Phase23Test` 19, `PhonePolicyTest` 18; 2,918 after Phase 22: `test_voice_phase22.py` 23; web UI 295; desktop shell 56; Android full and play builds 305 tests each, 0 failures, 1 skipped, `WakeWordTest` 8; 2,895 after BUG-36: Android full debug build 303 tests, 0 failures, 1 skipped (`AlarmToolTest` 5); backend unchanged; Phase 21 round 5: `test_recorded_skills.py` 7, `test_phone_bridge.py` +2; Android full and play builds 292 tests each, 0 failures, 1 skipped; Phase 21 live check: Android full and play builds 286 tests each, 0 failures, 1 skipped; backend unchanged; 2026-12-14, Phase 21 round 4: `test_android_adb.py` 11; Android full and play builds 283 tests each, 0 failures, 1 skipped; 2,875 after Phase 25.4–25.8: `test_android_connectors.py` 3, relay app cases; Android 247 tests, 0 failures, 1 skipped; 2,872 after Phase 21.1 round 2: Phase 21.1 round 2: Android 198 tests, 0 failures, 1 skipped with Phase 25.3's files; Phase 21.2 checked on the phone: Android 170 tests, 0 failures, 1 skipped with Phase 25.2's files; Phase 21.2 notifications: phone notification tools are a taint source; Android 153 tests, 0 failures, 1 skipped; 2,871 after Phase 21 round 1: phone-tools bridge `test_phone_bridge.py` 9; Android 145 tests, 0 failures, 1 skipped, with Phase 25.1's files; 2,862 after the phone check of Phases 15–20: watcher retry, reminder honesty; Android 112 tests, 0 failures, 1 skipped after the Quick Ask fixes; 2,861 after Phase 20 open parts: phone/desktop/Telegram nudge surfaces, bills + commute, commitments from chat and notes; desktop shell 53 passed; Android 110 tests, 0 failures, 1 skipped; 2,847 after Phase 20 proactive engine; 2,809 after mail + calendar turn fixes; 2,802 after Quick Ask hand-off + agent screenshots seen as images; 2,795 after Phase 19 completion: image input, sign-in fixes, access key, server self-update, `namma connectors`, think-tag fix; 2,761 after Phase 18 second pass; 2,661 after no code sign-in for Google; 2,660 after Phase 18 first pass: Connector Hub, `test_connectors.py` 53; 2,607 after Phase 17 completed: vault edit, provenance, read-URL exfiltration, 453-case injection suite; Android 90 tests, 0 failures; 2,567 after Phase 17 trust foundation: gate, quote check, hard blocks, taint, vault, canary, audit why, 423-case injection suite; Android 82 tests, 0 failures; 2,070 after Phase 16 complete: live check fixes, phone notice title; Android 78 tests built and run here, 0 failures; 2,066 after Phase 16.9 `automation_history` tool; 2,053 after Phase 16.7 web History UI: web UI 225; Phase 16.4–16.6 + 16.10: notices, auto-pause, catch-up, run API, retention; 2,027 after Phase 16.1–16.3 automation run history; 1,991 after the live check 3 fix: "this reply" kept in the breakdown; 1,990 after background calls in the turn cost, web UI 214; 1,980 after D-8 approval waits out of the headline TTFT, web UI 211; Phase 15 live check 2 fixes: parallel `delegate_task`, sub-agent ₹, approval wait in the TTFT breakdown; web UI 210 passed; 1,975 after the Phase 15 rest: replay, working set, study notes, prices, INR, TTFT breakdown, secret-in-chat check; web UI 209 passed; Android `Phase15Test.kt` +7, not run here; 1,950 after the live-run fix: one secret card per credential; 1,949 after Phase 15 turn quality; web UI 203 passed; 1,895 on 2026-12-12, Linux AppImage glibc floor + installer --cli fallback, #62; 1,883 on 2026-12-11, stable POSIX vault seed + boot bridge hardening, BUG-21, rebased on the Telegram delivery-error tests; 1,874 before the rebase; 1,863 on 2026-11-30, plain-Python test detection; 1,861 after the unclosed question block; 1,860 after core-memory triples; 1,858 after the sub-agent budget floor; 1,856 after the .env BOM fix; 1,855 after the flagged-page fix; 1,853 at release 2.4.1; 1,849 after the 2.4.0 release fixes; 1,848 after Phase 8 round 7; 1,847 after round 6; 1,844 after round 5; 1,843 after round 4: on-device agent, sub-agents on Android, real default model, hosted reconnect; 1,838 after round 3: hosted-agent mode, QR web links, mobile contract test; 1,805 after the Android restyle; 1,801 after Phase 8 gateway + Telegram revamp; 1,777 after Phase 12 round 5; 1,759 after the doubt desk; 1,753 after Phase 12 round 4; 1,747 after round 3; 1,742 after round 2; 1,735 after Phases 12–14 + BUG-20; 1,686 after Phase 11 round 4 + turn errors; 1,682 after round 3; desktop shell 13 passed; 1,669 after round 2; 1,646 after round 1; desktop shell 11 passed; 1,604 at Phase 9 complete: W1-W4 + Phase 10; desktop shell 9 passed; 1,583 at the integration; 1,440 after W1 slice 6; 1,439 after slice 5; 1,437 after slice 4; 1,424 after slice 1; 1,420 after Phase 5/6; 1,312 after Phase 3) |
+| Test suite | **2,963 passed, 3 skipped** (2026-12-15, Razorpay test mode + in-app UPI: `test_phase23.py` 33; 2,961 after Phase 23 completed in code: `test_phase23.py` 31; web UI 303; Android full and play 328 each, 0 failures, 1 skipped; 2,930 after Phase 23 + phone check: `test_capabilities.py` 12; Android full and play builds 325 tests each, 0 failures, 1 skipped, `Phase23Test` 19, `PhonePolicyTest` 18; 2,918 after Phase 22: `test_voice_phase22.py` 23; web UI 295; desktop shell 56; Android full and play builds 305 tests each, 0 failures, 1 skipped, `WakeWordTest` 8; 2,895 after BUG-36: Android full debug build 303 tests, 0 failures, 1 skipped (`AlarmToolTest` 5); backend unchanged; Phase 21 round 5: `test_recorded_skills.py` 7, `test_phone_bridge.py` +2; Android full and play builds 292 tests each, 0 failures, 1 skipped; Phase 21 live check: Android full and play builds 286 tests each, 0 failures, 1 skipped; backend unchanged; 2026-12-14, Phase 21 round 4: `test_android_adb.py` 11; Android full and play builds 283 tests each, 0 failures, 1 skipped; 2,875 after Phase 25.4–25.8: `test_android_connectors.py` 3, relay app cases; Android 247 tests, 0 failures, 1 skipped; 2,872 after Phase 21.1 round 2: Phase 21.1 round 2: Android 198 tests, 0 failures, 1 skipped with Phase 25.3's files; Phase 21.2 checked on the phone: Android 170 tests, 0 failures, 1 skipped with Phase 25.2's files; Phase 21.2 notifications: phone notification tools are a taint source; Android 153 tests, 0 failures, 1 skipped; 2,871 after Phase 21 round 1: phone-tools bridge `test_phone_bridge.py` 9; Android 145 tests, 0 failures, 1 skipped, with Phase 25.1's files; 2,862 after the phone check of Phases 15–20: watcher retry, reminder honesty; Android 112 tests, 0 failures, 1 skipped after the Quick Ask fixes; 2,861 after Phase 20 open parts: phone/desktop/Telegram nudge surfaces, bills + commute, commitments from chat and notes; desktop shell 53 passed; Android 110 tests, 0 failures, 1 skipped; 2,847 after Phase 20 proactive engine; 2,809 after mail + calendar turn fixes; 2,802 after Quick Ask hand-off + agent screenshots seen as images; 2,795 after Phase 19 completion: image input, sign-in fixes, access key, server self-update, `namma connectors`, think-tag fix; 2,761 after Phase 18 second pass; 2,661 after no code sign-in for Google; 2,660 after Phase 18 first pass: Connector Hub, `test_connectors.py` 53; 2,607 after Phase 17 completed: vault edit, provenance, read-URL exfiltration, 453-case injection suite; Android 90 tests, 0 failures; 2,567 after Phase 17 trust foundation: gate, quote check, hard blocks, taint, vault, canary, audit why, 423-case injection suite; Android 82 tests, 0 failures; 2,070 after Phase 16 complete: live check fixes, phone notice title; Android 78 tests built and run here, 0 failures; 2,066 after Phase 16.9 `automation_history` tool; 2,053 after Phase 16.7 web History UI: web UI 225; Phase 16.4–16.6 + 16.10: notices, auto-pause, catch-up, run API, retention; 2,027 after Phase 16.1–16.3 automation run history; 1,991 after the live check 3 fix: "this reply" kept in the breakdown; 1,990 after background calls in the turn cost, web UI 214; 1,980 after D-8 approval waits out of the headline TTFT, web UI 211; Phase 15 live check 2 fixes: parallel `delegate_task`, sub-agent ₹, approval wait in the TTFT breakdown; web UI 210 passed; 1,975 after the Phase 15 rest: replay, working set, study notes, prices, INR, TTFT breakdown, secret-in-chat check; web UI 209 passed; Android `Phase15Test.kt` +7, not run here; 1,950 after the live-run fix: one secret card per credential; 1,949 after Phase 15 turn quality; web UI 203 passed; 1,895 on 2026-12-12, Linux AppImage glibc floor + installer --cli fallback, #62; 1,883 on 2026-12-11, stable POSIX vault seed + boot bridge hardening, BUG-21, rebased on the Telegram delivery-error tests; 1,874 before the rebase; 1,863 on 2026-11-30, plain-Python test detection; 1,861 after the unclosed question block; 1,860 after core-memory triples; 1,858 after the sub-agent budget floor; 1,856 after the .env BOM fix; 1,855 after the flagged-page fix; 1,853 at release 2.4.1; 1,849 after the 2.4.0 release fixes; 1,848 after Phase 8 round 7; 1,847 after round 6; 1,844 after round 5; 1,843 after round 4: on-device agent, sub-agents on Android, real default model, hosted reconnect; 1,838 after round 3: hosted-agent mode, QR web links, mobile contract test; 1,805 after the Android restyle; 1,801 after Phase 8 gateway + Telegram revamp; 1,777 after Phase 12 round 5; 1,759 after the doubt desk; 1,753 after Phase 12 round 4; 1,747 after round 3; 1,742 after round 2; 1,735 after Phases 12–14 + BUG-20; 1,686 after Phase 11 round 4 + turn errors; 1,682 after round 3; desktop shell 13 passed; 1,669 after round 2; 1,646 after round 1; desktop shell 11 passed; 1,604 at Phase 9 complete: W1-W4 + Phase 10; desktop shell 9 passed; 1,583 at the integration; 1,440 after W1 slice 6; 1,439 after slice 5; 1,437 after slice 4; 1,424 after slice 1; 1,420 after Phase 5/6; 1,312 after Phase 3) |
 | Web UI tests | **295 passed** (2026-12-15, Phase 22 voice orb, coin and silence gate; 286 on 2026-12-14 after Phase 20 brief card + desktop nudge card; 283 after Phase 20 Tasks view + Proactivity tab; 278 after Quick Ask hand-off fix; 276 after Phase 19 completion: sign-in codes, access key, server update, image attachments; 269 after Phase 19 Quick Ask overlay; 260 after Phase 18 second pass + narrow Settings; 253 after sign-in window fix; 251 after Phase 18: Connectors tab, sign-in card, MCP sign-in; 243 after Phase 17 vault edit; 242 after Phase 17: Rules tab, Vault tab, decision why; 226 after the Phase 16 live check: the gate's reason on a filtered-out run's line; 225 after Phase 16.7; 214 after background calls in the turn cost; 211 after D-8; 210 after Phase 15 live check 2; 209 after the Phase 15 rest; 182 on 2026-12-03, Agentation dev-only toolbar; 2026-11-30, approval wording; 181 before) — `cd namma_agent/webui && npm test` (Vitest + React Testing Library; 179 after Phase 8 round 6; 177 after Phase 8 round 5; 169 after the Android restyle; 168 after Phase 8; 165 before Phase 8; 143 before Phases 12–13; 118 at Phase 9 complete; 106 at the Phase 9 integration; 84 after W1 slice 6; 63 after W1 slice 5; 51 after slice 4; 38 after slice 3; 34 after slice 2; 29 after slice 1) |
 | Run | `python -m namma_agent --server` → http://127.0.0.1:8000 (desktop: `python -m namma_agent`) |
-| Android | `cd mobile/android && ./gradlew assembleDebug testDebugUnitTest` (JAVA_HOME = Android Studio's JBR, JDK 25 in Android Studio 2026.2.3; JDK 26's jlink breaks the build; SDK at `D:\Android\Sdk`; on this 16 GB machine add `--max-workers=1 -Dorg.gradle.jvmargs=-Xmx1536m -Pkotlin.compiler.execution.strategy=in-process`) · **328 unit/screen tests (full and play), 0 failures, 1 skipped** (2026-12-15, Phase 23 completed: `Phase23Test` 22; 325 after Phase 23 on the phone + its phone check: `Phase23Test` 19, `PhonePolicyTest` +1; 247 on 2026-12-14, Phase 25.4–25.8: `Phase25ProactiveTest` 18, `Phase25ConnectorsTest` 12, `Phase25McpTest` 6, `Phase25MemoryTest` 8, `Phase25SmallToolsTest` 6; 123 earlier on 2026-12-14, with the Quick Ask session's 2 new tests; 122 after Phase 25.0: `Phase25Test.kt` 11, on-device migrations, route modules, inbox, unattended turn; 111 after Quick Ask fixes; 104 on 2026-12-13, Phase 19: `AssistTest.kt`, the assistant sheet, routing, manifest; 92 after Phase 18 second pass; 91 after Phase 18: `ConnectorScreensTest.kt`, Settings → Connectors; 90 after Phase 17 completed: `PhoneGateTest.kt`, the phone's Keystore vault and gate; 82 after Phase 17: `PolicyTest.kt`, Rules and Vault screens; 78 after Phase 16.8; 61 before; +1 opt-in live; 58 before the 2026-11-30 reminder fix) · desktop shell 29 · desktop shell **49 passed** (2026-12-13, Phase 19 completion: async clipboard; 47 after Phase 19 `quickask.test.js`; 30 before) |
+| Android | `cd mobile/android && ./gradlew assembleDebug testDebugUnitTest` (JAVA_HOME = Android Studio's JBR, JDK 25 in Android Studio 2026.2.3; JDK 26's jlink breaks the build; SDK at `D:\Android\Sdk`; on this 16 GB machine add `--max-workers=1 -Dorg.gradle.jvmargs=-Xmx1536m -Pkotlin.compiler.execution.strategy=in-process`) · **330 unit/screen tests (full and play), 0 failures, 1 skipped** (2026-12-15, Razorpay + in-app UPI: `Phase23Test` 24, then 25 with the QR test, run alone; 329 after the USE_BIOMETRIC fix: `Phase23Test` 23; one play-build `ScreensTest` hit OutOfMemory on this 1 GB-free PC and passed on re-run; 328 after Phase 23 completed: `Phase23Test` 22; 325 after Phase 23 on the phone + its phone check: `Phase23Test` 19, `PhonePolicyTest` +1; 247 on 2026-12-14, Phase 25.4–25.8: `Phase25ProactiveTest` 18, `Phase25ConnectorsTest` 12, `Phase25McpTest` 6, `Phase25MemoryTest` 8, `Phase25SmallToolsTest` 6; 123 earlier on 2026-12-14, with the Quick Ask session's 2 new tests; 122 after Phase 25.0: `Phase25Test.kt` 11, on-device migrations, route modules, inbox, unattended turn; 111 after Quick Ask fixes; 104 on 2026-12-13, Phase 19: `AssistTest.kt`, the assistant sheet, routing, manifest; 92 after Phase 18 second pass; 91 after Phase 18: `ConnectorScreensTest.kt`, Settings → Connectors; 90 after Phase 17 completed: `PhoneGateTest.kt`, the phone's Keystore vault and gate; 82 after Phase 17: `PolicyTest.kt`, Rules and Vault screens; 78 after Phase 16.8; 61 before; +1 opt-in live; 58 before the 2026-11-30 reminder fix) · desktop shell 29 · desktop shell **49 passed** (2026-12-13, Phase 19 completion: async clipboard; 47 after Phase 19 `quickask.test.js`; 30 before) |
 | Phone testing | `python -m namma_agent serve --lan` or `--tunnel cloudflared` → scan the printed QR in the app |
 | Test | `.venv/Scripts/python.exe -m pytest namma_agent/tests -q` (no API key needed) |
 | Lint | `.venv/Scripts/python.exe -m ruff check namma_agent` |
@@ -4321,7 +4321,7 @@ app, on a real phone, in both flavors where allowed.
 
 ---
 
-#### Phase 23 — Money and proof [D3, D2, D8, A1] — `[~]` (2026-12-15: everything is built and tested on the server, the web UI and the phone; a card checkout ran live in a real browser against a local test shop. Owner steps still open: the first real ₹1 UPI payment, approving a desktop payment on the phone, and a payment provider's test mode)
+#### Phase 23 — Money and proof [D3, D2, D8, A1] — `[~]` (2026-12-16: card checkout is done on the server, the web UI and the phone, and the owner paid a Razorpay test order on the phone-only agent. Still open: paying a person by UPI from Namma (declined by the UPI apps; the owner asked not to fix it now) and opening other merchants' payment pages by deep link)
 
 Built phone-first, because the owner asked for it to work on the phone-only agent too.
 Also done in the same change (owner requests, 2026-12-15):
@@ -4393,8 +4393,15 @@ Also done in the same change (owner requests, 2026-12-15):
   key (`test_capabilities.py`, `Phase23Test`); the same action-hash vector (with ₹, quotes,
   floats, null) is asserted on both sides; over the WebSocket a payment runs only with the
   phone's signature, never with an unsigned Allow (`test_phase23.py`).
-- [!] **Owner step:** approve one desktop payment on the phone (the phone linked to the
-  desktop or VPS agent) — not yet done on a real phone.
+- [x] **Approved on the owner's Redmi, 2026-12-15:** the phone linked to a scratch test
+  server (USB, `adb reverse`), registered its key on its own, and showed "Allow Card
+  checkout? — Asked from your computer — INR 499.00 at 127.0.0.1 · card ••4242". The owner
+  approved with a fingerprint; the server verified the signature, minted capability
+  `f315fb78e060`, and the checkout ran: CVC asked once, card filled, the test bank's OTP read
+  by the sealed reader, order TS-5926 confirmed by the shop only on the right code, ledger
+  "paid ₹499". Found first: the phone's fingerprint prompt failed with "Must have
+  USE_BIOMETRIC permission" (the manifest never declared it; fixed, with a test). Owner's
+  real data untouched (before/after listing).
 
 **23.2 Capability tokens** [D2]
 - [x] `core/capabilities.py`: macaroon-style tokens (HMAC chain over caveats `tool`,
@@ -4433,7 +4440,31 @@ Also done in the same change (owner requests, 2026-12-15):
   (`/api/payments/{id}/result`); `spending_summary` reports the month.
 - [x] Tests: each payee type, link parsing, response and bank-message parsing, caps.
 - [!] **Owner step:** pay one real ₹1 by UPI on the phone (fingerprint, then the UPI PIN in
-  the owner's own app). Not done yet; I never tap Pay.
+  the owner's own app). Not done yet; I never tap Pay. **Tried 2026-12-15, declined:** three
+  tries to the owner's own UPI ID (9398542229@fam) via FamApp and PhonePe. The UPI app
+  said "Your payment is declined for security reasons. Please try using a mobile number,
+  UPI ID, or QR code" and returned `Status=SUBMITTED`, `responseCode=02`, `txnId=null`.
+  UPI apps refuse a payment to a person that another app starts with a `upi://pay` link;
+  only merchants can be paid that way. A QR is allowed. Changed: (1) for a person, after
+  the fingerprint the phone shares the payment as a **QR image straight to the UPI app**
+  (`device/UpiHandoff.kt`, a FileProvider over `cache/upi_qr`). FamApp, Google Pay and
+  PhonePe on the owner's phone all accept a shared image, so the app should open with
+  the payee and amount filled in and the owner only enters the PIN. If an app can't take
+  an image, it opens with the UPI ID copied. The picked app is remembered (no picker next
+  time; "Use another app" changes it). The picker is a proper list with app icons, after
+  the owner said the first one looked wrong. A shared image returns no result, so the card
+  asks "I paid" / "It didn't go through" (`Payments.manual`, `/api/payments/{id}/manual`;
+  the row records that "paid" is the owner's word). "Paying a shop? Use a payment link
+  instead" keeps the link for merchants. (2) No `tr` in a person's link (server and phone;
+  merchants keep `mc` + `tr`). Removing `tr` alone did not fix it: the PhonePe try after
+  it was declined the same way. (3) `txnId=null` is no longer shown as "Txn null".
+  Installed on the Redmi and tried by the owner: **the shared QR image only opened the
+  UPI app's "send to a contact" list, not a payment screen**, so this hand-off does not
+  work as built. **Google Pay link tried 2026-12-16:** Google Pay opened but showed no
+  payment screen, and no result came back (the row stays "authorized"). The owner asked
+  not to fix this now, so paying a person from Namma stays open. Untried: the QR saved to
+  the gallery and picked from the UPI app's scanner. Note: the 22:24 ₹1 card was marked
+  "I paid" (the owner's word), so the phone counts ₹1 of this month's spend for it.
 - [ ] Other payments: open the merchant's own payment page or app at the right step (deep
   link) — not built; card checkout (23.4) covers card-only sites.
 
@@ -4472,8 +4503,109 @@ Also done in the same change (owner requests, 2026-12-15):
   The check found two reader bugs, both fixed with a regression test: "382910 is your OTP …
   on card XX4242" read the masked card digits, and a code ending a sentence ("is 771204.")
   was skipped; "OTP for txn of …" also read "txn" as a different merchant.
-- [!] **Owner step:** a payment provider's test mode (test keys from the owner) before any
-  real card use.
+- [x] **Razorpay test mode, 2026-12-15** (the owner's `rzp_test_` keys in the git-ignored
+  `.live-test/razorpay-test.env`, read only into the test process; live keys are refused;
+  how to get them: `docs/PAYMENT_TEST_KEYS.md`). A local shop page creates a real test-mode
+  order and opens Razorpay Checkout; `card_checkout` picked "Cards" in Razorpay's frame,
+  filled Razorpay's test card ••0153, CVC once, "Maybe later" on saving the card, the OTP
+  from a test bank message (test mode sends no SMS), and read the shop's confirmation.
+  Run 1 (no phone): order_UCNqPzHg08SJZa. Run 2 (scratch server, approved with the owner's
+  fingerprint on the Redmi, capability 9d63fb85ea73): order_UCNvZj5pRz3m0U. Both shown as
+  **captured, ₹499, card 0153** by Razorpay's API, and the shop's HMAC check of each
+  payment signature passed. Fixed on the way (`core/checkout.py`): checkout works inside
+  a provider's frames (method list, save-card prompt, OTP box, "Pay on bank's page" never
+  clicked); Razorpay's invisible hCaptcha no longer counts as a captcha (only a visible
+  one ≥150 px stops it, and that stop is now a clean error instead of a thread crash);
+  order ids like `order_…` are read. And on the server: an approval still waiting is sent
+  again to a phone that connects later (it was missed while the phone was on another
+  screen) (`server/api.py`, `test_phase23.py` +1).
+- [x] **Card checkout on the phone-only agent, built 2026-12-16** (the owner asked to test
+  the Razorpay checkout there; before this the phone could only approve the server's).
+  `card_checkout` on the phone (`device/CardCheckout.kt`) prepares a `checkout` card; the
+  card's "Review and pay" opens the shop's page in a WebView (`ui/components/CheckoutCard.kt`,
+  no screenshots while it's open). `assets/checkout_agent.js` is injected at document start
+  into the shop's page and the payment providers' frames only (androidx.webkit origin
+  rules) and answers one command at a time; which frame is the top one comes from WebView,
+  and card values go only to the frame with the card field. Same rules as the server: off
+  until turned on per card and per shop (phone Settings → Spending: switch, cards, shop
+  list), banking/wallet/crypto/trading sites refused, HTTPS (a shop on the phone itself
+  may be http), INR, caps; the amount and currency are read from the page in code before
+  the fingerprint and again before Pay; the fingerprint signs merchant, amount, currency
+  and card and mints a single-use token (10 min) that opens the vault card once; CVC in a
+  secure field, used once; "save card" unticked and the provider's save prompt answered
+  no; the OTP from the sealed reader (`SealedOtp`, a port of `core/sealed_otp.py`, over
+  this phone's bank messages) or typed by the owner (test mode sends no SMS); the order id
+  and result in the ledger. The page helper was first rehearsed in desktop Chrome with a
+  phone viewport against the local Razorpay test shop: it paid test order
+  order_UCUjdZiG9Pr3fF (shop signature verified). Fixed on the way: the OTP's Continue must
+  be the one nearest the OTP box, a moment after the code is typed (an immediate click
+  read the box as empty). Tests: `Phase23CheckoutTest` 8 at first.
+  - [!] **First phone run, 2026-12-16 — not confirmed.** The model opened the checkout link
+    in the phone's browser (`open_url`) before calling `card_checkout`. The vault card's
+    site was saved as `0.1` (an IP cut to its last two labels). Fill, CVC and Pay worked:
+    Razorpay test payment pay_UCV73VjssLQWjz was created on card ••0153. It never reached
+    the bank step's end, and the owner closed the sheet after ~2 min. The row is `unknown`
+    and counts ₹499 against this month. Owner feedback: the sheet felt like "another
+    browser", the CVC entry and the vault forms were hard to use, and the layouts were off.
+  - [x] **Reworked after that run, Nod-style (2026-12-16):**
+    - n8n's Nod does three things we now copy. It takes the CVC in the same approval
+      panel that shows the amount, shop and card. It hides card fields from the model. It
+      lets the user finish steps the agent can't do on the live page ("You have control").
+    - The new sheet (`ui/components/CheckoutSheet.kt`) shows a card-shaped summary and a
+      list of the steps over the page. The page stays loaded underneath, with a "Show the
+      page" switch.
+    - The approval panel takes the CVC in digit boxes (`CodeBoxes.kt`), then the fingerprint.
+    - At the bank step the page is shown with "You have control". The user types the code
+      there. The sealed SMS reader and a typed-here option still work.
+    - `CheckoutPage.otpShown()` lets the flow carry on when the code box is gone. The
+      wait for the shop's confirmation is now 3 min.
+    - The `card_checkout` description tells the model not to `open_url` or `web_fetch` first.
+    - `DeviceVault.normDomain` keeps IPs and `localhost` as they are.
+    - Debug builds log each step and each frame's site and yes/no flags to logcat
+      (`NammaCheckout`). Values are never logged.
+    - The vault add/edit form (`ui/screens/VaultEditor.kt`) is now a full screen with
+      kind tiles. A card gets a live card preview, the number grouped in fours with a check
+      as you type, an automatic MM/YY expiry, the name, and the allowed shops as chips.
+      Logins and 2-step codes keep the secure fields.
+    - The vault list shows "Card •••• 0153 · Expires … · for …".
+    - Tests: `Phase23CheckoutTest` 10. Full Android unit suite 341 passed, 1 skipped.
+    - **The owner's rerun on the Redmi, 2026-12-16 09:22, worked:** ₹499 at the local
+      Razorpay test shop, card ••0153, CVC in the approval panel, fingerprint, the bank's
+      code typed by the owner, and the shop's confirmation. Razorpay test payment
+      pay_UCZnoA3B4vsK1c; the shop's signature check passed (`NammaCheckout` log: pay,
+      bank code, confirm).
+  - [~] **The same Nod-style flow on the desktop (2026-12-16):**
+    - The CVC goes in the approval card. On the desktop web card
+      (`CheckoutApproval` in `webui/src/components/Activity.jsx`, digit boxes in
+      `CodeBoxes.jsx`), the code is sent as `approval_secret` while the card waits. On
+      the phone's approval card for a desktop payment it goes with the signed yes.
+    - The server (`server/api.py`) keeps the code only while the card is open. It hands
+      it to the checkout (`checkout.stash_cvc` / `take_cvc`: memory only, one use,
+      10 min) only after the fingerprint signature verifies. The code is never sent back
+      to any client or logged. The old secret prompt stays as a fallback.
+    - Bank step: the agent's browser comes to the front with "You have control". The
+      user types the code on the bank's page, and the flow carries on when the box is
+      gone (`otp_shown`). The sealed reader still works alongside.
+    - The OTP submit is now the button nearest the box, pressed 800 ms after typing (the
+      phone's fix, ported). The shop's confirmation wait is now 3 min.
+    - Step reports (`checkout_status`) drive a live step card in the chat.
+    - The web vault form: kind tiles. A card gets a live card preview, the number grouped
+      in fours with a check as you type, an automatic MM/YY expiry, and shops as chips.
+      Save stays off until the form is valid.
+    - The desktop vault now accepts `localhost` as a site.
+    - **Checked live** against the local Razorpay test shop (test keys, test card
+      ••0153, scratch data):
+      - the app typed the code from a test bank message: pay_UCVhg89tfZaGVA, shop
+        signature verified;
+      - a stand-in for the user typed the code on the bank's page:
+        pay_UCViH1hjeQcVWF, verified, order_UCVi50Y492O8yy confirmed.
+    - The web vault form was checked in a scratch server (screenshot
+      `.live-test/vault_card_form_web.jpg`).
+    - Not reported by the owner: the CVC typed in the web card plus the phone fingerprint,
+      end to end (the owner's 2026-12-16 run was on the phone-only agent).
+    - Tests: Python 2,967 passed, 3 skipped (+4). Web 306: 305 passed; 1 failed, a timing
+      flake in `w4.test.jsx` (Roman personas) that passes on its own. Android 341 passed,
+      1 skipped.
 
 **23.5 Spending caps**
 - [x] Phone: monthly budget, per-payment cap (default ₹10,000), per-payee caps and a
@@ -4499,9 +4631,10 @@ Also done in the same change (owner requests, 2026-12-15):
 - a bill is paid end to end through a UPI intent; **[!] owner's ₹1 payment**
 - a guarded card checkout completes in a payment provider's test mode, with a
   fingerprint approval, a capped single-use token, the amount check, the sealed OTP
-  reader and a ledger entry; **[~] done against a local test shop; provider test mode is
-  the owner's step**
-- both are verified on a real phone. **[!] owner steps**
+  reader and a ledger entry; **[x] Razorpay test mode, approved on the owner's Redmi,
+  2026-12-15; [x] on the phone-only agent, paid by the owner, 2026-12-16**
+- both are verified on a real phone. **[!] the ₹1 UPI payment is left (now paid inside the
+  UPI app, see 23.3)**
 
 ---
 
@@ -4884,6 +5017,35 @@ From `STAND_OUT.md`:
 
 ## 10. Change log
 
+- **2026-12-16 (Phase 23: Google Pay link tried; phone-only card checkout missing):** The owner tried the ₹1 payment to a person through the Google Pay link. Google Pay opened with no payment screen and sent no result. The owner asked not to fix this now. The owner also asked to test the Razorpay card checkout on the phone-only agent. It can't be tested yet: card checkout exists only on the server, and the phone-only agent has no browser it can drive. Added as an open item under 23.4. No code changed; test counts unchanged.
+- **2026-12-16 (Phase 23.4: phone card checkout built, first run, Nod-style rework):**
+  - Built `card_checkout` for the phone-only agent: a WebView with an injected page helper,
+    a fingerprint-signed single-use token, a sealed OTP reader and caps.
+  - The owner's first run created test payment pay_UCV73VjssLQWjz but didn't confirm.
+    The model opened the external browser first, the card's site was saved as `0.1`, and
+    the UI was hard to use.
+  - Reworked to match Nod: the CVC goes in the approval panel; the user finishes the bank
+    step on the page ("You have control"); new step-summary sheet and code boxes; new
+    full-screen vault form; IP and localhost sites kept; the tool tells the model not to
+    open the page first.
+  - Tests: Android 341 passed, 1 skipped. Python unchanged.
+  - Installed; the owner's rerun is still to come.
+- **2026-12-16 (Phase 23.4: the Nod-style checkout on the desktop):**
+  - The CVC is typed in the approval card (web card or the phone's), and reaches the
+    checkout once, after the fingerprint.
+  - "You have control" on the bank's page; nearest-button OTP submit ported; live step
+    card in the chat; new web vault card form; `localhost` allowed as a vault site.
+  - Live against Razorpay test mode: pay_UCVhg89tfZaGVA (app typed the code) and
+    pay_UCViH1hjeQcVWF (code typed on the page). Both verified by the shop.
+  - Tests: Python 2,967 passed, 3 skipped. Web 305 of 306 (one timing flake that passes
+    alone). Android 341 passed, 1 skipped. Phone app reinstalled.
+- **2026-12-16 (Phase 23.4: the owner's phone checkout worked; committed):** the owner
+  reran the phone-only card checkout on the Redmi after the Nod-style rework and it paid
+  (Razorpay test pay_UCZnoA3B4vsK1c, shop signature verified). Phone card checkout marked
+  done. Phase 23 stays `[~]`: paying a person by UPI (on hold at the owner's request) and
+  merchant deep links are left.
+- **2026-12-15 (Phase 23: Razorpay test mode passed; ₹1 UPI to a person reworked):** Razorpay test mode: `card_checkout` paid two ₹499 test orders through Razorpay Checkout with test card ••0153, one approved with the owner's fingerprint on the Redmi. Razorpay's API shows both captured, and the shop's signature checks passed. `core/checkout.py` now works inside provider frames and ignores invisible captchas. The server re-sends an open approval to a phone that connects later. The ₹1 UPI payment to a person was declined by FamApp and PhonePe ("declined for security reasons", `Status=SUBMITTED`, code 02): UPI apps refuse a person payment started by another app's link. The phone now hands the payment to the UPI app as a QR image (new `UpiHandoff.kt`, a FileProvider, a remembered app, a new picker), asks "I paid / It didn't go through", leaves `tr` out of a person's link, and no longer shows "Txn null". The owner tried it: the shared image only opened the app's contact list, so the ₹1 payment to a person is still open. Tests: `test_phase23.py` 33 (+2); `Phase23Test` 25 (+3); full suite 2,963 passed / 3 skipped; Android full and play 330 each, 0 failures, 1 skipped, before the QR test; after it, `Phase23Test` 25/25.
+- **2026-12-15 (Phase 23: desktop payment approved on the phone):** the owner's fingerprint on the Redmi approved a card checkout asked from the computer (scratch test server, local test shop, test card 4242): signature verified, single-use capability, CVC once, sealed OTP, order confirmed, ledger "paid". Fixed: the app never declared `USE_BIOMETRIC`, so every fingerprint approval failed on a real phone. New: `docs/PAYMENT_TEST_KEYS.md` (getting Razorpay test keys). Tests: `Phase23Test` +1; Android full and play 329 each, 0 failures, 1 skipped; Python unchanged (2,961 / 3 skipped).
 - **2026-12-15 (Phase 23 completed in code: server, web and phone):** Server: signed approvals wired into the approval flow (`core/signed_gate.py`), capability tokens required by the executor for money tools, spending caps and a ledger (`core/money.py`), `prepare_payment` / `payment_check` / `spending_summary` (`tools/payments.py`), guarded card checkout with the sealed OTP reader (`core/checkout.py`, `core/sealed_otp.py`, `tools/checkout.py`), undo for mail sends (delayed draft), calendar events, reminders and tasks (`core/undo.py`), form dry-run previews, and routes for keys, mode, spending, payment results and undo. Web: approve-on-phone cards, form/checkout previews, the UPI payment card with a QR, Undo on steps, Settings → Spending, Undo in the audit view. Phone: registers its approval key with the linked server, approves signed requests from any chat after re-deriving the action hash, and feeds bank OTP messages to the sealed reader (`sealed_sms`, internal). Live: a card checkout in a real browser against a local test shop (test card 4242) paid end to end; it found and fixed three OTP-reader bugs. Installed on the Redmi (starts cleanly). Owner steps left: a real ₹1 UPI payment, approving a desktop payment on the phone, and a provider's test mode. Tests: `test_phase23.py` 31; full suite 2,961 passed / 3 skipped; web 303; Android full and play 328 each, 0 failures, 1 skipped.
 - **2026-12-15 (Phase 23 phone check on the owner's Redmi):** route cards (car and walk) with the Maps hand-off, the Learning Room (path, lesson, question card graded in code), a ₹1 payment card (not paid), Settings → Spending and the secure field's FLAG_SECURE all seen working on the phone. Fixed from the check: the money hard block stopped `upi_pay` (exact-name exemption, D-5), two fingerprints per payment (preparing no longer asks), unpaid cards holding budget, the start label and a cut-off button on the route card, and no way to change a retired model without retyping the key (Settings → Model → change; NVIDIA retired Mistral Large 4 today, the phone now uses MiniMax M3.1 Flash). Tests: `Phase23Test` 19, `PhonePolicyTest` +1; Android totals in §1.
 - **2026-12-15 (Phase 23 on the phone, plus embedded cards, the phone Learning Room, secure fields):** Phone: fingerprint-signed approvals (Keystore P-256 key, BiometricPrompt + CryptoObject, signed nonce + action hash checked before the step runs; Auto mode can't skip it), UPI payment cards with a ledger, caps and kill switch (Settings → Spending), map cards for routes and places (OSM tiles + OSRM, tap for Google Maps), the Learning Room run by the phone's agent (DeviceDb 6 → 7), no Setup mode on the phone, and `SecureField` for every secret input. Server: `core/capabilities.py` (macaroon-style capability tokens) and `core/approval_signing.py` (phone-key verifier), both tested but not yet wired into the executor or approval flow. Not started: 23.4 card checkout, 23.6 undo. Tests: `test_capabilities.py` 12, `Phase23Test` 18; full suite 2,930 passed / 3 skipped; Android full and play 325 each, 0 failures, 1 skipped (after the phone check below).

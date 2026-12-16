@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { copyText } from "../clipboard.js";
 import DecisionWhy, { notableDecision } from "./DecisionWhy.jsx";
-import { IconActivity, IconAlertTriangle, IconArrowBackUp, IconChevronDown, IconCircleCheck, IconCircleX, IconDeviceMobile, IconFingerprint, IconLoader2, IconMessage, IconSparkles } from "@tabler/icons-react";
+import { IconActivity, IconAlertTriangle, IconArrowBackUp, IconCheck, IconChevronDown, IconCircleCheck, IconCircleX, IconCreditCard, IconDeviceMobile, IconFingerprint, IconLoader2, IconLock, IconMessage, IconSparkles, IconX } from "@tabler/icons-react";
 import { runUndo } from "../api.js";
+import CodeBoxes from "./CodeBoxes.jsx";
 
 // ── Friendly tool labels (Hermes-style: "Searched …", "Ran …", "Opened …") ──────
 // Map a tool name + its args to a short human phrase. Unknown tools fall back to a
@@ -197,9 +198,104 @@ export function ApprovalPreview({ preview }) {
   return null;
 }
 
+// Phase 23.4, Nod-style: one card for a card checkout — what is paid, where, with which
+// card, and the card's security code — then the fingerprint on the phone. The code goes
+// to the agent only while this card waits, and reaches the page only after the fingerprint.
+function CheckoutApproval({ item, onApprove }) {
+  const p = item.preview || {};
+  const [len, setLen] = useState(3);
+  const [cvc, setCvc] = useState("");
+  const [sent, setSent] = useState(false);
+  const cur = p.page_currency || p.currency || "INR";
+  const amt = typeof p.page_amount === "number" ? p.page_amount : p.amount;
+  const money = cur === "INR" ? `₹${Number(amt || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : `${cur} ${Number(amt || 0).toFixed(2)}`;
+  const change = (v) => {
+    setCvc(v);
+    if (v.length === len) { onApprove?.(item.id, null, "secret", v); setSent(true); }
+    else if (sent) { onApprove?.(item.id, null, "secret", ""); setSent(false); }
+  };
+  return (
+    <li className="rounded-2xl border border-border bg-surface overflow-hidden max-w-md" aria-label="Approve this card payment">
+      <div className="bg-gradient-to-br from-brand to-brand-deep text-white px-4 py-3.5">
+        <div className="text-xs opacity-80">You pay</div>
+        <div className="text-2xl font-semibold tracking-tight">{money}</div>
+        <div className="text-sm">at {p.page_site || p.merchant}</div>
+        {(p.items || []).length > 0 && <div className="text-xs opacity-85 mt-0.5 truncate">{p.items.join(" · ")}</div>}
+        <div className="mt-2 flex items-center gap-1.5 text-sm font-mono"><IconCreditCard size={15} aria-hidden="true" /> {p.card_label ? p.card_label.replace("card ", "•••• ") : "card"}</div>
+      </div>
+      <div className="px-4 py-3 space-y-2.5">
+        {p.warning && <div className="text-sm text-danger font-medium">⚠ {p.warning}</div>}
+        {p.recurring && <div className="text-xs text-warning">A recurring charge</div>}
+        {!p.warning && (
+          <>
+            <div className="flex items-center justify-between">
+              <div className="text-sm font-medium text-fg">Security code</div>
+              <button type="button" className="text-xs text-brand hover:underline"
+                      onClick={() => { setLen(len === 3 ? 4 : 3); change(""); }}>
+                {len === 3 ? "My card has 4 digits" : "My card has 3 digits"}
+              </button>
+            </div>
+            <CodeBoxes value={cvc} onChange={change} length={len} label="Card security code" secret />
+            <div className="text-xs text-fg-subtle flex items-center gap-1"><IconLock size={12} aria-hidden="true" /> Used once for this payment, never saved.</div>
+          </>
+        )}
+        <div className={`rounded-xl px-3 py-2 text-sm flex items-start gap-2 ${cvc.length === len ? "bg-accent-wash text-fg" : "bg-surface-sunken text-fg-muted"}`} aria-live="polite">
+          <IconFingerprint size={18} className="mt-0.5 shrink-0 text-brand" aria-hidden="true" />
+          <span>{cvc.length === len || p.warning
+            ? <>Now approve with your fingerprint on your phone. <IconDeviceMobile size={13} className="inline" aria-hidden="true" /></>
+            : "Type the code, then approve with your fingerprint on your phone."}</span>
+        </div>
+        <button onClick={() => onApprove?.(item.id, false, "once")}
+                className="px-3 py-1 rounded-md text-fg-soft border border-border hover:bg-surface-hover text-sm">
+          Deny
+        </button>
+      </div>
+    </li>
+  );
+}
+
+const CHECKOUT_STEPS = [
+  ["approve", "Approved with your fingerprint"], ["fill", "Card details filled in"], ["cvc", "Security code entered"],
+  ["pay", "Payment sent"], ["bank", "Bank's one-time code"], ["confirm", "Order confirmed"],
+];
+
+// Phase 23.4: where a card checkout is, step by step (the same list the phone shows).
+function CheckoutSteps({ item }) {
+  const stoppedAt = item.step === "stopped" || item.step === "unconfirmed";
+  const at = item.step === "done" ? CHECKOUT_STEPS.length
+    : Math.max(1, CHECKOUT_STEPS.findIndex(([k]) => k === (item.reached || item.step)));
+  return (
+    <li className="rounded-2xl border border-border bg-surface px-4 py-3 max-w-md" aria-label="Card checkout progress">
+      <div className="text-sm font-medium text-fg mb-2">Card checkout at {item.merchant}</div>
+      <ol className="space-y-1.5">
+        {CHECKOUT_STEPS.map(([k, label], i) => {
+          const done = i < at;
+          const now = i === at && !stoppedAt;
+          const failed = i === at && stoppedAt;
+          return (
+            <li key={k} className="flex items-center gap-2.5 text-sm">
+              <span className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${done ? "bg-success/15 text-success" : failed ? "bg-danger/15 text-danger" : now ? "bg-accent-wash text-brand" : "bg-surface-sunken text-fg-subtle"}`}>
+                {done ? <IconCheck size={14} aria-hidden="true" /> : failed ? <IconX size={14} aria-hidden="true" /> : now ? <IconLoader2 size={14} className="animate-spin" aria-hidden="true" /> : <span className="text-2xs">{i + 1}</span>}
+              </span>
+              <span className={done || now || failed ? "text-fg" : "text-fg-subtle"}>{label}</span>
+            </li>
+          );
+        })}
+      </ol>
+      {item.text && (
+        <div className={`mt-2.5 text-sm rounded-xl px-3 py-2 ${item.step === "bank" ? "bg-warning/10 text-fg" : item.step === "done" ? "text-success font-medium" : stoppedAt ? "text-danger" : "text-fg-muted"}`}>
+          {item.step === "stopped" && <IconX size={14} className="inline mr-1" aria-hidden="true" />}
+          {item.text}
+        </div>
+      )}
+    </li>
+  );
+}
+
 function ApprovalCard({ item, onApprove }) {
   const [open, setOpen] = useState(false);
   const hasArgs = item.args && Object.keys(item.args).length > 0;
+  if (item.signed && item.needsCvc) return <CheckoutApproval item={item} onApprove={onApprove} />;
   if (item.signed) {
     // Phase 23.1: sends and payments are approved with a fingerprint on the paired
     // phone — a click here can't do it. Deny still works from anywhere.
@@ -410,6 +506,9 @@ export function StepList({ items, onApprove }) {
       {items.map((it, i) => {
         if (it.kind === "approval") {
           return <ApprovalCard key={it.id ?? i} item={it} onApprove={onApprove} />;
+        }
+        if (it.kind === "checkout") {
+          return <CheckoutSteps key={i} item={it} />;
         }
         if (it.kind === "thinking") {
           return <ThinkingBlock key={i} text={it.text} />;

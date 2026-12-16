@@ -109,9 +109,14 @@ def _bank_messages(since: float) -> list:
     return out
 
 
+def cvc_key(session_id: str, ap) -> str:
+    """Where the approval card's CVC waits for this checkout: this chat, shop, amount, card."""
+    return f"{session_id or ''}|{ap.merchant}|{ap.amount:.2f}|{ap.currency}|{ap.card}"
+
+
 def _card_checkout(args: dict) -> ToolResult:
-    from namma_agent.core.checkout import BrowserCheckoutPage, CheckoutError, run
-    from namma_agent.core.interactive import get_askpass
+    from namma_agent.core.checkout import BrowserCheckoutPage, CheckoutError, run, take_cvc
+    from namma_agent.core.interactive import emit_event, get_askpass, get_current_session
     from namma_agent.core.money import get_money
     from namma_agent.core.vault import get_vault
     try:
@@ -122,17 +127,35 @@ def _card_checkout(args: dict) -> ToolResult:
     if ctrl is None or not ctrl.running():
         return ToolResult(ok=False, content="", error="Open the merchant's checkout page in the agent's "
                           "browser first (browser_goto), then call card_checkout.")
+    sid = get_current_session() or ""
+    # Nod-style: the code was typed in the approval card, next to the amount and shop.
+    typed = take_cvc(cvc_key(sid, ap))
     ask = get_askpass()
-    if ask is None:
+    if typed is None and ask is None:
         return ToolResult(ok=False, content="", error="Card checkout needs the user here to type the card's "
                           "security code; nobody is at the app right now.")
+
+    def ask_cvc(prompt: str):
+        nonlocal typed
+        if typed is not None:
+            code, typed = typed, None
+            return code
+        return ask(prompt) if ask is not None else None
+
+    def step(name: str, text: str) -> None:
+        emit_event("checkout_status", {"session_id": sid, "step": name, "text": text,
+                                       "merchant": ap.merchant, "amount": ap.amount, "currency": ap.currency})
+
     notes: list[str] = []
     try:
-        row = run(BrowserCheckoutPage(ctrl), ap, money=get_money(), vault=get_vault(), ask_cvc=ask,
+        row = run(BrowserCheckoutPage(ctrl), ap, money=get_money(), vault=get_vault(), ask_cvc=ask_cvc,
                   bank_messages=_bank_messages, pay_button=str(args.get("pay_button") or ""),
-                  notify=notes.append, session_id="")
+                  notify=notes.append, session_id=sid, step=step, otp_wait_s=300.0)
     except CheckoutError as exc:
+        step("stopped", str(exc))
         return ToolResult(ok=False, content="", error=f"Card checkout stopped: {exc}")
+    finally:
+        typed = None
     status = "paid" if row["status"] == "paid" else "submitted, not confirmed"
     return ToolResult(ok=True, content=(
         f"Card checkout at {ap.merchant}: {ap.currency} {ap.amount:.2f} {status}"
@@ -155,9 +178,10 @@ def register(registry: ToolRegistry) -> None:
         "Pay at the checkout page open in the agent's browser with a saved card (vault://…/card). "
         "Only where a card is the only way to pay, and only when the user turned card checkout on. "
         "Give the merchant's site, the card handle, and the exact amount and currency shown on the "
-        "page. The user approves with a fingerprint on their phone and types the card's security "
-        "code; the app fills the card, checks the amount again, reads the bank's OTP itself and "
-        "records the order. You never see the card, the code or the OTP.",
+        "page. The user types the card's security code in the approval card and approves with a "
+        "fingerprint on their phone; the app fills the card, checks the amount again, hands the "
+        "bank's page to the user (or reads the bank's OTP itself) and records the order. You never "
+        "see the card, the code or the OTP. Never ask the user for the code in chat.",
         {"type": "object", "properties": {
             "merchant": {"type": "string", "description": "the site, e.g. amazon.in"},
             "card": {"type": "string", "description": "the card's vault handle, from vault_list"},

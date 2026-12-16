@@ -85,6 +85,8 @@ class DeviceAgent(
     val approvalVerifier by lazy { ApprovalVerifier({ ApprovalKey.publicKey() }) }
     /** Phase 23.3/23.5: UPI payment cards, the ledger and the spending caps. */
     val payments by lazy { Payments(db, approvalVerifier) }
+    /** Phase 23.4: guarded card checkout on the phone (the card, the approval, the single-use token). */
+    val checkouts by lazy { CardCheckouts(payments, vault, approvalVerifier) }
     /** The Learning Room on the phone (topics, lesson chats, question cards). */
     val learning by lazy { DeviceLearning(db) }
     /** Phase 25.1: Gmail, Drive and Tasks through Google's Authorization API (D-9). */
@@ -216,6 +218,7 @@ class DeviceAgent(
         platform.all() + notifications.all() + health.all() + location.all() +   // Phase 21.1 / 21.2
         maps.all() +            // embedded route / place cards
         paymentTools(this) +    // Phase 23.3: UPI payment cards
+        listOf(checkoutTool(this)) +   // Phase 23.4: guarded card checkout
         automations.tools() +   // Phase 25.3
         proactive.tools() +     // Phase 25.4
         connectors.tools() +    // Phase 25.5

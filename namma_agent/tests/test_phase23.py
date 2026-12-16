@@ -94,15 +94,24 @@ def test_payee_types_build_the_right_upi_address():
     with pytest.raises(MoneyError):
         payee_address(account="123456789012", ifsc="HDFC1234")
     uri = upi_uri("ravi@okaxis", "Ravi K", 250.5, "Dinner split", "NAREF1")
-    assert uri == "upi://pay?pa=ravi@okaxis&pn=Ravi%20K&am=250.50&cu=INR&tn=Dinner%20split&tr=NAREF1"
+    # No tr for a person: some UPI apps decline a P2P intent that carries one.
+    assert uri == "upi://pay?pa=ravi@okaxis&pn=Ravi%20K&am=250.50&cu=INR&tn=Dinner%20split"
     with pytest.raises(MoneyError):
         upi_uri("ravi@okaxis", "", 0, "", "r")
+
+
+def test_a_upi_result_saying_null_has_no_transaction_id():
+    from namma_agent.core.money import parse_upi_response
+    # What the owner's UPI app returned on 2026-12-15 (shown as "Txn null" before).
+    assert parse_upi_response("txnId=null&responseCode=02&Status=SUBMITTED") == {
+        "status": "submitted", "response_code": "02"}
 
 
 def test_a_bills_upi_link_is_parsed_and_its_reference_replaced():
     link = parse_upi_link("upi://pay?pa=bescom@sbi&pn=BESCOM&am=1432.00&tn=Bill%20123&mc=4900&tr=BILLREF&cu=INR")
     assert link == {"pa": "bescom@sbi", "pn": "BESCOM", "tn": "Bill 123", "mc": "4900", "cu": "INR", "am": 1432.0}
-    assert "mc=4900" in upi_uri(link["pa"], link["pn"], link["am"], link["tn"], "NAOURS", link["mc"])
+    merchant = upi_uri(link["pa"], link["pn"], link["am"], link["tn"], "NAOURS", link["mc"])
+    assert "mc=4900" in merchant and merchant.endswith("tr=NAOURS")
     with pytest.raises(MoneyError):
         parse_upi_link("https://evil.example/pay")
     with pytest.raises(MoneyError):
@@ -437,6 +446,104 @@ def test_no_cvc_or_a_wrong_otp_stops_before_money_moves(money, vault, undo):
     assert page.otp_code is None and money.list()[0]["status"] == "failure"
 
 
+def test_a_test_shop_on_this_computer_keeps_its_address_in_the_vault():
+    from namma_agent.core.vault import _norm_domain
+    assert _norm_domain("http://127.0.0.1:8767/checkout") == "127.0.0.1"
+    assert _norm_domain("http://localhost:8767/") == "localhost"
+    assert _norm_domain("https://www.amazon.in/cart") == "amazon.in"
+
+
+def test_the_cvc_typed_in_the_approval_card_waits_once_and_not_for_long():
+    from namma_agent.core.checkout import stash_cvc, take_cvc
+    assert not stash_cvc("k", "12a") and not stash_cvc("k", "12345") and not stash_cvc("", "123")
+    assert stash_cvc("k", "123", now=1000.0)
+    assert take_cvc("k", now=1001.0) == "123" and take_cvc("k", now=1001.0) is None     # once
+    stash_cvc("k", "4321", now=1000.0)
+    assert take_cvc("k", now=1000.0 + 601) is None                                       # 10 min at most
+
+
+class TakeoverPage(FakePage):
+    """The bank's code box shows; the user types the code on the page, and it goes."""
+    def __init__(self, looks_before_done=2, **kw):
+        super().__init__(otp=True, **kw)
+        self.looks, self.left, self.handed = 0, looks_before_done, 0
+
+    def otp_shown(self):
+        self.looks += 1
+        return self.looks <= self.left
+
+    def hand_over(self):
+        self.handed += 1
+
+
+def test_the_user_can_finish_the_banks_step_on_the_page_like_nods_takeover(money, vault, undo):
+    ap = _ready(money, vault)
+    page, steps, now = TakeoverPage(), [], [1_765_800_000.0]
+
+    def clock():
+        now[0] += 1
+        return now[0]
+    row = run(page, ap, money=money, vault=vault, ask_cvc=lambda p: "123", bank_messages=lambda s: [],
+              clock=clock, sleep=lambda s: None, step=lambda n, t: steps.append((n, t)))
+    assert row["status"] == "paid" and page.otp_code is None and page.handed == 1 and page.looks == 3
+    names = [n for n, _ in steps]
+    assert names == ["fill", "cvc", "pay", "bank", "confirm", "done"]
+    assert "You have control" in dict(steps)["bank"]
+    assert "123" not in json.dumps(steps).replace("1234567", "") and "4242424242424242" not in json.dumps(steps)
+    # nobody typed it and no message came: stopped as before, the row is "unknown"
+    page = TakeoverPage(looks_before_done=10**6)
+    with pytest.raises(CheckoutError, match="OTP page"):
+        run(page, ap, money=money, vault=vault, ask_cvc=lambda p: "123", bank_messages=lambda s: [],
+            clock=clock, sleep=lambda s: None, otp_wait_s=5)
+
+
+def test_the_checkout_card_takes_the_cvc_and_only_a_signed_approval_hands_it_over(money, gate, signer):
+    """Nod-style: the code is typed in the approval card (desktop: a separate message
+    while the card waits; phone: with its signed answer). It reaches the checkout only
+    after the fingerprint, once, and is never sent back to any client."""
+    from fastapi.testclient import TestClient
+
+    from namma_agent.core.checkout import take_cvc
+    from namma_agent.core.interactive import get_current_session
+    from namma_agent.core.providers.base import LLMResponse, ToolCall
+    from namma_agent.server.api import create_app
+    from namma_agent.tests.test_server import _service
+    from namma_agent.tools.checkout import _approved, cvc_key
+    pub, sign = _phone_key()
+    signer.register("phone-1", pub, "Redmi")
+    args = {"merchant": "amazon.in", "amount": 499.0, "currency": "INR", "card": "vault://amazon.in/card"}
+    money.save_caps({"card_checkout_on": True, "cards": [args["card"]], "card_merchants": ["amazon.in"]})
+    for how in ("desktop", "phone", "unsigned"):
+        got = []
+        reg = ToolRegistry()
+        t = reg.register("card_checkout", "pay", {"type": "object", "properties": {}},
+                         lambda a: got.append(take_cvc(cvc_key(get_current_session() or "", _approved(a)))) or "ok",
+                         destructive=True)
+        t.money = lambda a: Request(tool="card_checkout", merchant=a["merchant"], amount=a["amount"], currency="INR")
+        app = create_app(_service([LLMResponse(tool_calls=[ToolCall(id="t1", name="card_checkout", args=args)]),
+                                   LLMResponse(content="Done.")], registry=reg))
+        seen = []
+        with TestClient(app).websocket_connect("/ws") as ws:
+            ws.send_json({"type": "user_input", "text": "buy it"})
+            while True:
+                msg = ws.receive_json()
+                seen.append(msg)
+                if msg["type"] == "approval_request":
+                    assert msg["needs_cvc"] is True
+                    ch = msg["challenge"]
+                    extra = {"nonce": ch["nonce"], "signature": sign(ch["message"])} if how != "unsigned" else {}
+                    if how == "phone":
+                        extra["cvc"] = "4321"
+                    else:
+                        ws.send_json({"type": "approval_secret", "id": msg["id"], "cvc": "123"})
+                    ws.send_json({"type": "approval_response", "id": msg["id"], "approved": True, **extra})
+                if msg["type"] == "turn_result":
+                    break
+        assert got == {"desktop": ["123"], "phone": ["4321"], "unsigned": []}[how]
+        blob = json.dumps(seen)
+        assert '"123"' not in blob and "4321" not in blob
+
+
 def test_the_card_checkout_tool_refuses_without_a_token(money, vault, gate):
     from namma_agent.tools import checkout
     ap = _ready(money, vault)
@@ -580,3 +687,36 @@ def test_the_otp_before_its_keyword_is_read_not_the_masked_card_digits():
     assert read_otp(msg, pay) == "382910"
     msg = [{"from": "HDFCBK", "ts": now + 1, "text": "OTP for txn of Rs 499.00 on card ending 4242 is 771204. Do not share."}]
     assert read_otp(msg, pay) == "771204"
+
+
+def test_an_open_approval_reaches_a_phone_that_connects_later(money, gate, signer):
+    """Found on the owner's phone (2026-12-15): the phone was asleep when a payment
+    asked; a socket that connects while the card waits now gets it too."""
+    from fastapi.testclient import TestClient
+
+    from namma_agent.core.providers.base import LLMResponse, ToolCall
+    from namma_agent.server.api import create_app
+    from namma_agent.tests.test_server import _service
+    pub, _sign = _phone_key()
+    signer.register("phone-1", pub, "Redmi")
+    calls = []
+    app = create_app(_service([LLMResponse(tool_calls=[ToolCall(id="t1", name="pay_merchant",
+                                                                 args={"merchant": "amazon.in", "amount": 1.0})]),
+                               LLMResponse(content="Done.")], registry=_money_registry(calls)))
+    client = TestClient(app)
+    with client.websocket_connect("/ws") as desk:
+        desk.send_json({"type": "user_input", "text": "pay amazon one rupee"})
+        while desk.receive_json()["type"] != "approval_request":
+            pass
+        with client.websocket_connect("/ws") as phone:
+            phone.send_json({"type": "resume"})
+            got = None
+            while got is None:
+                m = phone.receive_json()
+                if m["type"] == "approval_request":
+                    got = m
+            assert got["signed"] is True and got["challenge"]["nonce"]
+            phone.send_json({"type": "approval_response", "id": got["id"], "approved": False})
+        while desk.receive_json()["type"] != "turn_result":
+            pass
+    assert calls == []

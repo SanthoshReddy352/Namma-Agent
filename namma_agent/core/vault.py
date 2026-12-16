@@ -108,6 +108,8 @@ def _norm_domain(raw: str) -> str:
     if "://" in raw:
         raw = urlparse(raw).hostname or ""
     raw = raw.split("/")[0].split(":")[0].lstrip(".")
+    if raw == "localhost":                       # a test shop on this computer
+        return raw
     if not raw or "." not in raw or " " in raw:
         raise VaultError("give the site's domain, e.g. amazon.in")
     return registrable_domain(raw)

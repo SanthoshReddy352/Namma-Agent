@@ -41,7 +41,7 @@ object Upi {
 
     /**
      * The `upi://pay` URI (NPCI's linking spec): pa = payee address, pn = payee name,
-     * am = amount (2 decimals), cu = INR, tn = note, tr = our reference.
+     * am = amount (2 decimals), cu = INR, tn = note. No tr (merchant-only; see below).
      */
     fun uri(vpa: String, name: String, amount: Double, note: String, ref: String): String {
         require(validVpa(vpa)) { "Not a UPI ID: $vpa" }
@@ -51,7 +51,8 @@ object Upi {
         parts += "am=${amount(amount)}"
         parts += "cu=INR"
         if (note.isNotBlank()) parts += "tn=${enc(note.trim().take(50))}"
-        parts += "tr=${enc(ref)}"
+        // No tr: it marks a merchant transaction, and some UPI apps decline a person-to-person
+        // intent that carries one. [ref] stays in the ledger to tell payments apart.
         return "upi://pay?" + parts.joinToString("&")
     }
 
@@ -64,7 +65,7 @@ object Upi {
         val kv = raw.split('&').mapNotNull { p ->
             val i = p.indexOf('=')
             if (i <= 0) null else p.substring(0, i).trim().lowercase(Locale.US) to java.net.URLDecoder.decode(p.substring(i + 1), "UTF-8").trim()
-        }.toMap()
+        }.filter { (_, v) -> v.isNotEmpty() && !v.equals("null", ignoreCase = true) }.toMap()   // apps send "txnId=null"
         val status = when (kv["status"]?.uppercase(Locale.US)) {
             "SUCCESS" -> "success"
             "FAILURE", "FAILED" -> "failure"
@@ -86,8 +87,11 @@ object Upi {
  * a per-payment cap and per-payee caps. "Always ask above" is moot for UPI (every
  * payment already asks), and becomes the card-checkout threshold in 23.4.
  */
-data class SpendingCaps(val monthly: Double, val perPayment: Double, val perPayee: Map<String, Double>, val enabled: Boolean) {
-    fun json() = jsonOf("monthly" to monthly, "per_payment" to perPayment, "per_payee" to perPayee, "enabled" to enabled)
+data class SpendingCaps(val monthly: Double, val perPayment: Double, val perPayee: Map<String, Double>, val enabled: Boolean,
+                        // Phase 23.4 on the phone: card checkout is off until the user turns it on, per card and per shop.
+                        val cardCheckout: Boolean = false, val cards: List<String> = emptyList(), val cardMerchants: List<String> = emptyList()) {
+    fun json() = jsonOf("monthly" to monthly, "per_payment" to perPayment, "per_payee" to perPayee, "enabled" to enabled,
+        "card_checkout" to cardCheckout, "cards" to cards, "card_merchants" to cardMerchants)
 
     /** Why a payment of [amount] to [payee] isn't allowed, or null. [spentThisMonth] counts paid and pending rows. */
     fun refuse(amount: Double, payee: String, spentThisMonth: Double, spentToPayee: Double): String? = when {
@@ -108,8 +112,11 @@ data class SpendingCaps(val monthly: Double, val perPayment: Double, val perPaye
             val payee = o.o("per_payee").mapNotNull { (k, v) ->
                 (v as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()?.let { k.lowercase(Locale.US) to it.coerceAtLeast(0.0) }
             }.toMap()
+            fun list(key: String) = (o[key] as? kotlinx.serialization.json.JsonArray).orEmpty()
+                .mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content?.trim()?.takeIf { v -> v.isNotEmpty() } }.distinct()
             return SpendingCaps((o.d("monthly") ?: 0.0).coerceAtLeast(0.0), (o.d("per_payment") ?: DEFAULT.perPayment).coerceAtLeast(0.0),
-                payee, o.b("enabled", true))
+                payee, o.b("enabled", true), o.b("card_checkout", false), list("cards"),
+                list("card_merchants").map { CheckoutRules.merchantOf(it).ifBlank { it.lowercase(Locale.US) } }.distinct())
         }
     }
 }
@@ -147,14 +154,14 @@ class Payments(private val db: DeviceDb, private val verifier: ApprovalVerifier,
         buildList { while (c.moveToNext()) runCatching { JsonCodec.parseToJsonElement(c.getString(0)).obj() }.getOrNull()?.let(::add) }
     }
 
-    private fun save(row: JsonObject) {
+    internal fun save(row: JsonObject) {
         db.writableDatabase.insertWithOnConflict("ledger", null, ContentValues().apply {
             put("id", row.s("id")); put("created", row.d("created") ?: (clock() / 1000.0)); put("status", row.s("status"))
-            put("amount", row.d("amount") ?: 0.0); put("payee", row.s("vpa")); put("data", row.toString())
+            put("amount", row.d("amount") ?: 0.0); put("payee", row.s("vpa").ifBlank { row.s("merchant") }); put("data", row.toString())
         }, android.database.sqlite.SQLiteDatabase.CONFLICT_REPLACE)
     }
 
-    private fun update(id: String, vararg fields: Pair<String, Any?>): JsonObject {
+    internal fun update(id: String, vararg fields: Pair<String, Any?>): JsonObject {
         val row = get(id) ?: throw ApiException(404, "No such payment.")
         return JsonObject(row.toMap() + jsonOf(*fields, "updated" to clock() / 1000.0).toMap()).also(::save)
     }
@@ -215,7 +222,8 @@ class Payments(private val db: DeviceDb, private val verifier: ApprovalVerifier,
     fun result(id: String, response: String?, cancelled: Boolean): JsonObject {
         val row = get(id) ?: throw ApiException(404, "No such payment.")
         val parsed = Upi.parseResponse(response)
-        val refOk = parsed["txn_ref"]?.let { it.equals(row.s("ref"), ignoreCase = true) } ?: true
+        // The link carries no tr, so the app's own txnRef can't be matched against ours.
+        val refOk = true
         val status = when {
             cancelled && response.isNullOrBlank() -> "cancelled"
             !refOk -> "unknown"
@@ -225,6 +233,19 @@ class Payments(private val db: DeviceDb, private val verifier: ApprovalVerifier,
         val next = if (status == "cancelled") "pending" else status
         return update(id, "status" to next, "outcome" to status, "txn_id" to parsed["txn_id"], "approval_ref" to parsed["approval_ref"],
             "response_code" to parsed["response_code"], "finished_at" to clock() / 1000.0)
+    }
+
+    /**
+     * Paying a person: UPI apps decline a payment to a person that another app starts
+     * ("declined for security reasons … try using a mobile number, UPI ID, or QR code",
+     * the owner's phone, 2026-12-15). The user pays inside their UPI app and tells us how
+     * it went. "Paid" is the user's word, not the bank's, and the row says so.
+     */
+    fun manual(id: String, paid: Boolean): JsonObject {
+        val row = get(id) ?: throw ApiException(404, "No such payment.")
+        if (row.s("status") != "authorized") throw ApiException(409, "This payment isn't waiting for your UPI app.")
+        return if (paid) update(id, "status" to "success", "outcome" to "paid in your UPI app (you said so)", "finished_at" to clock() / 1000.0)
+        else update(id, "status" to "pending", "outcome" to "cancelled", "finished_at" to clock() / 1000.0)
     }
 
     /** A card can be paid while it waits, and again after the bank said it failed (no money moved). */
@@ -252,12 +273,15 @@ class PaymentRoutes(private val agent: DeviceAgent) : DeviceRoutes {
             s.size == 2 && r.method == "GET" -> jsonOf("ok" to true, "payment" to (p.get(id) ?: throw ApiException(404, "No such payment.")))
             s.size == 3 && s[2] == "challenge" && r.method == "POST" -> p.challenge(id)
             s.size == 3 && s[2] == "authorize" && r.method == "POST" -> p.authorize(id, r.body.s("nonce"), r.body.s("signature"), r.body.b("keyless"))
+            s.size == 3 && s[2] == "manual" && r.method == "POST" -> jsonOf("ok" to true, "payment" to p.manual(id, r.body.b("paid")))
             s.size == 3 && s[2] == "result" && r.method == "POST" -> jsonOf("ok" to true, "payment" to p.result(id, r.body.s("response").ifBlank { null }, r.body.b("cancelled")))
             else -> null
         }
     }
 
-    private fun overview() = JsonObject(agent.payments.overview().toMap() + jsonOf("approval_biometric" to agent.biometricApprovals()).toMap())
+    private fun overview() = JsonObject(agent.payments.overview().toMap() + jsonOf("approval_biometric" to agent.biometricApprovals(),
+        // The saved cards Settings → Spending can turn on for card checkout (handles and last four only).
+        "vault_cards" to agent.vault.handles().filter { it.s("type") == "card" }).toMap())
 }
 
 /** The agent's payment tools (Phase 23.3). */

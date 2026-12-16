@@ -97,7 +97,9 @@ data class Approval(val id: String, val tool: String, val args: String,
                     /** Asked by another chat on the linked agent (the computer): approve here. */
                     val remote: Boolean = false,
                     /** What will be paid or submitted (amount, site, card), from the server's dry run. */
-                    val preview: String = "")
+                    val preview: String = "",
+                    /** Phase 23.4 (Nod-style): a card checkout — this card takes the card's security code. */
+                    val needsCvc: Boolean = false)
 data class Todo(val text: String, val status: String)
 data class ModuleDone(val topicId: String, val moduleTitle: String, val done: Int, val total: Int, val nextId: String?, val nextTitle: String?)
 
@@ -388,7 +390,7 @@ class ChatViewModel(private val app: AppState, initialSession: String?) : ViewMo
                 approvals.add(Approval(e.s("id"), e.s("tool"), argsLine(e["args"], 400),
                     reason = e.s("reason"), warning = e.b("warning"), challenge = ch,
                     mismatch = ch != null && !signsThisAction(ch, e.s("tool"), e["args"]),
-                    remote = !mine(e), preview = previewLine(e["preview"] as? JsonObject)))
+                    remote = !mine(e), preview = previewLine(e["preview"] as? JsonObject), needsCvc = e.b("needs_cvc")))
             }
             "approval_resolved" -> approvals.removeAll { it.id == e.s("id") }
             "password_request" -> if (busy.value) password.value = e.s("id") to e.s("prompt")
@@ -522,9 +524,11 @@ class ChatViewModel(private val app: AppState, initialSession: String?) : ViewMo
         app.link.value?.socket?.send(jsonOf("type" to "stop", "session_id" to _sessionId.value))
     }
 
-    fun answerApproval(a: Approval, approved: Boolean, forSession: Boolean = false, signature: String? = null) {
+    fun answerApproval(a: Approval, approved: Boolean, forSession: Boolean = false, signature: String? = null, cvc: String? = null) {
+        // The CVC goes with the signed yes only, to this agent only; it isn't kept here.
         app.link.value?.socket?.send(jsonOf("type" to "approval_response", "id" to a.id, "approved" to approved,
-            "scope" to if (forSession) "session" else "once", "nonce" to a.challenge?.first, "signature" to signature))
+            "scope" to if (forSession) "session" else "once", "nonce" to a.challenge?.first, "signature" to signature,
+            "cvc" to if (approved && signature != null) cvc else null))
         approvals.remove(a)
     }
 

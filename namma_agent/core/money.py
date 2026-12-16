@@ -92,7 +92,7 @@ def parse_upi_link(text: str) -> dict:
 
 
 def upi_uri(pa: str, name: str, amount: float, note: str, ref: str, mc: str = "") -> str:
-    """NPCI's linking spec: pa, pn, am (2 decimals), cu=INR, tn, tr (and mc for a merchant)."""
+    """NPCI's linking spec: pa, pn, am (2 decimals), cu=INR, tn; mc and tr only for a merchant."""
     if not valid_vpa(pa):
         raise MoneyError(f"Not a UPI address: {pa}")
     if not 0 < amount <= UPI_MAX:
@@ -109,7 +109,10 @@ def upi_uri(pa: str, name: str, amount: float, note: str, ref: str, mc: str = ""
     parts += [f"am={fmt(amount)}", "cu=INR"]
     if note.strip():
         parts.append(f"tn={enc(note.strip()[:50])}")
-    parts.append(f"tr={enc(ref)}")
+    # tr (a transaction reference) only for a merchant (mc): some UPI apps decline a
+    # person-to-person intent that carries one.
+    if mc.strip() and ref:
+        parts.append(f"tr={enc(ref)}")
     return "upi://pay?" + "&".join(parts)
 
 
@@ -123,7 +126,7 @@ def parse_upi_response(raw: Optional[str]) -> dict:
     out = {"status": status}
     for src, dst in (("txnid", "txn_id"), ("txnref", "txn_ref"), ("approvalrefno", "approval_ref"),
                      ("approvalref", "approval_ref"), ("responsecode", "response_code")):
-        if kv.get(src) and dst not in out:
+        if kv.get(src) and kv[src].lower() != "null" and dst not in out:   # apps send "txnId=null"
             out[dst] = kv[src]
     return out
 

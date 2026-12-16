@@ -131,6 +131,7 @@ kotlin {
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.browser)   // Phase 25.5: connector sign-in in a Custom Tab (D-11)
+    implementation(libs.androidx.webkit)    // Phase 23.4: card checkout's in-page helper in every frame
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime)
     implementation(libs.androidx.lifecycle.viewmodel)
