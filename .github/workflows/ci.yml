@@ -114,6 +114,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - name: Fetch the base images
+        # Docker Hub rate-limits GitHub's shared runners (429, 2026-12-17). Its official
+        # images are mirrored on AWS's public registry: fetch them there and tag them with
+        # the names the Dockerfile uses; if the mirror fails, the build pulls from Hub.
+        run: |
+          for img in $(grep -E '^FROM ' Dockerfile | awk '{print $2}'); do
+            docker pull "public.ecr.aws/docker/library/$img" && \
+              docker tag "public.ecr.aws/docker/library/$img" "$img" || echo "mirror missed $img"
+          done
       - name: Build image
         run: docker build -t namma-agent:ci .
       - name: Boot + health smoke (900m memory cap)
