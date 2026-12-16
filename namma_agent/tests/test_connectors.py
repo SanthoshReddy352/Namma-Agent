@@ -778,7 +778,7 @@ def _relay(search: str) -> dict:
     code = (f"import({json.dumps(js)}).then(m => "
             f"process.stdout.write(JSON.stringify(m.relayTarget({json.dumps(search)}))))")
     out = subprocess.run([node, "--input-type=module", "-e", code], capture_output=True,
-                         text=True, encoding="utf-8", errors="replace", timeout=30)
+                         text=True, encoding="utf-8", errors="replace", timeout=120)   # a busy Windows CI runner once took over 30 s to start Node
     assert out.returncode == 0, out.stderr
     return json.loads(out.stdout)
 

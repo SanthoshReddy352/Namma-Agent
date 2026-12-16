@@ -75,8 +75,9 @@ def test_did_my_morning_brief_run_today(db):
     assert "next run tomorrow 08:00" in text
     assert "succeeded · today 08:00 · took 12.4 s" in text
     assert "telegram delivered, whatsapp FAILED (not ready)" in text
-    # Yesterday's failure is outside "today".
-    assert "401" not in text
+    # Yesterday's failure is outside "today". (Look for its error text, not just
+    # "401": a run's random id can contain those digits — a chance CI failure.)
+    assert "invalid api key" not in text
     assert [r["status"] for r in data["runs"]] == ["succeeded"]
 
 

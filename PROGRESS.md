@@ -5171,6 +5171,7 @@ From `STAND_OUT.md`:
 
 ## 10. Change log
 
+- **2026-12-17 (CI chance failures):** dev CI after agent use v2 failed three jobs, none in the changed code: `test_automation_history` checked that "401" never appears, and a random run id can contain it (now checks the error text); the relay test's Node call timed out at 30 s on a busy Windows runner (now 120 s); the Docker job hit Docker Hub's 429 login rate limit (external).
 - **2026-12-17 (tool order):** the agent uses an app's own tool or connector first, then its browser for websites, and clicks apps on screen only when neither can (persona + `desktop_windows` description). Python 3,034 passed, 4 skipped.
 - **2026-12-17 (agent use v2):** web pages read as a tagged tree and acted on by ref (`core/page_snapshot.py`; the Amazon wrong-item bug), private field values hidden, `find`, new-tab links followed; desktop control out of the Lab with screenshots, point actions, per-app "Allow for this chat", off-limits apps, mouse pause, Esc-twice stop and a border (`core/desktop_screen.py`). Python 3,033 passed, 4 skipped; web 317. Live: Amazon cart task by refs on a scratch agent; point typing and clicking on a test window.
 - **2026-12-17 (CI: Android build memory):** the first dev CI run after BUG-38/39 failed only in the Android job: D8 ran out of Java heap merging dex (`OutOfMemoryError`) under AGP 9.5.3 with the 2 GB from `gradle.properties` (the same Android code had passed on the run before). CI and the release workflow now pass `-Xmx4g -XX:MaxMetaspaceSize=1g` to Gradle; the local default stays 2 GB.
