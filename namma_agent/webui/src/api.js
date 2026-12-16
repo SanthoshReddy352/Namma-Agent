@@ -113,6 +113,19 @@ export const removeVaultEntry = (handle) => j(`/api/vault?handle=${encodeURIComp
 const cjson = (url, body, method = "POST") => j(url, {
   method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}),
 });
+// Phase 24: Lab switches.
+export const fetchLab = () => j("/api/lab");
+export const saveLab = (body) => cjson("/api/lab", body);
+export const fetchMesh = () => j("/api/mesh");
+export const fetchCloudBrowser = () => j("/api/cloud-browser");
+export const saveCloudBrowser = (cdp_url) => cjson("/api/cloud-browser", { cdp_url });
+export const fetchMailbox = () => j("/api/mailbox");
+export const fetchOpenCommerce = () => j("/api/open-commerce");
+export const saveOpenCommerce = (body) => cjson("/api/open-commerce", body);
+export const newCommerceKeys = () => cjson("/api/open-commerce/keys", {});
+export const saveMailboxSenders = (allowed_senders) => cjson("/api/mailbox/settings", { allowed_senders });
+export const newMailboxSecret = () => cjson("/api/mailbox/secret", {});
+export const deleteMail = (id) => j(`/api/mailbox/${encodeURIComponent(id)}`, { method: "DELETE" });
 // Phase 23: spending, payments, phone approval keys, undo.
 export const fetchSpending = () => j("/api/spending");
 export const saveSpending = (caps) => cjson("/api/spending", { caps });
@@ -837,6 +850,18 @@ export function useNammaAgent() {
         // Phase 18: Settings → Connectors and the chat's sign-in cards listen for these.
         window.dispatchEvent(new CustomEvent("namma-connector", { detail: msg }));
         break;
+      case "browser_frame":
+      case "browser_state":
+      case "browser_control":
+      case "browser_handoff":
+      case "browser_input_error":
+        // Phase 24.4 (Lab): the agent's browser, live — the shell's LiveBrowser panel listens.
+        window.dispatchEvent(new CustomEvent("namma-browser", { detail: msg }));
+        break;
+      case "mailbox_item":
+        // Phase 24.5 (Lab): mail arrived in the agent's mailbox — Settings → Lab refreshes.
+        window.dispatchEvent(new CustomEvent("namma-mailbox", { detail: msg }));
+        break;
       case "automation_run":
         // Phase 16: an automation run started / finished — the History drawer,
         // the Activity view and the routine/watcher rows listen for these.
@@ -1343,6 +1368,11 @@ export function useNammaAgent() {
   // (allow this tool for the rest of the chat — the server then stops prompting for
   // it). Sends the decision, then drops the card from whichever session's timeline
   // holds it (so it stops rendering).
+  // Phase 24.4: raw socket messages (the live browser's watch / take over / input).
+  const sendSocket = useCallback((obj) => {
+    if (wsRef.current?.readyState === 1) { wsRef.current.send(JSON.stringify(obj)); return true; }
+    return false;
+  }, []);
   const respondApproval = useCallback((id, approved, scope = "once", secret = "") => {
     if (scope === "secret") {
       // Phase 23.4: the card's security code typed in an open checkout card. The
@@ -1568,7 +1598,7 @@ export function useNammaAgent() {
     configuredModels, currentModel: cur.model || activeModel || configuredModels[0]?.id || "",
     activeModel, setActiveModel: setActive, selectModel, showDivider, reloadConfiguredModels,
     chatHasTurns: (cur.messages || []).some((m) => m.role === "user"),
-    send, sendToSession, stop, respondApproval,
+    send, sendToSession, stop, respondApproval, sendSocket,
     sessionData: data, hydrateSession, sendIn, stopIn,
     regenerate, editResend, branch, removeMessage, respondPassword, openSession, newChat, refreshSessions, removeSession, showLocal,
     currentSessionId: () => (currentRef.current && !isProvisional(currentRef.current) ? currentRef.current : null),

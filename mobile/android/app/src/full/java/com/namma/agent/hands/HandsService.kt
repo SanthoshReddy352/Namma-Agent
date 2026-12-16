@@ -100,8 +100,24 @@ class HandsService : AccessibilityService(), SensorEventListener {
 
     fun read(max: Int = 400): Screen {
         val root = rootInActiveWindow ?: return Screen("", "", emptyList())
-        val pkg = root.packageName?.toString().orEmpty()
         val title = windows.firstOrNull { it.isActive }?.title?.toString().orEmpty()
+        val (screen, nodes) = walk(root, title, max)
+        lastNodes = nodes; lastItems = screen.items
+        return screen
+    }
+
+    /** Phase 24.1: the app window on another display (the shadow display), read the same way
+     *  (Android 11+). Null when nothing readable is there. */
+    fun readDisplay(displayId: Int, max: Int = 400): Screen? {
+        if (Build.VERSION.SDK_INT < 30) return null
+        val w = windowsOnAllDisplays.get(displayId)
+            ?.firstOrNull { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION } ?: return null
+        val root = w.root ?: return null
+        return walk(root, w.title?.toString().orEmpty(), max).first
+    }
+
+    private fun walk(root: AccessibilityNodeInfo, title: String, max: Int): Pair<Screen, Map<Int, AccessibilityNodeInfo>> {
+        val pkg = root.packageName?.toString().orEmpty()
         val nodes = LinkedHashMap<Int, AccessibilityNodeInfo>()
         val items = ArrayList<ScreenItem>()
         val queue = ArrayDeque<AccessibilityNodeInfo>().apply { add(root) }
@@ -123,8 +139,7 @@ class HandsService : AccessibilityService(), SensorEventListener {
             )
             if (Hands.keep(item)) { items.add(item); nodes[id] = n }
         }
-        lastNodes = nodes; lastItems = items
-        return Screen(pkg, title, items)
+        return Screen(pkg, title, items) to nodes
     }
 
     /** A window that blocks screenshots (FLAG_SECURE), found by trying one (Android 11+). */

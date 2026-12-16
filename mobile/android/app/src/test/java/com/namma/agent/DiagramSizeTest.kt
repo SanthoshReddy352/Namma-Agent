@@ -38,8 +38,12 @@ class DiagramSizeTest {
         val tall = estimateDiagramHeight("graph TD\nA-->B\nB-->C\nC-->D\nD-->E\nE-->F", 330)
         val short = estimateDiagramHeight("graph TD\nA-->B", 330)
         assertTrue("$tall > $short", tall > short)
-        val lr = estimateDiagramHeight(risks, 330)
-        assertTrue("LR risks diagram ~200dp, got $lr", lr in 150..300)
+        val lr = estimateDiagramHeight(risks, 600)
+        assertTrue("LR risks diagram on a wide box ~200dp, got $lr", lr in 120..300)
+        // On a phone-width box an LR chart is drawn top to bottom, so it gets a TD chart's height.
+        val five = "flowchart LR\nG-->P\nP-->R\nR-->A\nA-->L"
+        assertEquals(estimateDiagramHeight(five.replace("LR", "TD"), 330), estimateDiagramHeight(five, 330))
+        assertTrue(estimateDiagramHeight(five, 330) > estimateDiagramHeight(five, 600))
         assertEquals(160, estimateDiagramHeight("", 330))
         val huge = estimateDiagramHeight("graph TD\n" + (1..60).joinToString("\n") { "N$it --> N${it + 1}" }, 330)
         assertEquals(560, huge)

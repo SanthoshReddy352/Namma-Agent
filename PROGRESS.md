@@ -33,10 +33,10 @@
 | | |
 |---|---|
 | Version | 2.4.4 (`namma_agent/version.py`; `desktop/package.json` matches) |
-| Test suite | **2,963 passed, 3 skipped** (2026-12-15, Razorpay test mode + in-app UPI: `test_phase23.py` 33; 2,961 after Phase 23 completed in code: `test_phase23.py` 31; web UI 303; Android full and play 328 each, 0 failures, 1 skipped; 2,930 after Phase 23 + phone check: `test_capabilities.py` 12; Android full and play builds 325 tests each, 0 failures, 1 skipped, `Phase23Test` 19, `PhonePolicyTest` 18; 2,918 after Phase 22: `test_voice_phase22.py` 23; web UI 295; desktop shell 56; Android full and play builds 305 tests each, 0 failures, 1 skipped, `WakeWordTest` 8; 2,895 after BUG-36: Android full debug build 303 tests, 0 failures, 1 skipped (`AlarmToolTest` 5); backend unchanged; Phase 21 round 5: `test_recorded_skills.py` 7, `test_phone_bridge.py` +2; Android full and play builds 292 tests each, 0 failures, 1 skipped; Phase 21 live check: Android full and play builds 286 tests each, 0 failures, 1 skipped; backend unchanged; 2026-12-14, Phase 21 round 4: `test_android_adb.py` 11; Android full and play builds 283 tests each, 0 failures, 1 skipped; 2,875 after Phase 25.4–25.8: `test_android_connectors.py` 3, relay app cases; Android 247 tests, 0 failures, 1 skipped; 2,872 after Phase 21.1 round 2: Phase 21.1 round 2: Android 198 tests, 0 failures, 1 skipped with Phase 25.3's files; Phase 21.2 checked on the phone: Android 170 tests, 0 failures, 1 skipped with Phase 25.2's files; Phase 21.2 notifications: phone notification tools are a taint source; Android 153 tests, 0 failures, 1 skipped; 2,871 after Phase 21 round 1: phone-tools bridge `test_phone_bridge.py` 9; Android 145 tests, 0 failures, 1 skipped, with Phase 25.1's files; 2,862 after the phone check of Phases 15–20: watcher retry, reminder honesty; Android 112 tests, 0 failures, 1 skipped after the Quick Ask fixes; 2,861 after Phase 20 open parts: phone/desktop/Telegram nudge surfaces, bills + commute, commitments from chat and notes; desktop shell 53 passed; Android 110 tests, 0 failures, 1 skipped; 2,847 after Phase 20 proactive engine; 2,809 after mail + calendar turn fixes; 2,802 after Quick Ask hand-off + agent screenshots seen as images; 2,795 after Phase 19 completion: image input, sign-in fixes, access key, server self-update, `namma connectors`, think-tag fix; 2,761 after Phase 18 second pass; 2,661 after no code sign-in for Google; 2,660 after Phase 18 first pass: Connector Hub, `test_connectors.py` 53; 2,607 after Phase 17 completed: vault edit, provenance, read-URL exfiltration, 453-case injection suite; Android 90 tests, 0 failures; 2,567 after Phase 17 trust foundation: gate, quote check, hard blocks, taint, vault, canary, audit why, 423-case injection suite; Android 82 tests, 0 failures; 2,070 after Phase 16 complete: live check fixes, phone notice title; Android 78 tests built and run here, 0 failures; 2,066 after Phase 16.9 `automation_history` tool; 2,053 after Phase 16.7 web History UI: web UI 225; Phase 16.4–16.6 + 16.10: notices, auto-pause, catch-up, run API, retention; 2,027 after Phase 16.1–16.3 automation run history; 1,991 after the live check 3 fix: "this reply" kept in the breakdown; 1,990 after background calls in the turn cost, web UI 214; 1,980 after D-8 approval waits out of the headline TTFT, web UI 211; Phase 15 live check 2 fixes: parallel `delegate_task`, sub-agent ₹, approval wait in the TTFT breakdown; web UI 210 passed; 1,975 after the Phase 15 rest: replay, working set, study notes, prices, INR, TTFT breakdown, secret-in-chat check; web UI 209 passed; Android `Phase15Test.kt` +7, not run here; 1,950 after the live-run fix: one secret card per credential; 1,949 after Phase 15 turn quality; web UI 203 passed; 1,895 on 2026-12-12, Linux AppImage glibc floor + installer --cli fallback, #62; 1,883 on 2026-12-11, stable POSIX vault seed + boot bridge hardening, BUG-21, rebased on the Telegram delivery-error tests; 1,874 before the rebase; 1,863 on 2026-11-30, plain-Python test detection; 1,861 after the unclosed question block; 1,860 after core-memory triples; 1,858 after the sub-agent budget floor; 1,856 after the .env BOM fix; 1,855 after the flagged-page fix; 1,853 at release 2.4.1; 1,849 after the 2.4.0 release fixes; 1,848 after Phase 8 round 7; 1,847 after round 6; 1,844 after round 5; 1,843 after round 4: on-device agent, sub-agents on Android, real default model, hosted reconnect; 1,838 after round 3: hosted-agent mode, QR web links, mobile contract test; 1,805 after the Android restyle; 1,801 after Phase 8 gateway + Telegram revamp; 1,777 after Phase 12 round 5; 1,759 after the doubt desk; 1,753 after Phase 12 round 4; 1,747 after round 3; 1,742 after round 2; 1,735 after Phases 12–14 + BUG-20; 1,686 after Phase 11 round 4 + turn errors; 1,682 after round 3; desktop shell 13 passed; 1,669 after round 2; 1,646 after round 1; desktop shell 11 passed; 1,604 at Phase 9 complete: W1-W4 + Phase 10; desktop shell 9 passed; 1,583 at the integration; 1,440 after W1 slice 6; 1,439 after slice 5; 1,437 after slice 4; 1,424 after slice 1; 1,420 after Phase 5/6; 1,312 after Phase 3) |
-| Web UI tests | **295 passed** (2026-12-15, Phase 22 voice orb, coin and silence gate; 286 on 2026-12-14 after Phase 20 brief card + desktop nudge card; 283 after Phase 20 Tasks view + Proactivity tab; 278 after Quick Ask hand-off fix; 276 after Phase 19 completion: sign-in codes, access key, server update, image attachments; 269 after Phase 19 Quick Ask overlay; 260 after Phase 18 second pass + narrow Settings; 253 after sign-in window fix; 251 after Phase 18: Connectors tab, sign-in card, MCP sign-in; 243 after Phase 17 vault edit; 242 after Phase 17: Rules tab, Vault tab, decision why; 226 after the Phase 16 live check: the gate's reason on a filtered-out run's line; 225 after Phase 16.7; 214 after background calls in the turn cost; 211 after D-8; 210 after Phase 15 live check 2; 209 after the Phase 15 rest; 182 on 2026-12-03, Agentation dev-only toolbar; 2026-11-30, approval wording; 181 before) — `cd namma_agent/webui && npm test` (Vitest + React Testing Library; 179 after Phase 8 round 6; 177 after Phase 8 round 5; 169 after the Android restyle; 168 after Phase 8; 165 before Phase 8; 143 before Phases 12–13; 118 at Phase 9 complete; 106 at the Phase 9 integration; 84 after W1 slice 6; 63 after W1 slice 5; 51 after slice 4; 38 after slice 3; 34 after slice 2; 29 after slice 1) |
+| Test suite | **3,004 passed, 3 skipped** (2026-12-16, Phase 24 checked live + BUG-37: `test_phase24.py` 37; web UI 314; Android full and play 352 each, 0 failures, 1 skipped; 3,003 after Phase 24 behind the Lab switch: 2,967 after Phase 23.4; 2,963 on 2026-12-15, Razorpay test mode + in-app UPI: `test_phase23.py` 33; 2,961 after Phase 23 completed in code: `test_phase23.py` 31; web UI 303; Android full and play 328 each, 0 failures, 1 skipped; 2,930 after Phase 23 + phone check: `test_capabilities.py` 12; Android full and play builds 325 tests each, 0 failures, 1 skipped, `Phase23Test` 19, `PhonePolicyTest` 18; 2,918 after Phase 22: `test_voice_phase22.py` 23; web UI 295; desktop shell 56; Android full and play builds 305 tests each, 0 failures, 1 skipped, `WakeWordTest` 8; 2,895 after BUG-36: Android full debug build 303 tests, 0 failures, 1 skipped (`AlarmToolTest` 5); backend unchanged; Phase 21 round 5: `test_recorded_skills.py` 7, `test_phone_bridge.py` +2; Android full and play builds 292 tests each, 0 failures, 1 skipped; Phase 21 live check: Android full and play builds 286 tests each, 0 failures, 1 skipped; backend unchanged; 2026-12-14, Phase 21 round 4: `test_android_adb.py` 11; Android full and play builds 283 tests each, 0 failures, 1 skipped; 2,875 after Phase 25.4–25.8: `test_android_connectors.py` 3, relay app cases; Android 247 tests, 0 failures, 1 skipped; 2,872 after Phase 21.1 round 2: Phase 21.1 round 2: Android 198 tests, 0 failures, 1 skipped with Phase 25.3's files; Phase 21.2 checked on the phone: Android 170 tests, 0 failures, 1 skipped with Phase 25.2's files; Phase 21.2 notifications: phone notification tools are a taint source; Android 153 tests, 0 failures, 1 skipped; 2,871 after Phase 21 round 1: phone-tools bridge `test_phone_bridge.py` 9; Android 145 tests, 0 failures, 1 skipped, with Phase 25.1's files; 2,862 after the phone check of Phases 15–20: watcher retry, reminder honesty; Android 112 tests, 0 failures, 1 skipped after the Quick Ask fixes; 2,861 after Phase 20 open parts: phone/desktop/Telegram nudge surfaces, bills + commute, commitments from chat and notes; desktop shell 53 passed; Android 110 tests, 0 failures, 1 skipped; 2,847 after Phase 20 proactive engine; 2,809 after mail + calendar turn fixes; 2,802 after Quick Ask hand-off + agent screenshots seen as images; 2,795 after Phase 19 completion: image input, sign-in fixes, access key, server self-update, `namma connectors`, think-tag fix; 2,761 after Phase 18 second pass; 2,661 after no code sign-in for Google; 2,660 after Phase 18 first pass: Connector Hub, `test_connectors.py` 53; 2,607 after Phase 17 completed: vault edit, provenance, read-URL exfiltration, 453-case injection suite; Android 90 tests, 0 failures; 2,567 after Phase 17 trust foundation: gate, quote check, hard blocks, taint, vault, canary, audit why, 423-case injection suite; Android 82 tests, 0 failures; 2,070 after Phase 16 complete: live check fixes, phone notice title; Android 78 tests built and run here, 0 failures; 2,066 after Phase 16.9 `automation_history` tool; 2,053 after Phase 16.7 web History UI: web UI 225; Phase 16.4–16.6 + 16.10: notices, auto-pause, catch-up, run API, retention; 2,027 after Phase 16.1–16.3 automation run history; 1,991 after the live check 3 fix: "this reply" kept in the breakdown; 1,990 after background calls in the turn cost, web UI 214; 1,980 after D-8 approval waits out of the headline TTFT, web UI 211; Phase 15 live check 2 fixes: parallel `delegate_task`, sub-agent ₹, approval wait in the TTFT breakdown; web UI 210 passed; 1,975 after the Phase 15 rest: replay, working set, study notes, prices, INR, TTFT breakdown, secret-in-chat check; web UI 209 passed; Android `Phase15Test.kt` +7, not run here; 1,950 after the live-run fix: one secret card per credential; 1,949 after Phase 15 turn quality; web UI 203 passed; 1,895 on 2026-12-12, Linux AppImage glibc floor + installer --cli fallback, #62; 1,883 on 2026-12-11, stable POSIX vault seed + boot bridge hardening, BUG-21, rebased on the Telegram delivery-error tests; 1,874 before the rebase; 1,863 on 2026-11-30, plain-Python test detection; 1,861 after the unclosed question block; 1,860 after core-memory triples; 1,858 after the sub-agent budget floor; 1,856 after the .env BOM fix; 1,855 after the flagged-page fix; 1,853 at release 2.4.1; 1,849 after the 2.4.0 release fixes; 1,848 after Phase 8 round 7; 1,847 after round 6; 1,844 after round 5; 1,843 after round 4: on-device agent, sub-agents on Android, real default model, hosted reconnect; 1,838 after round 3: hosted-agent mode, QR web links, mobile contract test; 1,805 after the Android restyle; 1,801 after Phase 8 gateway + Telegram revamp; 1,777 after Phase 12 round 5; 1,759 after the doubt desk; 1,753 after Phase 12 round 4; 1,747 after round 3; 1,742 after round 2; 1,735 after Phases 12–14 + BUG-20; 1,686 after Phase 11 round 4 + turn errors; 1,682 after round 3; desktop shell 13 passed; 1,669 after round 2; 1,646 after round 1; desktop shell 11 passed; 1,604 at Phase 9 complete: W1-W4 + Phase 10; desktop shell 9 passed; 1,583 at the integration; 1,440 after W1 slice 6; 1,439 after slice 5; 1,437 after slice 4; 1,424 after slice 1; 1,420 after Phase 5/6; 1,312 after Phase 3) |
+| Web UI tests | **314 passed** (2026-12-16, Phase 24: `lab.test.jsx` 5, `livebrowser.test.jsx` 2; 295 on 2026-12-15, Phase 22 voice orb, coin and silence gate; 286 on 2026-12-14 after Phase 20 brief card + desktop nudge card; 283 after Phase 20 Tasks view + Proactivity tab; 278 after Quick Ask hand-off fix; 276 after Phase 19 completion: sign-in codes, access key, server update, image attachments; 269 after Phase 19 Quick Ask overlay; 260 after Phase 18 second pass + narrow Settings; 253 after sign-in window fix; 251 after Phase 18: Connectors tab, sign-in card, MCP sign-in; 243 after Phase 17 vault edit; 242 after Phase 17: Rules tab, Vault tab, decision why; 226 after the Phase 16 live check: the gate's reason on a filtered-out run's line; 225 after Phase 16.7; 214 after background calls in the turn cost; 211 after D-8; 210 after Phase 15 live check 2; 209 after the Phase 15 rest; 182 on 2026-12-03, Agentation dev-only toolbar; 2026-11-30, approval wording; 181 before) — `cd namma_agent/webui && npm test` (Vitest + React Testing Library; 179 after Phase 8 round 6; 177 after Phase 8 round 5; 169 after the Android restyle; 168 after Phase 8; 165 before Phase 8; 143 before Phases 12–13; 118 at Phase 9 complete; 106 at the Phase 9 integration; 84 after W1 slice 6; 63 after W1 slice 5; 51 after slice 4; 38 after slice 3; 34 after slice 2; 29 after slice 1) |
 | Run | `python -m namma_agent --server` → http://127.0.0.1:8000 (desktop: `python -m namma_agent`) |
-| Android | `cd mobile/android && ./gradlew assembleDebug testDebugUnitTest` (JAVA_HOME = Android Studio's JBR, JDK 25 in Android Studio 2026.2.3; JDK 26's jlink breaks the build; SDK at `D:\Android\Sdk`; on this 16 GB machine add `--max-workers=1 -Dorg.gradle.jvmargs=-Xmx1536m -Pkotlin.compiler.execution.strategy=in-process`) · **330 unit/screen tests (full and play), 0 failures, 1 skipped** (2026-12-15, Razorpay + in-app UPI: `Phase23Test` 24, then 25 with the QR test, run alone; 329 after the USE_BIOMETRIC fix: `Phase23Test` 23; one play-build `ScreensTest` hit OutOfMemory on this 1 GB-free PC and passed on re-run; 328 after Phase 23 completed: `Phase23Test` 22; 325 after Phase 23 on the phone + its phone check: `Phase23Test` 19, `PhonePolicyTest` +1; 247 on 2026-12-14, Phase 25.4–25.8: `Phase25ProactiveTest` 18, `Phase25ConnectorsTest` 12, `Phase25McpTest` 6, `Phase25MemoryTest` 8, `Phase25SmallToolsTest` 6; 123 earlier on 2026-12-14, with the Quick Ask session's 2 new tests; 122 after Phase 25.0: `Phase25Test.kt` 11, on-device migrations, route modules, inbox, unattended turn; 111 after Quick Ask fixes; 104 on 2026-12-13, Phase 19: `AssistTest.kt`, the assistant sheet, routing, manifest; 92 after Phase 18 second pass; 91 after Phase 18: `ConnectorScreensTest.kt`, Settings → Connectors; 90 after Phase 17 completed: `PhoneGateTest.kt`, the phone's Keystore vault and gate; 82 after Phase 17: `PolicyTest.kt`, Rules and Vault screens; 78 after Phase 16.8; 61 before; +1 opt-in live; 58 before the 2026-11-30 reminder fix) · desktop shell 29 · desktop shell **49 passed** (2026-12-13, Phase 19 completion: async clipboard; 47 after Phase 19 `quickask.test.js`; 30 before) |
+| Android | `cd mobile/android && ./gradlew assembleDebug testDebugUnitTest` (JAVA_HOME = Android Studio's JBR, JDK 25 in Android Studio 2026.2.3; JDK 26's jlink breaks the build; SDK at `D:\Android\Sdk`; on this 16 GB machine add `--max-workers=1 -Dorg.gradle.jvmargs=-Xmx1536m -Pkotlin.compiler.execution.strategy=in-process`) · **352 unit/screen tests (full and play), 0 failures, 1 skipped** (2026-12-16, Phase 24: `Phase24Test` 11, `Phase25ConnectorsTest` lists DigiLocker; 330 on 2026-12-15, Razorpay + in-app UPI: `Phase23Test` 24, then 25 with the QR test, run alone; 329 after the USE_BIOMETRIC fix: `Phase23Test` 23; one play-build `ScreensTest` hit OutOfMemory on this 1 GB-free PC and passed on re-run; 328 after Phase 23 completed: `Phase23Test` 22; 325 after Phase 23 on the phone + its phone check: `Phase23Test` 19, `PhonePolicyTest` +1; 247 on 2026-12-14, Phase 25.4–25.8: `Phase25ProactiveTest` 18, `Phase25ConnectorsTest` 12, `Phase25McpTest` 6, `Phase25MemoryTest` 8, `Phase25SmallToolsTest` 6; 123 earlier on 2026-12-14, with the Quick Ask session's 2 new tests; 122 after Phase 25.0: `Phase25Test.kt` 11, on-device migrations, route modules, inbox, unattended turn; 111 after Quick Ask fixes; 104 on 2026-12-13, Phase 19: `AssistTest.kt`, the assistant sheet, routing, manifest; 92 after Phase 18 second pass; 91 after Phase 18: `ConnectorScreensTest.kt`, Settings → Connectors; 90 after Phase 17 completed: `PhoneGateTest.kt`, the phone's Keystore vault and gate; 82 after Phase 17: `PolicyTest.kt`, Rules and Vault screens; 78 after Phase 16.8; 61 before; +1 opt-in live; 58 before the 2026-11-30 reminder fix) · desktop shell 29 · desktop shell **49 passed** (2026-12-13, Phase 19 completion: async clipboard; 47 after Phase 19 `quickask.test.js`; 30 before) |
 | Phone testing | `python -m namma_agent serve --lan` or `--tunnel cloudflared` → scan the printed QR in the app |
 | Test | `.venv/Scripts/python.exe -m pytest namma_agent/tests -q` (no API key needed) |
 | Lint | `.venv/Scripts/python.exe -m ruff check namma_agent` |
@@ -4638,42 +4638,133 @@ Also done in the same change (owner requests, 2026-12-15):
 
 ---
 
-#### Phase 24 — Frontier (lab flag) [D1, D4, D7, A5, A8, B4, D9] — `[ ]`
+#### Phase 24 — Frontier (lab flag) [D1, D4, D7, A5, A8, B4, D9] — `[~]` (all seven built behind the Lab switch; left: the cloud-browser deploy on the owner's server and the mailbox domain, both `[!]`; live ONDC and DigiLocker declined for now)
+**Lab switch.** `lab.enabled` (master) + `lab.features.<id>` in `config.yaml`, all off by
+default. `core/lab.py`: `requires(id)` hides a feature's tools from the model while off,
+`guard(id, fn)` refuses direct calls. Settings → Lab on the web (`LabTab.jsx`) and on the
+phone (`LabSettings.kt`, its own switches plus the linked agent's). `GET/POST /api/lab`.
+
 **24.1 Shadow Display** [D1] (`full` + Shizuku)
-- [ ] Create a `VirtualDisplay`, launch the target app on it
-  (`ActivityOptions.setLaunchDisplayId`), drive it with injected input.
-- [ ] Mirror it into a picture-in-picture card the user can tap to take over.
-- [ ] Feature-detect OEM support and fall back to Hands mode.
+- [x] An app runs on a second display and is driven with injected input
+  (`hands/ShadowCommands.kt` pure argv + parsing, `full/.../ShadowTools.kt`:
+  `shadow_open`, `shadow_screen`, `shadow_act`, `shadow_take_over`, `shadow_close`).
+  The display is Android's own overlay display: an app-made `VirtualDisplay` is untrusted
+  and other apps refuse to open on it, while the overlay display is trusted. Same limits
+  as hands mode (allowed apps only, never banking/payments/Settings/Namma).
+- [x] The mirror is the system's floating card for that display (drag and pinch). **Take
+  over** removes the display and Android moves the app onto the main screen; **close**
+  removes its task first, so nothing pops up.
+- [x] Feature detection: if the app doesn't land on the display, the display is removed
+  and the agent is told to use hands mode.
+- Checked over adb on the owner's Redmi (HyperOS, Android 16), same uid as Shizuku, with
+  the Calculator: it opened on display 2, `input -d 2 tap` pressed a key (seen in
+  `screencap -d <id>`), `am stack remove` closed it without surfacing, and the setting was
+  removed after.
+- [x] In-app run on the Redmi (2026-12-16, Shizuku started over USB, Calculator allowed in
+  hands mode, MiniMax M3.1 Flash): "Open Calculator on the shadow display and work out
+  7 + 8" opened it on the hidden display, the floating card showed 7+8 = 15, and "Hand it
+  over to me" moved Calculator onto the main screen with the result. Fixed on the way:
+  - the model reached for the main-screen `screen_tap` while the app was on the hidden
+    display: hands-mode steps are now refused before any approval card while a shadow
+    display is open, pointing to `shadow_screen` / `shadow_act`;
+  - the on-device agent gets no pictures, so `shadow_screen` told it nothing: it now reads
+    the hidden display's elements through hands mode's accessibility service
+    (`HandsService.readDisplay`, Android 11+) and `shadow_act` taps by `[number]` or text
+    (`ShadowCommands.tapPoint`), re-reading after each step.
+  - Left: this small model still picks wrong element numbers now and then (it pressed = and
+    AC before getting 7+8 right); each tap lands exactly on the element it names.
 
 **24.2 Device mesh routing** [D4]
-- [ ] Devices advertise capabilities (battery, network, unlocked, installed apps, has
-  UPI) through `core/devices.py`.
-- [ ] The planner assigns each step to phone, desktop or VPS. Example: VPS finds the
-  bill → phone gets the UPI intent → VPS files the receipt.
+- [x] Devices advertise battery, charging, network, metered, unlocked, UPI apps and
+  capabilities (`core/mesh.py`; the phone sends `status` in `phone_hello` and a
+  `phone_status` every 2 minutes, `device/DeviceStatus.kt`).
+- [x] `plan_devices` assigns each step to phone, this computer or the server with
+  plain-language reasons (the electricity-bill example routes server → phone → server); a
+  "DEVICES" block joins the prompt when two or more devices are online. `GET /api/mesh`,
+  `POST /api/mesh/plan`; "Devices right now" in Settings → Lab.
+- [x] Live (2026-12-16): the Redmi paired with this computer's agent (`serve --lan`) and
+  reported battery 100 % charging, Wi-Fi, unlocked, its UPI apps and capabilities;
+  `POST /api/mesh/plan` routed the bill example: find in mail → this computer, pay by UPI
+  → the phone, file the receipt → this computer.
 
-**24.3 Situation timeline** [D7] (D-3: allowed; no model planning on the device)
-- [ ] An on-device encrypted timeline: notification metadata, calendar, coarse places,
-  activity, DND, Bluetooth (car, earbuds).
-- [ ] Only a one-line situation summary is sent to the cloud. It feeds
-  `interruption_cost` (20.1).
+**24.3 Situation timeline** [D7]
+- [x] On-device timeline sealed with the Keystore (`device/Situation.kt`, 48 h): calendar,
+  DND, car mode, Bluetooth car/earbuds, activity, coarse Home/Work places, notification
+  count. Deterministic summary, no model (D-3).
+- [x] Only one line and yes/no facts leave the phone; they feed `interruption_cost`
+  (driving +0.60 on the server and the phone). `core/situation.py`.
+- [x] Live (2026-12-16): turned on on the Redmi: "Right now: Out" and a first timeline
+  entry on the phone; once linked, the computer's agent showed the phone's situation as
+  "Out" and nothing else.
 
 **24.4 Cloud browser with takeover** [A5] (D-6: self-hosted only)
-- [ ] A Docker Chromium sandbox on the user's own VPS.
-- [ ] CDP screencast over `/ws` to desktop and phone; **Take over** hands control to the
-  user and back.
+- [x] `deploy/cloud-browser/` (Docker Chromium, debugging port bound to 127.0.0.1) and
+  `browser.cloud.cdp_url`; the agent's `BrowserController` connects over CDP when the Lab
+  switch is on (`cdp_url`, idle hooks, `user_control`).
+- [x] CDP screencast over `/ws` (`browser_watch`, ≤6 fps, only while watched) to the web
+  (`LiveBrowser.jsx`) and the phone (`LiveBrowserPhone.kt`); **Take over** pauses the
+  agent's browser steps and sends the user's clicks, scrolls, text and keys through CDP
+  `Input.*`; **Hand back** resumes. `browser_hand_over` lets the agent ask for it (sign-in,
+  captcha, codes) and waits up to 10 minutes. `core/cloud_browser.py`, `tools/cloud_browser.py`.
+- Checked live against a headless Chrome on a local debugging port: 14 frames in 3 s, the
+  agent refused while the user had control, a click + typed name + click on Go set the
+  page title to "clicked:<name>", hand back released the waiting agent.
+- [x] The phone's live view, live (2026-12-16): with the Redmi linked, Settings → Lab →
+  "Open the agent's browser, live" showed this computer's agent browser on example.com;
+  Take over → "You have control" (the agent's state `control: user`), Hand back →
+  `control: agent`; closing the view left 0 watchers.
+  **[!] On the owner's server: deploying the container needs the owner's go-ahead.**
 
 **24.5 Agent mailbox** [A8]
-- [ ] An address (for example Cloudflare Email Routing to the VPS) for forwarded receipts
-  and tickets. Watchers parse what arrives.
+- [x] `POST /api/mailbox/inbound` (its own hashed secret, Lab switch, size and rate
+  limits) for a Cloudflare Email Worker (`deploy/mailbox/`). Only mail from the owner's
+  listed addresses is kept; text is screened for injection; attachments are listed, never
+  opened. Receipts (amount, order, merchant) and tickets (PNR, train/flight, date, route)
+  are read by rules, no model (`core/mailbox.py`).
+- [x] `mailbox_list` / `mailbox_read` (read only, untrusted category) and a `mailbox`
+  watcher trigger. Settings → Lab → Mailbox (senders, one-time secret, what arrived).
+- Checked on a scratch server: the owner's receipt appeared live in Settings; a
+  stranger's mail got 403 and a wrong secret 401.
+  **[!] Live: needs the owner's domain on Cloudflare Email Routing.**
 
 **24.6 Desktop control through accessibility trees** [B4]
-- [ ] Act through UI Automation (Windows), the AX API (macOS) and AT-SPI (Linux) before
-  falling back to vision.
-- [ ] Every action goes through the gate.
+- [x] UI Automation on Windows (`core/desktop_control.py`, PowerShell + .NET), with AX
+  (macOS) and AT-SPI (Linux) backends written but untested. `desktop_windows`,
+  `desktop_ui_tree` (read, untrusted `desktop_ui`), `desktop_ui_act` (destructive, the
+  card says what and where; role and name re-checked at action time; password fields
+  refused).
+- [x] Every action goes through the gate. Checked live on Calculator: 7 + 8 = 15 by clicks,
+  12*3 + Enter = 36 by typing, a wrong name at a real path refused.
 
 **24.7 Open commerce** [D9]
-- [ ] ONDC / Beckn search, order and track.
-- [ ] DigiLocker read-only document fetch where an official API exists.
+- [x] ONDC / Beckn client (`core/beckn.py`): ed25519 signatures over `(created)`,
+  `(expires)` and a BLAKE-512 digest, signed callbacks checked against trusted keys or the
+  registry's `/lookup`, only answers to the agent's own open requests. `commerce_search`,
+  `commerce_quote`, `commerce_order` (destructive, preview of what, from whom, how much,
+  where; the seller collects the money), `commerce_status`. Settings → Lab → Open
+  commerce (network ids, a signing key whose private half goes to `.env`, delivery).
+- Checked live over real HTTP: the agent's server and a mock seller, search → quote →
+  order (on delivery) → status, every request's and callback's signature verified, an
+  unsigned callback refused with 401. Live ONDC: declined for now
+  (2026-12-16, owner): it needs a registered organisation as a network participant
+  (subscriber id, domain verification, registry); see §9.
+- [x] DigiLocker as a read-only connector preset (OAuth + PKCE, `issued`, `uploaded`) and
+  `digilocker_fetch` to save a document locally. Live DigiLocker: declined for now
+  (2026-12-16, owner): it needs a DigiLocker / API Setu partner client, which needs an
+  organisation; the API paths get checked against its spec if one is ever registered. See §9.
+
+Files: `core/{lab,mesh,situation,desktop_control,cloud_browser,mailbox,beckn}.py`,
+`tools/{mesh,desktop_control,cloud_browser,mailbox,open_commerce}.py`, `server/api.py`,
+`core/{agent,attention,browser_controller,policy,watchers}.py`, `core/connectors/presets.py`,
+`service.py`, `tools/browser.py`, `config.yaml`; web `LabTab.jsx`, `LiveBrowser.jsx`,
+`Activity.jsx`, `App.jsx`, `api.js`; phone `device/{Situation,DeviceStatus}.kt`,
+`hands/ShadowCommands.kt`, `full/.../ShadowTools.kt`, `ui/screens/{LabSettings,LiveBrowserPhone}.kt`,
+`PhoneBridge.kt`, `Attention.kt`, `Proactive.kt`; `deploy/{cloud-browser,mailbox}/`.
+Tests: `test_phase24.py` (36), `lab.test.jsx` (5), `livebrowser.test.jsx` (2),
+`Phase24Test.kt` (11). Suites: Python 3,003 passed, 3 skipped; web 314; Android full and play 352 each, 0 failures, 1 skipped.
+Phone: the full debug build installed on the Redmi starts cleanly; Settings → Lab shows the
+Situation summary and Shadow display switches (the linked-server part is hidden on the
+phone-only agent, as designed).
 
 **Success measures for the whole plan** (plan §10):
 - proactive nudges acted on at least 40% of the time;
@@ -4796,6 +4887,7 @@ background, reduced-motion support.
 | BUG-34 | Medium | Owner report 2026-12-14: "Voice input stopped (error 5)" after tapping the text box while Quick Ask listened. Stopping the recogniser on purpose ends it with ERROR_CLIENT | `ui/chat/Voice.kt` | `[x]` fixed 2026-12-14: typing cancels listening (`SpeechInput.cancel()`, late callbacks ignored), and ERROR_CLIENT after a requested stop isn't shown; checked on the phone |
 | BUG-35 | Medium | Phone check 2026-12-14: long-press with the app not running → the sheet said "Reconnecting to your agent…" for good. It picked the agent before the saved servers were read; a reopened sheet also kept the last answer and didn't listen again | `assist/AskController.kt`, `assist/AssistService.kt` | `[x]` fixed 2026-12-14: waits for `AppState.ready`; each show resets the sheet; checked on the phone from a cold start |
 | BUG-36 | High | Owner report 2026-12-15: in on-device mode "set an alarm" opened the clock app for a tap, and the agent said the alarm was set although nobody tapped Save (the owner's 5:00 and 5:30 alarms never existed). `set_alarm` didn't pass `EXTRA_SKIP_UI` and always answered "Alarm set" | `device/PhoneTools.kt`, `device/DevicePersona.kt` | `[x]` fixed 2026-12-15: the clock app is asked to skip its screen, and set_alarm reads `AlarmManager.nextAlarmClock` (up to 4 s) and says "Alarm set … the phone's clock confirms it" only when the new alarm shows up. That means the same minute, or a new entry up to 2 h before it: Xiaomi's clock registers a heads-up an hour early. Otherwise it answers NOT CONFIRMED, or "can't be confirmed" when an earlier alarm rings first. The persona no longer says alarms need a tap. `AlarmToolTest` 5; checked on the owner's Redmi: a 10:30 alarm was set with the clock app staying closed and reported confirmed |
+| BUG-37 | High | Owner report 2026-12-16: chat diagrams on the phone showed as a few specks or flat lines in an empty box ("Single-agent vs multi-agent", "Safety and human control"). Found by inspecting the chat's WebViews over USB (debug builds now allow chrome://inspect): every diagram was drawn correctly, but inside the chat the page is laid out 0 px tall (`100vh` and `100%` both resolve to 0 there, though `innerHeight` is right), so html, body and the drawing's box clipped it to nothing. Two more problems on the way: the drawing was fitted once to the WebView's first size (0 wide) and never again, and a left-to-right flowchart squeezed into a phone's width shrank to a quarter size | `ui/components/WebRender.kt`, `ui/components/DiagramSize.kt` | `[x]` fixed 2026-12-16: html, body and the box get the WebView's real height in pixels; the drawing waits until the WebView has a size, re-fits on every resize, and shows its source if not drawn after 20 s; in a box under 500 dp an LR/RL flowchart is drawn top to bottom (the full-screen viewer keeps the author's direction) and its box height is estimated to match; heights saved by older builds are ignored (key `v3`). Checked on the owner's main phone: all nine diagrams in "AI Agent Diagram Workflow" draw (flowcharts readable; the wide sequence diagram is small, tap to zoom). Two wrong guesses first: an "old WebView" label switch (that phone's WebView is Chrome 101) was taken out again |
 | BUG-28 | Medium | Owner report 2026-12-12: time to first token is wrong. The clock starts inside `process_turn` (misses transit and same-chat queue wait), and any text through the sink stamps it, including Namma's own planner fence, cards and reflex text | `core/agent.py`, web/Android footers | `[~]` Phase 15.5 (2026-12-13) |
 
 ---
@@ -5009,6 +5101,9 @@ From `STAND_OUT.md`:
 - [✗] **Hosted image-gen / TTS gateway.** A subscription-infrastructure play.
 - [✗] **Mixture-of-agents.** A cost multiplier with no differentiation.
 - [✗] **Tauri / Electron rewrite** (for now). See the decision log.
+- [✗] **Live ONDC and DigiLocker** (for now, owner 2026-12-16). Both need a registered
+  organisation (ONDC network participant; DigiLocker / API Setu partner). The code stays
+  behind the Lab switch (Phase 24.7) and was checked against a mock network.
 - [x] **Skills/plugin marketplace** (previously declined). Shipped in Phase 5
   (2026-11-25) as a curated catalogue plus install-from-URL: previewed, installs
   disabled, not an open ecosystem.
@@ -5017,6 +5112,35 @@ From `STAND_OUT.md`:
 
 ## 10. Change log
 
+- **2026-12-16 (Phase 24 committed):** live ONDC and DigiLocker declined for now (owner; both need a registered organisation, §9). Phase 24 is left with two owner items: the cloud-browser deploy on the owner's server and the mailbox domain. Full suites before the commit: Python 3,004 passed, 3 skipped; web UI 314; Android full and play 352 each, 0 failures, 1 skipped.
+- **2026-12-16 (BUG-37: phone diagrams invisible or flat):** inside the chat the diagram page is laid out 0 px tall, so the drawing was clipped away; it now gets the WebView's real height in pixels, waits for a real size before drawing, re-fits on resize, falls back to its source after 20 s, and draws LR flowcharts top to bottom on phone-width boxes. Debug builds allow chrome://inspect on the chat's WebViews (how the cause was found). `DiagramSizeTest` +2 checks; Android full and play 352 each, 0 failures, 1 skipped. Checked on the owner's main phone: all nine diagrams in one long chat draw. The Note 5 Pro was linked to this computer's agent and still has `namma-agent-debug-bug37b.apk` (an older attempt) in Downloads.
+- **2026-12-16 (Phase 24 checked live on the phone):** Shadow Display run inside the app on
+  the Redmi (open, read, tap, 7+8 = 15, hand over), with three fixes: hands-mode steps
+  refused while a shadow display is open, `shadow_screen` reads the hidden display's
+  elements through accessibility, `shadow_act` taps by element. The situation summary,
+  the phone linked to this computer's agent for the device mesh, and the phone's live view
+  of the agent's browser with take over / hand back all checked live. Lab on this
+  computer's agent now has mesh, situation and cloud browser on. Tests: `Phase24Test` 11
+  (more checks in `shadowDisplayCommands`); Android full and play 352 each, 0 failures, 1 skipped.
+- **2026-12-16 (Phase 24 built behind the Lab switch):**
+  - All seven parts behind `lab.*` switches, off by default: device mesh, situation
+    timeline, desktop control (Windows UI Automation), cloud browser with takeover,
+    Shadow Display, agent mailbox, open commerce (Beckn/ONDC + DigiLocker preset).
+  - Live checks: desktop control on Calculator; the cloud browser against a local headless
+    Chrome (frames, takeover, hand back); Shadow Display over adb on the Redmi with the
+    Calculator; open commerce over real HTTP against a mock seller with signatures checked
+    both ways; mailbox and Lab UI on a scratch server (receipt arrived; stranger 403,
+    wrong secret 401).
+  - Fixed during the checks: the live panel sat behind Settings; closing the last viewer
+    now hands control back; a browser started after someone opened the live view now gets
+    frames; Lab checks re-read the config (~21 ms each) on every tool list, now cached
+    until a config file changes (0.2 ms).
+  - DigiLocker joins the phone's connector list (`connectors.json` regenerated).
+  - `[!]` left for the owner: Shizuku running for the in-app Shadow Display run, a linked
+    phone for mesh, the mailbox domain on Cloudflare, ONDC participant registration, a
+    DigiLocker partner client, and the go-ahead to deploy the cloud browser to the server.
+  - Tests: `test_phase24.py` 37; full suite 3,003 passed / 3 skipped; web 314; Android
+    full and play 352 each, 0 failures, 1 skipped (`Phase24Test` 11).
 - **2026-12-16 (Phase 23: Google Pay link tried; phone-only card checkout missing):** The owner tried the ₹1 payment to a person through the Google Pay link. Google Pay opened with no payment screen and sent no result. The owner asked not to fix this now. The owner also asked to test the Razorpay card checkout on the phone-only agent. It can't be tested yet: card checkout exists only on the server, and the phone-only agent has no browser it can drive. Added as an open item under 23.4. No code changed; test counts unchanged.
 - **2026-12-16 (Phase 23.4: phone card checkout built, first run, Nod-style rework):**
   - Built `card_checkout` for the phone-only agent: a WebView with an injected page helper,

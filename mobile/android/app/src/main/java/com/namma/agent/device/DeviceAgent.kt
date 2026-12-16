@@ -657,6 +657,10 @@ class DeviceAgent(
     /** One tool call, behind the action gate (canary, hard blocks, rules, taint — [PhoneGate.decide]). */
     private suspend fun execute(call: ToolCall, toolset: List<PhoneTool>, sid: String): Pair<Boolean, String> {
         val tool = toolset.firstOrNull { it.name == call.name } ?: return false to "Unknown tool ${call.name}. Available: ${toolset.joinToString { it.name }}"
+        // Phase 24.1: while an app is open on the shadow display the owner is using the main screen;
+        // refuse main-screen steps before any approval card, and point to the shadow tools.
+        if (tool.group == "hands" && tool.name != "hands_status")
+            com.namma.agent.hands.ShadowCommands.handsBlocked(com.namma.agent.hands.ShadowCommands.openDisplay)?.let { return false to it }
         val gate = gates[sid]
         val verdict = PhoneGate.decide(tool.name, tool.destructive, call.args, gate?.untrusted?.toList().orEmpty(),
             gate?.userTexts.orEmpty(), gate?.canary.orEmpty(), tool.group, policy())

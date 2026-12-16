@@ -1055,5 +1055,74 @@
   "token_path": "",
   "token_url": "https://api.dropboxapi.com/oauth2/token",
   "write_ops": []
+ },
+ {
+  "api_base": "https://digilocker.meripehchaan.gov.in/public/oauth2",
+  "api_bases": {},
+  "api_headers": {},
+  "audience": "",
+  "authorize_url": "https://digilocker.meripehchaan.gov.in/public/oauth2/1/authorize",
+  "category": "documents",
+  "client_auth": "client_secret_post",
+  "client_id_env": "DIGILOCKER_CLIENT_ID",
+  "client_secret_env": "DIGILOCKER_CLIENT_SECRET",
+  "description": "Read your DigiLocker documents (issued and uploaded). Read only.",
+  "device_url": "",
+  "docs_url": "https://partners.digitallocker.gov.in",
+  "domain": "meripehchaan.gov.in",
+  "extra_authorize": {},
+  "header": "Authorization",
+  "header_format": "Bearer {token}",
+  "id": "digilocker",
+  "identity_fields": [
+   "name",
+   "digilockerid"
+  ],
+  "kind": "oauth",
+  "operations": [
+   {
+    "base": "",
+    "description": "List documents issuers put in your DigiLocker (name, issuer, type, uri). Fetch one with digilocker_fetch.",
+    "method": "GET",
+    "name": "issued",
+    "params": {},
+    "path": "/2/files/issued",
+    "query": [],
+    "required": [],
+    "safe": false
+   },
+   {
+    "base": "",
+    "description": "List documents you uploaded to your DigiLocker (by folder id).",
+    "method": "GET",
+    "name": "uploaded",
+    "params": {
+     "id": {
+      "type": "string"
+     }
+    },
+    "path": "/1/files/",
+    "query": [],
+    "required": [],
+    "safe": false
+   }
+  ],
+  "pkce": true,
+  "read_ops": [
+   "issued",
+   "uploaded"
+  ],
+  "registration_url": "",
+  "resource": "",
+  "revoke_url": "",
+  "scope_notes": {},
+  "scope_sep": " ",
+  "scopes": [],
+  "test_method": "GET",
+  "test_path": "/1/user",
+  "title": "DigiLocker",
+  "token_path": "",
+  "token_url": "https://digilocker.meripehchaan.gov.in/public/oauth2/2/token",
+  "write_ops": []
  }
 ]

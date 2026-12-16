@@ -43,11 +43,18 @@ class PhoneBridge(private val context: Context, private val app: AppState, priva
                 if (link == null || link.isDevice) return@collectLatest
                 launch {
                     var keySent = false
-                    combine(link.socket.state, app.store.phoneBridge) { s, on -> s to on }.collect { (s, on) ->
-                        if (s != LinkState.Online) return@collect
-                        link.socket.send(hello(deviceLabel(), if (on) tools else emptyList(), sealedSms = on))
+                    combine(link.socket.state, app.store.phoneBridge) { s, on -> s to on }.collectLatest { (s, on) ->
+                        if (s != LinkState.Online) return@collectLatest
+                        val status = if (on) runCatching { kotlinx.coroutines.withContext(Dispatchers.IO) { com.namma.agent.device.DeviceStatus.build(context) } }.getOrNull() else null
+                        link.socket.send(hello(deviceLabel(), if (on) tools else emptyList(), sealedSms = on, status = status))
                         // Phase 23.1: this phone approves sends and payments with its fingerprint.
                         if (!keySent) keySent = registerApprovalKey(link)
+                        // Phase 24.2/24.3: keep the agent's device mesh current while online.
+                        while (on) {
+                            kotlinx.coroutines.delay(STATUS_EVERY_MS)
+                            val st = runCatching { kotlinx.coroutines.withContext(Dispatchers.IO) { com.namma.agent.device.DeviceStatus.build(context) } }.getOrNull() ?: continue
+                            link.socket.send(jsonOf("type" to "phone_status", "label" to deviceLabel(), "status" to st))
+                        }
                     }
                 }
                 link.socket.events.collect { msg ->
@@ -92,13 +99,14 @@ class PhoneBridge(private val context: Context, private val app: AppState, priva
         private val OFFERED_GROUPS = setOf("apps", PlatformTools.GROUP)
         private val OFFERED_EXTRA = setOf("device_info")
         const val CALL_TIMEOUT_MS = 85_000L
+        const val STATUS_EVERY_MS = 120_000L
 
         /** The phone tools offered to the linked agent (by group; each name once). */
         fun bridgedTools(phoneTools: List<PhoneTool>, own: List<PhoneTool>): List<PhoneTool> =
             (phoneTools.filter { it.group in OFFERED_GROUPS || it.name in OFFERED_EXTRA } + own).distinctBy { it.name }
 
-        fun hello(label: String, tools: List<PhoneTool>, sealedSms: Boolean = false): JsonObject = jsonOf(
-            "type" to "phone_hello", "label" to label,
+        fun hello(label: String, tools: List<PhoneTool>, sealedSms: Boolean = false, status: JsonObject? = null): JsonObject = jsonOf(
+            "type" to "phone_hello", "label" to label, "status" to status,
             "tools" to JsonArray(tools.map {
                 jsonOf("name" to it.name, "description" to it.description, "parameters" to it.parameters, "destructive" to it.destructive,
                     // What other people wrote (notifications, the clipboard): the server treats it as a taint source.

@@ -28,7 +28,7 @@ object PhoneImage {
         val (text, img) = split(out)
         return if (img == null) text
         else "$text\n[A screenshot was taken, but it can't be shown here: the on-device agent doesn't take images. " +
-            "Use screen_read for the screen's text.]"
+            "Work from the text it came with (or screen_read).]"
     }
 
     /** A JPEG no larger than [maxSide] px on its longer side. */

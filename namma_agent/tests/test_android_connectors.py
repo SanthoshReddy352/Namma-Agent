@@ -36,7 +36,7 @@ def test_the_phone_gets_every_preset_but_google():
     from namma_agent.core.connectors.presets import PRESETS
     ids = [d["id"] for d in json.loads(_gen().render())]
     assert sorted(ids) == sorted(i for i in PRESETS if i != "google")
-    assert "microsoft" in ids and len(ids) == 8
+    assert "microsoft" in ids and len(ids) == 9
     for d in json.loads(_gen().render()):
         assert not any(k for k in d if "secret" in k and k != "client_secret_env"), d["id"]
         assert set(d["read_ops"]) | set(d["write_ops"]) == {o["name"] for o in d["operations"]}

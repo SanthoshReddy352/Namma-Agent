@@ -1,0 +1,24 @@
+# Phase 24.4 (Lab: cloud browser): a Chromium on your own server for the agent to drive.
+#
+# Its debugging port is bound to 127.0.0.1 only: anyone who can reach it controls the
+# browser and every site it is signed in to. Run the agent on the same server and set
+#   Settings → Lab → Cloud browser → address: http://127.0.0.1:9222
+# Never publish the port, and never put it behind a public proxy.
+services:
+  chromium:
+    image: chromedp/headless-shell:stable
+    restart: unless-stopped
+    command:
+      - --remote-debugging-address=0.0.0.0     # inside the container; the host side is 127.0.0.1
+      - --remote-debugging-port=9222
+      - --user-data-dir=/profile               # logins survive restarts
+      - --window-size=1280,800
+      - --no-first-run
+    ports:
+      - "127.0.0.1:9222:9222"
+    volumes:
+      - profile:/profile
+    shm_size: "1gb"
+    mem_limit: 1500m
+volumes:
+  profile:

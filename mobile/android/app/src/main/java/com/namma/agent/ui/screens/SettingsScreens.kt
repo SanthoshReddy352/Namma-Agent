@@ -147,6 +147,7 @@ private val GROUPS: List<Pair<String, List<Section>>> = listOf(
         Section("vault", "Vault", "Logins and cards the agent uses without seeing") { T.Lock },
         Section("checkpoints", "Checkpoints", "Undo file changes the agent made") { T.History },
         Section("learning", "Learning", "Self-review and Learning Room nudges") { T.ChartLine },
+        Section("lab", "Lab", "Early features, each off until you turn it on") { T.Flask },
         Section("status", "Status", "What's running in the background") { T.Activity },
         Section("about", "About", "Versions") { T.InfoCircle },
     ),
@@ -178,6 +179,7 @@ private val DEVICE_GROUPS: List<Pair<String, List<Section>>> = listOf(
         Section("servers", "Agents", "This phone, your computer, your server: switch any time") { T.Server },
     ),
     "System" to listOf(
+        Section("lab", "Lab", "Early features, each off until you turn it on") { T.Flask },
         Section("about", "About", "Versions") { T.InfoCircle },
     ),
 )
@@ -293,6 +295,7 @@ fun SettingsSection(section: String, nav: Nav) {
             "servers" -> ServersScreen(nav)
             "assistant" -> AssistantSettings(nav)
             "phone" -> PhoneSettings(nav)
+            "lab" -> LabSettings(nav)
             "about" -> AboutSettings(nav)
             else -> SubScreen("Settings", nav) {
                 EmptyState(T.Server, "Not on the phone", "This setting belongs to an agent on your computer or server. Switch to it in Settings, Agents.")
@@ -325,6 +328,7 @@ fun SettingsSection(section: String, nav: Nav) {
         "checkpoints" -> CheckpointsSettings(nav)
         "learning" -> LearningSettings(nav)
         "status" -> StatusSettings(nav)
+        "lab" -> LabSettings(nav)
         "about" -> AboutSettings(nav)
         else -> SubScreen("Settings", nav) { EmptyState(T.Settings, "Not found", "That settings page doesn't exist.") }
     }

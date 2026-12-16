@@ -195,6 +195,24 @@ export function ApprovalPreview({ preview }) {
       </div>
     );
   }
+  if (preview.kind === "desktop") {
+    // Phase 24.6: one click or keystroke in another app's window.
+    return (
+      <div className="mt-1.5 rounded-lg border border-border bg-surface px-2.5 py-2 text-xs" aria-label="What I'm about to do on this computer">
+        <div className="text-fg-subtle mb-0.5">On this computer{preview.window ? `, in “${preview.window}”` : ""}:</div>
+        <div className="text-fg break-all">{preview.text}</div>
+      </div>
+    );
+  }
+  if (preview.kind === "order") {
+    // Phase 24.7: an open-network order: what, from whom, how much, where, how it's paid.
+    return (
+      <div className="mt-1.5 rounded-lg border border-border bg-surface px-2.5 py-2 text-xs" aria-label="The order I'm about to place">
+        <div className="text-fg-subtle mb-0.5">Order on the open network:</div>
+        <div className="text-fg">{preview.text}</div>
+      </div>
+    );
+  }
   return null;
 }
 

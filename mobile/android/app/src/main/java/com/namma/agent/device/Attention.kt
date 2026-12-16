@@ -233,6 +233,7 @@ data class Candidate(
 object AttentionRules {
     const val COST_MEETING = 0.40
     const val COST_FOCUS = 0.50
+    const val COST_DRIVING = 0.60    // 24.3: the situation summary says you're driving
     const val COST_PER_DISMISSAL = 0.10
     const val COST_DISMISSALS_MAX = 0.30
 
@@ -320,7 +321,7 @@ class Attention(
     private val clock: () -> Double = { System.currentTimeMillis() / 1000.0 },
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
 ) {
-    data class Context(val inMeeting: Boolean = false, val focus: Boolean = false)
+    data class Context(val inMeeting: Boolean = false, val focus: Boolean = false, val driving: Boolean = false)
     data class Decision(val decision: String, val base: Double, val weight: Double, val cost: Double, val score: Double, val why: String)
 
     private val lock = Any()
@@ -360,6 +361,7 @@ class Attention(
         val c = ctx()
         if (c.inMeeting) { cost += AttentionRules.COST_MEETING; reasons += "you're in a meeting" }
         if (c.focus || ownFocus()) { cost += AttentionRules.COST_FOCUS; reasons += "focus / do not disturb is on" }
+        if (c.driving) { cost += AttentionRules.COST_DRIVING; reasons += "you seem to be driving" }
         val recent = store.recentDismissals(category, clock() - 86400)
         if (recent > 0) {
             cost += minOf(AttentionRules.COST_DISMISSALS_MAX, AttentionRules.COST_PER_DISMISSAL * recent)

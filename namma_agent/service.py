@@ -373,7 +373,9 @@ class NammaAgentService(SetupMixin, ConnectorsMixin):
         # Phase 20.1: every proactive message goes through the attention budget —
         # scored, then sent now, held for the next brief, or dropped, with a "why".
         from namma_agent.core.attention import Attention
+        from namma_agent.core.situation import SituationStore
 
+        self.situation = SituationStore()                  # 24.3 (Lab)
         self.attention = Attention(self.db, self._deliver_nudge, lambda: self.config,
                                    context=self._attention_context)
         self.attention.on_logged = lambda row: self.broadcast.publish("nudge", {"nudge": row})
@@ -1457,8 +1459,26 @@ class NammaAgentService(SetupMixin, ConnectorsMixin):
         return results
 
     def _attention_context(self) -> dict:
-        """What the user is doing, for the interruption cost: in a meeting (the
-        Google calendar, cached 5 min) and in a focus session (the focus timer)."""
+        """What the user is doing, for the interruption cost: the calendar and focus
+        timer below, plus (Lab: situation, 24.3) the linked phone's situation facts."""
+        ctx = self._calendar_focus_context()
+        try:
+            from namma_agent.core import lab
+            sit = getattr(self, "situation", None)
+            if lab.enabled("situation") and sit is not None:
+                f = sit.facts()
+                for k in ("in_meeting", "focus", "driving"):
+                    if f.get(k):
+                        ctx[k] = True
+                if sit.line():
+                    ctx["situation"] = sit.line()
+        except Exception:  # noqa: BLE001 — the situation never breaks a nudge
+            pass
+        return ctx
+
+    def _calendar_focus_context(self) -> dict:
+        """In a meeting (the Google calendar, cached 5 min) and in a focus session
+        (the focus timer)."""
         import time as _time
         ctx: dict = {"in_meeting": False, "focus": False}
         try:

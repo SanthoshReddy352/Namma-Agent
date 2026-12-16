@@ -153,6 +153,14 @@ class NotificationTools(private val context: Context) {
      * server's sealed OTP reader only — never offered to the model, and unredacted
      * on purpose (the reader needs the digits). Empty while notification access is off.
      */
+    /** 24.3: how many notifications from other apps arrived since [sinceMs] (a count only, never their text). */
+    fun recentCount(sinceMs: Long): Int {
+        if (!hasAccess(context)) return 0
+        val l = NammaNotificationListener.live ?: return 0
+        return (runCatching { l.activeNotifications }.getOrNull() ?: emptyArray())
+            .count { it.packageName != context.packageName && it.postTime >= sinceMs && !it.isOngoing }
+    }
+
     fun sealedOtpTexts(sinceMs: Long): List<SealedText> {
         if (!hasAccess(context)) return emptyList()
         val l = NammaNotificationListener.live ?: return emptyList()

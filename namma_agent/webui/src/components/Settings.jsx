@@ -33,6 +33,7 @@ import { ToolsetsTab } from "./settings/ToolsetsTab.jsx";
 import { McpTab } from "./settings/McpTab.jsx";
 import { MemorySettingsTab } from "./settings/MemoryTab.jsx";
 import { PacksTab } from "./settings/PacksTab.jsx";
+import { LabTab } from "./settings/LabTab.jsx";
 
 export default function Settings({ onClose, section, onSectionChange, theme, onThemeToggle, themeName, onThemeNameChange, onMemoryCleared, onModelsChanged, onAssistantNameChanged }) {
   // The open section comes from the URL (/settings/:section) when routed; a
@@ -193,6 +194,7 @@ export default function Settings({ onClose, section, onSectionChange, theme, onT
 
                 {tab === "Activity" && <ActivityTab />}
                 {tab === "Proactivity" && <ProactivityTab />}
+                {tab === "Lab" && <LabTab />}
                 {tab === "Status" && <StatusTab onOpenTab={setTab} />}
 
                 {tab === "About" && <AboutTab />}

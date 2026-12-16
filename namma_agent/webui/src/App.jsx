@@ -32,6 +32,7 @@ const LearningView = lazy(() => import("./views/LearningView.jsx"));
 const LearningDetailView = lazy(() => import("./views/LearningDetailView.jsx"));
 const MemoryView = lazy(() => import("./views/MemoryView.jsx"));
 const TasksView = lazy(() => import("./views/TasksView.jsx"));
+const LiveBrowser = lazy(() => import("./components/LiveBrowser.jsx"));
 
 const RouteFallback = () => (
   <div className="p-8 max-w-3xl mx-auto w-full"><Skeleton lines={5} className="h-5 w-full" /></div>
@@ -66,6 +67,22 @@ function Shell() {
   const settingsRoute = useContext(SettingsRouteContext);
   const showSettings = settingsRoute.open;
   const [paletteOpen, setPaletteOpen] = useState(false);
+  // Phase 24.4 (Lab): the agent's browser, live. Opens on a hand-over request or from Settings → Lab.
+  const [liveOpen, setLiveOpen] = useState(false);
+  useEffect(() => {
+    const onBrowser = (e) => {
+      if (e.detail?.type !== "browser_handoff") return;
+      setLiveOpen(true);
+      toast(`The agent needs you in the browser: ${e.detail.reason || "take over"}`, { duration: 10000 });
+    };
+    const onOpenLive = () => setLiveOpen(true);
+    window.addEventListener("namma-browser", onBrowser);
+    window.addEventListener("namma-open-live-browser", onOpenLive);
+    return () => {
+      window.removeEventListener("namma-browser", onBrowser);
+      window.removeEventListener("namma-open-live-browser", onOpenLive);
+    };
+  }, []);
   const [titleSlot, setTitleSlot] = useState(null);  // main panel titlebar slot (views portal into it)
   // Hermes layout: the right working-context pane (runs, plan). Remembered.
   const [rightPane, setRightPaneState] = useState(() => localStorage.getItem("namma-right-pane") === "open");
@@ -356,6 +373,11 @@ function Shell() {
       )}
 
       <Toaster />
+      {liveOpen && (
+        <Suspense fallback={null}>
+          <LiveBrowser open={liveOpen} onClose={() => setLiveOpen(false)} sendSocket={namma_agent.sendSocket} />
+        </Suspense>
+      )}
       {paletteOpen && <CommandPalette commands={commands} onClose={() => setPaletteOpen(false)} />}
 
       <PasswordPrompt req={passwordReq} onSubmit={respondPassword} onCancel={() => respondPassword("")} />

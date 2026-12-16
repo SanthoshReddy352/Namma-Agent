@@ -54,6 +54,7 @@ DEFAULTS: dict = {
 #: Interruption costs (subtracted from the base score).
 COST_MEETING = 0.40
 COST_FOCUS = 0.50
+COST_DRIVING = 0.60   # 24.3 (Lab): the phone's situation summary says driving
 COST_PER_DISMISSAL = 0.10
 COST_DISMISSALS_MAX = 0.30
 
@@ -194,6 +195,9 @@ class Attention:
         if ctx.get("focus") or self.focus_active():
             cost += COST_FOCUS
             reasons.append("focus / do not disturb is on")
+        if ctx.get("driving"):
+            cost += COST_DRIVING
+            reasons.append("your phone says you're driving")
         recent = self.db.recent_dismissals(category, self._clock() - 86400)
         if recent:
             c = min(COST_DISMISSALS_MAX, COST_PER_DISMISSAL * recent)

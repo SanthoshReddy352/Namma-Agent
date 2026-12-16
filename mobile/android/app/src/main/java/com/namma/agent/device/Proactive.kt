@@ -130,7 +130,11 @@ class DeviceProactive(
                 agent.calendar.queryEvents(t - 60_000, t + 60_000).any { !it.allDay && it.begin <= t && it.end > t }
             }
         }.getOrDefault(false)
-        return Attention.Context(inMeeting = meeting, focus = dnd)
+        // 24.3 (Lab): the situation summary adds driving (car mode, a car on Bluetooth).
+        val driving = runCatching {
+            Situation.enabled(context) && Situation.sample(context).driving
+        }.getOrDefault(false)
+        return Attention.Context(inMeeting = meeting, focus = dnd, driving = driving)
     }
 
     /** What every other source submits (routines, watchers, reminders, drafts…). */

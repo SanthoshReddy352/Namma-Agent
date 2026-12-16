@@ -63,6 +63,7 @@ object T {
     val EyeOff: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ic_t_eye_off)
     val FileText: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ic_t_file_text)
     val FileUpload: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ic_t_file_upload)
+    val Flask: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ic_t_flask)
     val Flag: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ic_t_flag)
     val Folder: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ic_t_folder)
     val Folders: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.ic_t_folders)

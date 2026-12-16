@@ -10,6 +10,7 @@ import android.content.Context
 
 private const val MIN_H = 120
 private const val MAX_H = 560
+internal const val NARROW = 500   // dp; below it an LR/RL flowchart is drawn top to bottom
 
 private val SKIP = Regex("""^(subgraph|end\b|classDef|class\s|style\s|click\s|linkStyle|direction\s|%%)""", RegexOption.IGNORE_CASE)
 private val LABELS = Regex("""\[[^\]]*]|\(+[^()]*\)+|\{+[^{}]*\}+|"[^"]*"""")
@@ -61,7 +62,8 @@ internal fun estimateDiagramHeight(code: String, widthDp: Int, fontScale: Float 
             val dir = Regex("""^(?:graph|flowchart)\s+(TD|TB|BT|LR|RL)""", RegexOption.IGNORE_CASE)
                 .find(head)?.groupValues?.get(1)?.uppercase() ?: "TD"
             val (ranks, breadth) = flowRanks(lines.drop(1))
-            if (dir == "LR" || dir == "RL") fit(breadth * 64f * f + 24, ranks * 170f * f)
+            // On a narrow phone box an LR/RL chart is drawn top to bottom (WebRender's narrow()).
+            if ((dir == "LR" || dir == "RL") && widthDp >= NARROW) fit(breadth * 64f * f + 24, ranks * 170f * f)
             else fit(ranks * 74f * f + 24, breadth * 150f * f)
         }
         kind.startsWith("sequencediagram") -> {
@@ -80,7 +82,8 @@ internal object DiagramHeights {
     private const val PREFS = "diagram_heights"
     private val shown = HashMap<String, Int>()   // the height each diagram got this run: never changes while the app runs
 
-    fun key(code: String, widthDp: Int, fontScale: Float) = "${code.hashCode()}_${code.length}|$widthDp|${(fontScale * 100).toInt()}"
+    // "v3": heights saved before 2026-12-16 may come from a drawing fitted into a 0-wide box, or an LR chart now drawn top to bottom.
+    fun key(code: String, widthDp: Int, fontScale: Float) = "v3|${code.hashCode()}_${code.length}|$widthDp|${(fontScale * 100).toInt()}"
 
     /** The box height for this diagram: the same all run; saved real height, else the estimate. */
     fun boxHeight(ctx: Context, code: String, widthDp: Int, fontScale: Float): Int {

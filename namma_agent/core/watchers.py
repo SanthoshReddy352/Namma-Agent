@@ -60,12 +60,12 @@ ExecuteTool = Callable[[str, dict], object]
 #: (decision, reason) pair so the run history can say why.
 Gate = Callable[[str, str, str], object]
 
-TRIGGER_TYPES = ("file", "email", "web", "calendar")
+TRIGGER_TYPES = ("file", "email", "web", "calendar", "mailbox")
 
 #: How often each trigger type is re-checked by default (minutes). Users can
 #: override per watcher with ``check_every_minutes``. Web is the slow one on
 #: purpose: pages rarely matter minute-to-minute and every check is a fetch.
-DEFAULT_CADENCE_MIN = {"file": 2, "email": 5, "web": 30, "calendar": 5}
+DEFAULT_CADENCE_MIN = {"file": 2, "email": 5, "web": 30, "calendar": 5, "mailbox": 2}
 
 
 # ── store ─────────────────────────────────────────────────────────────────────
@@ -177,6 +177,30 @@ def _check_email(trigger: dict, state: dict,
     return True, summary, ""
 
 
+def _check_mailbox(trigger: dict, state: dict) -> tuple[bool, str, str]:
+    """Phase 24.5: new mail forwarded to the agent's mailbox (optionally one kind)."""
+    from namma_agent.core import lab
+    from namma_agent.core.mailbox import KINDS, get_store
+    if not lab.enabled("mailbox"):
+        return False, "", "the mailbox is a Lab feature that is off"
+    store = get_store()
+    last = state.get("last_id")
+    state["last_id"] = store.last_id()
+    if last is None:
+        return False, "", "baseline recorded"
+    kind = str(trigger.get("kind") or "")
+    new = list(reversed(store.list(kind=kind if kind in KINDS else "", limit=20, after_id=int(last))))
+    if not new:
+        return False, "", ""
+    lines = []
+    for m in new[:10]:
+        facts = ", ".join(f"{k} {v}" for k, v in (m.get("facts") or {}).items())
+        lines.append(f"- #{m['id']} {m['kind']}: {m.get('subject') or '(no subject)'}" + (f" ({facts})" if facts else ""))
+    from namma_agent.core.docscan import screen_web_text
+    summary, _report = screen_web_text("New in the mailbox:\n" + "\n".join(lines), source="mailbox")
+    return True, summary, ""
+
+
 def _check_web(trigger: dict, state: dict,
                execute_tool: ExecuteTool) -> tuple[bool, str, str]:
     url = str(trigger.get("url") or "").strip()
@@ -268,6 +292,8 @@ def check_trigger(watcher: dict, execute_tool: ExecuteTool,
         return _check_web(trigger, state, execute_tool)
     if trig_type == "calendar":
         return _check_calendar(trigger, state, execute_tool, now)
+    if trig_type == "mailbox":
+        return _check_mailbox(trigger, state)
     return False, "", f"unknown trigger type '{trig_type}'"
 
 
@@ -486,6 +512,8 @@ def _trigger_label(trigger: dict) -> str:
         return f"web {trigger.get('url')}"
     if t == "calendar":
         return f"calendar within {trigger.get('within_minutes', 30)} min"
+    if t == "mailbox":
+        return f"mailbox {trigger.get('kind') or 'any'}"
     return t
 
 
@@ -599,7 +627,8 @@ def register_watcher_tools(registry, runner: WatcherRunner,
                  "{type:'file', path:'C:/dir/*.pdf'} | "
                  "{type:'email', query:'from:boss is:unread', max:10} | "
                  "{type:'web', url:'https://…', max_chars:2000} | "
-                 "{type:'calendar', within_minutes:30, match:'standup'}")},
+                 "{type:'calendar', within_minutes:30, match:'standup'} | "
+                 "{type:'mailbox', kind:'receipt'|'ticket'|''} (Lab: mail forwarded to the agent)")},
              "action_prompt": {"type": "string", "description":
                                "optional: a full agent task to run when it fires "
                                "(destructive tools are always declined)"},

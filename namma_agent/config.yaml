@@ -570,3 +570,16 @@ voice:
                                # OpenAI Realtime); off = always dictation → agent → read-aloud
     google_model: gemini-live-2.5-flash-preview
     openai_model: gpt-realtime
+
+# Phase 24: frontier features, each off until turned on in Settings → Lab.
+# A feature runs only when `enabled` and its own switch are both true.
+lab:
+  enabled: false
+  features:
+    mesh: false             # pick the device each step runs on
+    situation: false        # the phone's one-line situation summary feeds nudge timing
+    desktop_control: false  # other apps' windows through the accessibility tree
+    cloud_browser: false    # a browser on your own server, watch live and take over
+    shadow_display: false   # (phone) apps on a hidden second screen, needs Shizuku
+    mailbox: false          # an address you forward receipts and tickets to
+    open_commerce: false    # Beckn / ONDC search and order through your gateway

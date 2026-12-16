@@ -140,7 +140,7 @@ class Phase25ConnectorsTest {
     @Test fun theAppShipsTheEightPresetsFromTheServer() {
         val a = DeviceAgent(ctx, dbName = null, sealer = ReverseSealer)
         val ids = a.connectors.specs.map { it.id }
-        assertEquals(listOf("dropbox", "github", "microsoft", "notion", "slack", "spotify", "todoist", "zoom"), ids.sorted())
+        assertEquals(listOf("digilocker", "dropbox", "github", "microsoft", "notion", "slack", "spotify", "todoist", "zoom"), ids.sorted())
         val ms = a.connectors.spec("microsoft")!!
         assertTrue(ms.authorizeUrl.startsWith("https://login.microsoftonline.com/"))
         assertTrue(ms.operations.any { !it.writes } && ms.operations.any { it.writes })

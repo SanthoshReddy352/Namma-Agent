@@ -1,0 +1,10 @@
+# Phase 24.5: deploy with `npx wrangler deploy`, then set the secret:
+#   npx wrangler secret put NAMMA_MAILBOX_SECRET
+# and in Cloudflare → Email → Email Routing → Routes, send the address you chose
+# (e.g. inbox@your-domain) to this worker.
+name = "namma-mailbox"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+NAMMA_URL = "https://agent.example.com"

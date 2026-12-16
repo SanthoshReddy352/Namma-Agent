@@ -156,8 +156,18 @@ class BrowserController:
         profile_dir: str = "~/.namma_agent/browser-profile",
         fullscreen: bool = True,
         identify_as_agent: bool = False,
+        cdp_url: str = "",
     ):
         self.identify_as_agent = identify_as_agent
+        # Phase 24.4 (Lab: cloud_browser): drive a Chromium on the user's own server
+        # over CDP instead of launching one here.
+        self.cdp_url = (cdp_url or "").strip()
+        self._cdp_browser = None
+        # While the user has taken over (24.4), the agent's commands are refused.
+        self.user_control = False
+        self.user_control_reason = ""
+        # Called with the page while no command is waiting (keeps CDP events flowing).
+        self.idle_hooks: list[Callable[[Any], None]] = []
         self.headless = headless
         self.preferred = (preferred or "auto").lower()
         self.use_system_profile = use_system_profile
@@ -277,9 +287,13 @@ class BrowserController:
         successful. If the probe shows it dead, recover on bundled Chromium."""
         context = self._launch_context(pw)
         page = context.pages[0] if context.pages else context.new_page()
+        if self.cdp_url:
+            return context, page          # the cloud browser's page stays where it was
         try:
             page.goto("about:blank", timeout=5_000)
         except Exception as exc:  # noqa: BLE001
+            if self.cdp_url:
+                raise
             logger.warning("[browser] %s context died on probe (%s); recovering on bundled Chromium",
                            self.active_browser, exc)
             try:
@@ -306,7 +320,16 @@ class BrowserController:
                     self.active_browser, self._profile_label, self.headless)
         try:
             while True:
-                item = self._cmd_q.get()
+                try:
+                    item = self._cmd_q.get(timeout=0.05 if self.idle_hooks else 0.5)
+                except queue.Empty:
+                    for hook in list(self.idle_hooks):
+                        try:
+                            if not self._is_dead(page):
+                                hook(page)
+                        except Exception as exc:  # noqa: BLE001 — a hook never kills the browser
+                            logger.debug("[browser] idle hook failed: %s", exc)
+                    continue
                 if item is None:
                     break
                 fn, fut = item
@@ -335,7 +358,9 @@ class BrowserController:
                 finally:
                     fut["done"].set()
         finally:
-            for closer in (context.close, pw.stop):
+            # A remote (CDP) browser is only disconnected, never closed: it's the server's.
+            closers = ((self._cdp_browser.close,) if self._cdp_browser is not None else (context.close,)) + (pw.stop,)
+            for closer in closers:
                 try:
                     closer()
                 except Exception:  # noqa: BLE001
@@ -357,6 +382,14 @@ class BrowserController:
         """Launch the user's real browser (preferred) on a copy of their profile, so
         accounts stay signed in and playback isn't flagged as automation. Falls back
         to bundled Chromium on a dedicated profile if the real binary can't launch."""
+        if self.cdp_url:
+            # 24.4: the cloud browser. Its own context (and logins) live on the server.
+            self._cdp_browser = pw.chromium.connect_over_cdp(self.cdp_url, timeout=20_000)
+            ctx = self._cdp_browser.contexts[0] if self._cdp_browser.contexts else self._cdp_browser.new_context()
+            self.active_browser = "cloud"
+            self._profile_label = "cloud"
+            self._finish_context(ctx)
+            return ctx
         browser_id = self._resolve_browser()
         engine = "firefox" if browser_id == "firefox" else "chromium"
         user_data_dir = self._prepare_profile(browser_id)
@@ -432,7 +465,11 @@ class BrowserController:
 
     _profile_label = "dedicated"
 
-    def _call(self, fn: Callable[[Any], Any], timeout: float = 60.0) -> Any:
+    def _call(self, fn: Callable[[Any], Any], timeout: float = 60.0, agent: bool = True) -> Any:
+        if agent and self.user_control:
+            raise RuntimeError("The user has taken over the browser"
+                               + (f" ({self.user_control_reason})" if self.user_control_reason else "")
+                               + ". Wait until they hand it back, then read the page again.")
         self._ensure_thread()
         if not self._ready.wait(timeout=60):
             raise RuntimeError("browser did not start in time")
@@ -529,7 +566,7 @@ class BrowserController:
         if not self.running():
             return ""
         try:
-            return str(self._call(lambda page: page.url, timeout=5) or "")
+            return str(self._call(lambda page: page.url, timeout=5, agent=False) or "")
         except Exception:  # noqa: BLE001
             return ""
 

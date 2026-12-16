@@ -540,7 +540,11 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
         # site, which can't carry the token. They're guarded by their own
         # single-use, 10-minute nonce in the path instead (core/oauth.py).
         oauth_callback = bool(re.match(r"^/api/oauth/[a-z0-9_-]+/callback(/|$)", path))
-        if guarded and path not in PUBLIC_PATHS and not oauth_callback:
+        # Phase 24.5: the mail worker carries the mailbox's own secret, checked in the route.
+        mailbox_inbound = path == "/api/mailbox/inbound"
+        # Phase 24.7: open-network sellers call back here; each call carries its own signature.
+        beckn_callback = bool(re.match(r"^/api/beckn/on_[a-z]+$", path))
+        if guarded and path not in PUBLIC_PATHS and not oauth_callback and not mailbox_inbound and not beckn_callback:
             # Phase 8: the master token OR a linked device's own key. Without a
             # master token, local callers pass and remote ones pass only until
             # the first device is linked (see gateway_api.authorize).
@@ -1435,6 +1439,192 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
     @app.post("/api/setup/mail/test")
     def setup_mail_test(body: dict):
         return service.setup_mail_test(str(body.get("account") or ""))
+
+    def _mesh_status(principal: dict, label, status: dict) -> None:
+        """Store a linked phone's advert (24.2) and its situation line (24.3)."""
+        from namma_agent.core.mesh import get_mesh, phone_advert
+        dev_id = str(principal.get("device_id") or "phone")
+        adv = phone_advert(str(label or principal.get("name") or "Phone"), status, dev_id)
+        get_mesh().update(adv)
+        sit = getattr(service, "situation", None)
+        if sit is not None:
+            sit.update(dev_id, adv.situation, status.get("situation_facts"))
+
+    @app.get("/api/mesh")
+    def mesh_get():
+        """Phase 24.2: the devices and what each can do right now."""
+        from namma_agent.core import lab
+        from namma_agent.core.mesh import get_mesh
+        return {"on": lab.enabled("mesh"), "devices": [d.public() for d in get_mesh().devices()]}
+
+    @app.post("/api/mesh/plan")
+    def mesh_plan(body: dict):
+        from namma_agent.core.mesh import get_mesh, plan
+        steps = body.get("steps") if isinstance(body.get("steps"), list) else []
+        return {"plan": plan(steps[:20], get_mesh().devices())}
+
+    # ── Phase 24.5 (Lab: mailbox) ───────────────────────────────────────────
+    _mail_rate: list = []
+
+    @app.post("/api/mailbox/inbound")
+    async def mailbox_inbound(request: Request):
+        """A forwarded email from the Cloudflare Email Worker (raw RFC 822 body)."""
+        from fastapi.responses import JSONResponse
+        from namma_agent.core import lab, mailbox
+        if not lab.enabled("mailbox"):
+            return JSONResponse({"error": "not found"}, status_code=404)
+        if not mailbox.secret_ok(request.headers.get("x-namma-mailbox", ""), mailbox.settings()["secret_hash"]):
+            return JSONResponse({"error": "unauthorized"}, status_code=401)
+        now = time.monotonic()
+        _mail_rate[:] = [t for t in _mail_rate if now - t < 60]
+        if len(_mail_rate) >= 60:
+            return JSONResponse({"error": "slow down"}, status_code=429)
+        _mail_rate.append(now)
+        raw = await request.body()
+        if len(raw) > mailbox.MAX_BYTES:
+            return JSONResponse({"error": "too large"}, status_code=413)
+        res = await asyncio.to_thread(mailbox.receive, raw, request.headers.get("x-envelope-from", ""))
+        if not res.get("ok"):
+            # Dropped, not stored. The worker rejects the message, so the sender learns nothing more.
+            return JSONResponse({"error": res.get("why")}, status_code=403)
+        publish({"type": "mailbox_item", "id": res["id"], "kind": res["kind"], "subject": res["subject"]})
+        return {"ok": True, "id": res["id"], "kind": res["kind"]}
+
+    @app.get("/api/mailbox")
+    def mailbox_get():
+        from namma_agent.core import lab, mailbox
+        st = mailbox.settings()
+        items = mailbox.get_store().list(limit=20) if lab.enabled("mailbox") else []
+        return {"on": lab.enabled("mailbox"), "allowed_senders": st["allowed_senders"],
+                "has_secret": bool(st["secret_hash"]), "items": items}
+
+    @app.post("/api/mailbox/settings")
+    def mailbox_settings(body: dict):
+        from namma_agent.config import update_config
+        raw = body.get("allowed_senders")
+        if not isinstance(raw, list):
+            raise HTTPException(status_code=400, detail="allowed_senders is a list")
+        good = []
+        for a in raw[:20]:
+            a = str(a or "").strip().lower()
+            if re.match(r"^([^@\s]+@[^@\s]+\.[a-z]{2,}|@[^@\s]+\.[a-z]{2,})$", a):
+                good.append(a)
+            elif a:
+                raise HTTPException(status_code=400, detail=f"Not an address: {a}")
+        update_config({"lab": {"mailbox": {"allowed_senders": good}}})
+        return mailbox_get()
+
+    @app.post("/api/mailbox/secret")
+    def mailbox_secret():
+        """A new secret for the mail worker, shown once (only its hash is kept)."""
+        from namma_agent.config import update_config
+        from namma_agent.core import mailbox
+        secret, digest = mailbox.new_secret()
+        update_config({"lab": {"mailbox": {"secret_hash": digest}}})
+        return {"secret": secret}
+
+    @app.delete("/api/mailbox/{mail_id}")
+    def mailbox_delete(mail_id: int):
+        from namma_agent.core import mailbox
+        return {"ok": mailbox.get_store().delete(mail_id)}
+
+    # ── Phase 24.7 (Lab: open commerce) ─────────────────────────────────────
+    @app.post("/api/beckn/{callback}")
+    async def beckn_callback(callback: str, request: Request):
+        """A seller's (or gateway's) signed answer: on_search, on_select … ACK or NACK."""
+        from fastapi.responses import JSONResponse
+        from namma_agent.core import beckn, lab
+        if not lab.enabled("open_commerce") or callback not in beckn.CALLBACKS:
+            return JSONResponse({"error": "not found"}, status_code=404)
+        body = await request.body()
+        if len(body) > 2 * 1024 * 1024:
+            return JSONResponse({"error": "too large"}, status_code=413)
+        ok, why = await asyncio.to_thread(beckn.get_client().receive, callback, body,
+                                          request.headers.get("authorization", ""))
+        if not ok:
+            code = 401 if "signature" in why or "signed" in why else 400
+            return JSONResponse({"message": {"ack": {"status": "NACK"}}, "error": {"message": why}}, status_code=code,
+                                headers={"WWW-Authenticate": 'Signature realm="namma",headers="(created) (expires) digest"'}
+                                if code == 401 else None)
+        return {"message": {"ack": {"status": "ACK"}}}
+
+    _OC_FIELDS = ("bap_id", "bap_uri", "gateway_url", "registry_url", "city", "domain", "key_id")
+
+    @app.get("/api/open-commerce")
+    def open_commerce_get():
+        from namma_agent.core import beckn, lab
+        s = beckn.load_settings()
+        return {"on": lab.enabled("open_commerce"), **{k: getattr(s, k) for k in _OC_FIELDS},
+                "public_key": s.public_key, "has_key": bool(s.private_key), "delivery": s.delivery,
+                "missing": s.missing(), "delivery_missing": beckn.delivery_missing(s.delivery or {})}
+
+    @app.post("/api/open-commerce")
+    def open_commerce_set(body: dict):
+        from namma_agent.config import update_config
+        upd: dict = {}
+        for k in _OC_FIELDS:
+            if k in body:
+                v = str(body.get(k) or "").strip()
+                if k.endswith(("_uri", "_url")) and v and not v.startswith(("https://", "http://127.0.0.1", "http://localhost")):
+                    raise HTTPException(status_code=400, detail=f"{k} must be an https:// address")
+                upd[k] = v
+        if isinstance(body.get("delivery"), dict):
+            d = body["delivery"]
+            addr = d.get("address") if isinstance(d.get("address"), dict) else {}
+            upd["delivery"] = {"name": str(d.get("name") or "")[:80], "phone": str(d.get("phone") or "")[:20],
+                               "gps": str(d.get("gps") or "")[:40],
+                               "address": {k: str(addr.get(k) or "")[:120] for k in
+                                           ("building", "street", "locality", "city", "state", "area_code")}}
+        update_config({"lab": {"open_commerce": upd}})
+        return open_commerce_get()
+
+    @app.post("/api/open-commerce/keys")
+    def open_commerce_keys():
+        """A new signing key pair: the private half goes to the .env file, only the public half is shown."""
+        import os
+
+        from namma_agent.config import set_env_values, update_config
+        from namma_agent.core import beckn
+        priv, pub = beckn.new_keypair()
+        set_env_values({"NAMMA_BECKN_SIGNING_KEY": priv})
+        os.environ["NAMMA_BECKN_SIGNING_KEY"] = priv
+        update_config({"lab": {"open_commerce": {"public_key": pub}}})
+        return {"public_key": pub}
+
+    @app.get("/api/cloud-browser")
+    def cloud_browser_get():
+        """Phase 24.4: is the agent's browser running, local or cloud, and who has control."""
+        from namma_agent.config import load_config
+        from namma_agent.core import lab
+        from namma_agent.core.cloud_browser import get_live
+        cfg = load_config()
+        url = str(((cfg.get("browser") or {}).get("cloud") or {}).get("cdp_url") or "")
+        return {"on": lab.enabled("cloud_browser", cfg), "configured": bool(url), **get_live().state()}
+
+    @app.post("/api/cloud-browser")
+    def cloud_browser_set(body: dict):
+        """Save the cloud browser's CDP address (on the agent's own server: 127.0.0.1)."""
+        from namma_agent.config import update_config
+        url = str(body.get("cdp_url") or "").strip()
+        if url and not re.match(r"^(https?|wss?)://[\w.\-\[\]:]+(:\d+)?(/.*)?$", url):
+            raise HTTPException(status_code=400, detail="Give an address like http://127.0.0.1:9222")
+        update_config({"browser": {"cloud": {"cdp_url": url}}})
+        return cloud_browser_get()
+
+    @app.get("/api/lab")
+    def lab_get():
+        """Phase 24: the Lab switches (Settings → Lab)."""
+        from namma_agent.core import lab
+        return lab.state()
+
+    @app.post("/api/lab")
+    def lab_set(body: dict):
+        from namma_agent.core import lab
+        feats = body.get("features")
+        out = lab.set_state(body.get("enabled") if "enabled" in body else None,
+                            feats if isinstance(feats, dict) else None)
+        publish({"type": "lab_changed", "lab": out})
+        return out
 
     @app.get("/api/settings")
     def get_settings():
@@ -2660,6 +2850,10 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
         live_turns.feed(item)
         return event_log.publish(item)
 
+    # Phase 24.4: the live browser's hand-over requests and control changes go to every client.
+    from namma_agent.core.cloud_browser import get_live as _get_live
+    _get_live().set_publisher(publish)
+
     def sink(event: str, payload: dict):
         publish({"type": event, **payload})
 
@@ -2994,6 +3188,32 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
                         names = bridge.attach(conn, push, str(msg.get("label") or ""),
                                               msg.get("tools") or [])
                         push({"type": "phone_ready", "tools": names})
+                    if principal.get("kind") == "device" and isinstance(msg.get("status"), dict):
+                        _mesh_status(principal, msg.get("label"), msg["status"])
+                elif mtype == "browser_watch":
+                    # Phase 24.4 (Lab: cloud_browser): live frames of the agent's browser.
+                    from namma_agent.core import lab
+                    from namma_agent.core.cloud_browser import get_live
+                    if lab.enabled("cloud_browser"):
+                        st = get_live().watch(str(id(conn)), push if msg.get("on") else None)
+                        push({"type": "browser_state", **st})
+                elif mtype == "browser_takeover":
+                    from namma_agent.core import lab
+                    from namma_agent.core.cloud_browser import get_live
+                    if lab.enabled("cloud_browser"):
+                        who = "your phone" if principal.get("kind") == "device" else "you"
+                        push({"type": "browser_state", **get_live().takeover(bool(msg.get("on")), who)})
+                elif mtype == "browser_input":
+                    from namma_agent.core import lab
+                    from namma_agent.core.cloud_browser import get_live
+                    if lab.enabled("cloud_browser") and isinstance(msg.get("event"), dict):
+                        res = await asyncio.to_thread(get_live().send_input, msg["event"])
+                        if not res.get("ok"):
+                            push({"type": "browser_input_error", "error": res.get("error")})
+                elif mtype == "phone_status":
+                    # Phase 24.2/24.3: the phone's capability advert and situation line.
+                    if principal.get("kind") == "device" and isinstance(msg.get("status"), dict):
+                        _mesh_status(principal, msg.get("label"), msg["status"])
                 elif mtype == "phone_tool_result":
                     bridge = getattr(service, "phone", None)
                     if bridge is not None:
@@ -3004,6 +3224,14 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
             bridge = getattr(service, "phone", None)
             if bridge is not None:
                 bridge.detach(conn)
+            try:
+                from namma_agent.core.cloud_browser import get_live
+                get_live().watch(str(id(conn)), None)
+            except Exception:  # noqa: BLE001
+                pass
+            if principal.get("kind") == "device":
+                from namma_agent.core.mesh import get_mesh
+                get_mesh().drop(str(principal.get("device_id") or "phone"))
             if sub["unsubscribe"] is not None:
                 sub["unsubscribe"]()
             push(None)

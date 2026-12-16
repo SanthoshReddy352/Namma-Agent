@@ -2648,6 +2648,16 @@ class Agent:
         scope = self._scope_block(session_id, room=room)
         if scope:
             system = f"{system}\n\n{scope}"
+        if not chat_mode and room is None and _has_tool("plan_devices"):
+            # Phase 24.2 (Lab: mesh): which devices can do what, right now.
+            try:
+                from namma_agent.core import lab
+                from namma_agent.core.mesh import context_block, get_mesh
+                block = context_block(get_mesh().devices()) if lab.enabled("mesh") else ""
+            except Exception:  # noqa: BLE001 — never break a turn over the mesh
+                block = ""
+            if block:
+                system = f"{system}\n\n{block}"
         if self.engram is not None:
             if not chat_mode and _has_tool("memory_search"):
                 system = (

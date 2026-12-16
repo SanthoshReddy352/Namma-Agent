@@ -61,6 +61,7 @@ class HandsTools(private val context: Context) {
         .map { it.activityInfo.packageName }.toSet()
 
     private suspend fun gate(s: HandsService, checkApp: Boolean = true): HandsService.Screen {
+        ShadowCommands.handsBlocked(ShadowCommands.openDisplay)?.let { throw ToolError(it) }   // Phase 24.1
         var screen = s.read()
         // Approving an action brings Namma to the front; go back to the app it was working in.
         Hands.returnTo(screen.pkg, lastApp, own, prefs.allowed)?.let { pkg ->

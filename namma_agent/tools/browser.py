@@ -55,15 +55,37 @@ def _engine() -> str:
         return "webbrowser"
 
 
+def cloud_cdp_url(config: Optional[dict] = None) -> str:
+    """Phase 24.4: the cloud browser's CDP address when the Lab switch is on, else ""."""
+    try:
+        from namma_agent.config import load_config
+        from namma_agent.core import lab
+        cfg = config if config is not None else load_config()
+        if not lab.enabled("cloud_browser", cfg):
+            return ""
+        return str(((cfg.get("browser") or {}).get("cloud") or {}).get("cdp_url") or "").strip()
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def _get_controller():
     global _controller
     with _controller_lock:
+        want = cloud_cdp_url()
+        if _controller is not None and getattr(_controller, "cdp_url", "") != want:
+            # The Lab switch or the server's address changed: start over on the new one.
+            old, _controller = _controller, None
+            try:
+                old.close()
+            except Exception:  # noqa: BLE001
+                pass
         if _controller is None:
             from namma_agent.config import load_config
             from namma_agent.core.browser_controller import BrowserController
 
             cfg = load_config().get("browser") or {}
             _controller = BrowserController(
+                cdp_url=want,
                 headless=bool(cfg.get("headless", False)),
                 preferred=cfg.get("preferred", "auto"),
                 use_system_profile=bool(cfg.get("use_system_profile", False)),
@@ -71,6 +93,11 @@ def _get_controller():
                 fullscreen=bool(cfg.get("fullscreen", True)),
                 identify_as_agent=bool(cfg.get("identify_as_agent", False)),
             )
+            try:   # Phase 24.4: someone may already be watching the live view
+                from namma_agent.core.cloud_browser import get_live
+                get_live().attach(_controller)
+            except Exception:  # noqa: BLE001
+                pass
         return _controller
 
 

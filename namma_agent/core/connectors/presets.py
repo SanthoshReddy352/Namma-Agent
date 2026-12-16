@@ -257,6 +257,24 @@ RAW: list[dict] = [
          _op("search", "POST", "/files/search_v2", "Search files by name or content (query).",
              {"query": _S}, ["query"], safe=True),
      ]},
+    # Phase 24.7 (D9): DigiLocker, read only. Needs a DigiLocker / API Setu partner client
+    # (client id + secret); the paths follow the Meri Pehchaan requester spec and are
+    # checked against the partner docs when a client is registered.
+    {"id": "digilocker", "title": "DigiLocker", "category": "documents",
+     "description": "Read your DigiLocker documents (issued and uploaded). Read only.",
+     "authorize_url": "https://digilocker.meripehchaan.gov.in/public/oauth2/1/authorize",
+     "token_url": "https://digilocker.meripehchaan.gov.in/public/oauth2/2/token",
+     "client_auth": "client_secret_post", "pkce": True,
+     "client_id_env": "DIGILOCKER_CLIENT_ID", "client_secret_env": "DIGILOCKER_CLIENT_SECRET",
+     "api_base": "https://digilocker.meripehchaan.gov.in/public/oauth2", "test_path": "/1/user",
+     "identity_fields": ["name", "digilockerid"],
+     "docs_url": "https://partners.digitallocker.gov.in", "domain": "meripehchaan.gov.in",
+     "operations": [
+         _op("issued", "GET", "/2/files/issued", "List documents issuers put in your DigiLocker "
+             "(name, issuer, type, uri). Fetch one with digilocker_fetch."),
+         _op("uploaded", "GET", "/1/files/", "List documents you uploaded to your DigiLocker (by folder id).",
+             {"id": _S}),
+     ]},
 ]
 
 PRESETS: dict[str, AuthSpec] = {d["id"]: AuthSpec.from_dict(d) for d in RAW}

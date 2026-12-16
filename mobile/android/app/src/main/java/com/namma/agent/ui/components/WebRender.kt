@@ -124,23 +124,47 @@ mermaid.initialize({startOnLoad:false,securityLevel:'strict',theme:'base',fontFa
 function clean(){ document.querySelectorAll('body > [id^="dg"], body > svg[aria-roledescription="error"]').forEach(function(n){n.remove();}); }
 // FIT (the chat's inline box): the box already has its height; scale the drawing to fit
 // inside it and tell the app the height it really needs (saved for next time).
+// The WebView can be 0 (or a few px) wide when mermaid finishes, before Compose lays it
+// out: fitting then shrank the drawing to specks for good (owner's phone, 2026-12-16).
+// So fit again whenever the box changes size, and only once it has a real width.
+var VB=null;
+function fit(){ var d=document.getElementById('root'), s=d.querySelector('svg'); if(!s||!VB) return;
+  var W=d.clientWidth||window.innerWidth; if(!(W>=60)) return;
+  // In the chat the page itself is laid out 0 px tall (100vh and 100% both resolve to 0 there,
+  // though innerHeight is right), so html, body and #root clipped the drawing to nothing (owner's
+  // phones, 2026-12-16): give them the WebView's real height in pixels.
+  if(FIT && window.innerHeight>=40){ var hp=window.innerHeight+'px';
+    document.documentElement.style.height=hp; document.body.style.height=hp; d.style.height=hp; }
+  Bridge.natural(Math.ceil(VB.h*Math.min(1,W/VB.w))+6);
+  if(FIT){ var H=window.innerHeight>40?window.innerHeight-6:VB.h, k=Math.min(W/VB.w,H/VB.h,1);
+    s.removeAttribute('style'); s.setAttribute('width',Math.floor(VB.w*k)); s.setAttribute('height',Math.floor(VB.h*k)); } }
 function show(r){var d=document.getElementById('root');d.className='mermaid';d.innerHTML=r.svg;
   var s=d.querySelector('svg'), vb=s&&s.viewBox&&s.viewBox.baseVal;
-  if(vb&&vb.width>0&&vb.height>0){ var W=d.clientWidth||window.innerWidth;
-    Bridge.natural(Math.ceil(vb.height*Math.min(1,W/vb.width))+6);
-    if(FIT){ var H=window.innerHeight>40?window.innerHeight-6:vb.height, k=Math.min(W/vb.width,H/vb.height,1);
-      s.removeAttribute('style'); s.setAttribute('width',Math.floor(vb.width*k)); s.setAttribute('height',Math.floor(vb.height*k)); } }
-  drawn=true; report();}
+  if(vb&&vb.width>0&&vb.height>0) VB={w:vb.width,h:vb.height};
+  fit(); drawn=true; report();}
+window.addEventListener('resize',fit);
 // Models often write A[Brew (5 min)] — parentheses inside [...] break mermaid. When a
 // diagram fails, try once more with such labels quoted (Visuals.jsx does the same).
 function quoteLabels(c){ return c.replace(/(\b[A-Za-z0-9_]+)\[(?!["(\/\\])([^\]\n"]*[()][^\]\n"]*)\]/g,
   function(m,id,l){ return id+'["'+l.replace(/"/g,'#quot;')+'"]'; }); }
 var SRC=${jsString(code)};
-mermaid.render('g'+Date.now(), SRC).then(show).catch(function(e){
-  clean(); var fixed=quoteLabels(SRC);
-  if(fixed===SRC){ fail(e); return; }
-  mermaid.render('q'+Date.now(), fixed).then(show).catch(function(){ clean(); fail(e); });
-});"""
+// A left-to-right flowchart squeezed into a phone's width shrinks to unreadable specks (a 5-step
+// LR chart came out at a quarter size, owner's phones 2026-12-16): in the chat's narrow box draw
+// it top to bottom instead (estimateDiagramHeight makes the same choice). The full-screen viewer
+// keeps the author's direction.
+function narrow(c){ return (FIT && window.innerWidth < 500) ? c.replace(/^(\s*(?:flowchart|graph)\s+)(LR|RL)\b/i, function(m,h,d){ return h+(d.toUpperCase()==='LR'?'TD':'BT'); }) : c; }
+// Draw only once the WebView has been laid out: drawn before that, mermaid measures every label
+// as 0 px tall and bakes flat boxes into the drawing, which no later fitting can undo (owner's
+// phones, 2026-12-16).
+var started=false;
+function draw(){ if(started||!(window.innerWidth>=60&&window.innerHeight>=40)) return; started=true; SRC=narrow(SRC);
+  setTimeout(function(){ if(!drawn) fail('The diagram took too long to draw on this phone.'); },20000);
+  mermaid.render('g'+Date.now(), SRC).then(show).catch(function(e){
+    clean(); var fixed=quoteLabels(SRC);
+    if(fixed===SRC){ fail(e); return; }
+    mermaid.render('q'+Date.now(), fixed).then(show).catch(function(){ clean(); fail(e); });
+  }); }
+window.addEventListener('resize',draw); draw();"""
 
 /** A WebView that never takes a touch, so the chat scrolls through it. */
 private class PassiveWebView(context: Context) : WebView(context) {
@@ -159,6 +183,8 @@ private class Bridge(val onHeight: (Int) -> Unit, val onError: (String) -> Unit,
 @SuppressLint("SetJavaScriptEnabled")
 private fun configure(w: WebView, zoom: Boolean, bridge: Bridge) {
     w.setBackgroundColor(AColor.TRANSPARENT)
+    // Debug builds only: lets chrome://inspect over USB look inside these WebViews.
+    if (w.context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) WebView.setWebContentsDebuggingEnabled(true)
     w.isVerticalScrollBarEnabled = zoom
     w.isHorizontalScrollBarEnabled = zoom
     w.settings.javaScriptEnabled = true
