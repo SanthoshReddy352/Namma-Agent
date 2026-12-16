@@ -51,6 +51,8 @@ markitdown               # read_document: rich extraction (pdf/docx/pptx/xlsx/ht
 pypdf                    # read_document for .pdf (fallback)
 python-docx              # read_document for .docx (fallback)
 python-multipart         # document upload endpoint (multipart/form-data)
+cryptography             # Lab open commerce (Beckn/ONDC): ed25519 request signatures; also the vault's crypto
+psutil                   # Lab device mesh: this computer's battery/charging (skipped without it)
 segno                    # device pairing QR codes (Settings → Devices, Telegram /pair, `namma devices pair`); pure Python, no deps — without it pairing still works by code
 # convert_document: md → docx/pdf/pptx/html/txt/… . pandoc (a system binary, not pip —
 #   https://pandoc.org/install) gives high-fidelity universal conversion; without it the

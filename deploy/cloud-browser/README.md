@@ -18,7 +18,16 @@ curl -s http://127.0.0.1:9222/json/version   # prints the browser's version
 Then in the agent: **Settings → Lab** → turn on **Lab** and **Cloud browser**, type
 `http://127.0.0.1:9222` under *Cloud browser* and Save. The agent's next browser step uses it.
 
-No Docker? Any Chromium works:
+Small server (the compose file asks for 1.5 GB) or no Docker? The server installer sets up
+Playwright's headless Chromium as its own service instead, about 100 MB idle, its port on
+127.0.0.1 only (`run-headless.sh` + `namma-cloud-browser.service`):
+
+```bash
+sudo bash /opt/namma-agent/deploy/install.sh --cloud-browser
+curl -s http://127.0.0.1:9222/json/version
+```
+
+Any other Chromium works too:
 
 ```bash
 chromium --headless=new --remote-debugging-address=127.0.0.1 --remote-debugging-port=9222 \

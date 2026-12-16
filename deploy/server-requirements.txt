@@ -12,3 +12,4 @@ google-genai
 ddgs
 requests
 python-multipart
+cryptography             # Lab open commerce (Beckn/ONDC) signatures; listed so it never depends on a transitive pull

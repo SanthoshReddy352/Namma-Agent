@@ -23,6 +23,10 @@
 #         --no-swap        skip the swap step
 #         --no-embeddings  skip Ollama + all-minilm (~350 MB on disk, ~150 MB
 #                          resident); memory recall stays keyword-only
+#         --cloud-browser  also install the Lab cloud browser (Phase 24.4): Playwright's
+#                          headless Chromium as the namma-cloud-browser service, its
+#                          debugging port on 127.0.0.1 only (~100 MB idle). Turn it on
+#                          in Settings -> Lab -> Cloud browser.
 set -euo pipefail
 
 # Never stop to ask. On Ubuntu 22.04+ apt runs needrestart, which can open a
@@ -38,11 +42,13 @@ RUN_USER=namma
 DRY=0
 NOSWAP=0
 NOEMBED=0
+CLOUDB=0
 for a in "$@"; do
   case "$a" in
     --dry-run)       DRY=1 ;;
     --no-swap)       NOSWAP=1 ;;
     --no-embeddings) NOEMBED=1 ;;
+    --cloud-browser) CLOUDB=1 ;;
     *) echo "unknown flag: $a" >&2; exit 2 ;;
   esac
 done
@@ -249,6 +255,26 @@ else
   # restart, not just start: re-running this script IS the update, and "enable --now"
   # leaves an already-running service on the old code (seen updating 2.4.2 -> 2.4.3).
   systemctl restart namma-agent
+fi
+
+if [ "$CLOUDB" = 1 ]; then
+  say "Cloud browser (Lab): headless Chromium on 127.0.0.1:9222"
+  # The agent drives it through Playwright (connect over CDP); the browser is Playwright's
+  # small headless shell, run by its own unit so a crash never takes the agent down.
+  run apt-get install -y --no-install-recommends libatomic1
+  run "$INSTALL_DIR/.venv/bin/pip" install --no-cache-dir -q playwright
+  run sudo -u "$RUN_USER" HOME="/home/$RUN_USER" "$INSTALL_DIR/.venv/bin/python" -m playwright install --only-shell chromium
+  run "$INSTALL_DIR/.venv/bin/python" -m playwright install-deps chromium-headless-shell
+  if [ "$DRY" = 1 ]; then
+    echo "DRY: install /etc/systemd/system/namma-cloud-browser.service"
+  else
+    sed "s|__INSTALL_DIR__|$INSTALL_DIR|g" "$INSTALL_DIR/deploy/cloud-browser/namma-cloud-browser.service" \
+      > /etc/systemd/system/namma-cloud-browser.service
+    systemctl daemon-reload
+    systemctl enable namma-cloud-browser
+    systemctl restart namma-cloud-browser
+  fi
+  echo "cloud browser running; in the app: Settings -> Lab -> Cloud browser -> http://127.0.0.1:9222"
 fi
 
 say "10/10 Done"

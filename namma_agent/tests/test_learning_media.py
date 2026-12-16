@@ -103,8 +103,10 @@ def test_render_diagram_sequence(reg):
         "title": "Chat",
         "code": "sequenceDiagram\n    participant L as Learner\n    participant T as Teacher\n"
                 "    L->>T: why and how?\n    T-->>L: it hides how"})
-    assert res.ok, res.error
-    assert res.data.get("url") and res.data["kind"] == "diagram"
+    # Like the test above: skip (don't fail) when neither mermaid.ink nor a local Chromium
+    # is reachable, e.g. a CI runner without DNS for mermaid.ink (seen on Dependabot PR #73).
+    _rendered_or_skip(res)
+    assert res.data["kind"] == "diagram"
 
 
 def test_render_diagram_strips_code_fence(reg, monkeypatch):

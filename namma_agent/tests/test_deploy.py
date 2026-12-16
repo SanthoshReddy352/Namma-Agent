@@ -135,3 +135,31 @@ def test_release_publishes_the_ui_the_installer_looks_for():
     assert "sha256sum" in script and ".source-tree" in script
     uploads = [s for s in steps if s.get("uses", "").startswith("softprops/action-gh-release")]
     assert uploads and uploads[0]["with"]["files"] == "webui-dist/*"
+
+
+def test_cloud_browser_install_keeps_the_debugging_port_local():
+    # Phase 24.4: `install.sh --cloud-browser` sets up Playwright's headless Chromium as
+    # its own service. Its debugging port controls the browser and every site it is signed
+    # in to, so it must only ever listen on 127.0.0.1.
+    sh = (ROOT / "deploy" / "install.sh").read_text(encoding="utf-8")
+    assert "--cloud-browser) CLOUDB=1" in sh
+    assert "playwright install --only-shell chromium" in sh
+    assert "namma-cloud-browser.service" in sh
+    run = (ROOT / "deploy" / "cloud-browser" / "run-headless.sh").read_text(encoding="utf-8")
+    assert "--remote-debugging-address=127.0.0.1" in run
+    assert "0.0.0.0" not in run and "set -euo pipefail" in run
+    unit = (ROOT / "deploy" / "cloud-browser" / "namma-cloud-browser.service").read_text(encoding="utf-8")
+    assert "__INSTALL_DIR__" in unit and "/opt/namma-agent" not in unit
+    assert "MemoryMax=" in unit and "User=namma" in unit
+    compose = yaml.safe_load((ROOT / "deploy" / "cloud-browser" / "docker-compose.yml").read_text(encoding="utf-8"))
+    assert all(p.startswith("127.0.0.1:") for p in compose["services"]["chromium"]["ports"])
+
+
+def test_lab_packages_are_listed_not_left_to_transitive_installs():
+    # Phase 24 code imports these; the installers install exactly these lists.
+    names = lambda p: {l.split("#")[0].split(">=")[0].split("[")[0].strip().lower()
+                       for l in p.read_text(encoding="utf-8").splitlines() if l.split("#")[0].strip()}
+    desktop = names(ROOT / "namma_agent" / "requirements.txt")
+    server = names(ROOT / "deploy" / "server-requirements.txt")
+    assert {"cryptography", "psutil", "playwright"} <= desktop
+    assert "cryptography" in server

@@ -1,0 +1,24 @@
+# Phase 24.4 (Lab: cloud browser) without Docker. Installed by
+#   sudo bash deploy/install.sh --cloud-browser
+# (which fills in __INSTALL_DIR__).
+# Then Settings -> Lab -> Cloud browser -> http://127.0.0.1:9222. See README.md.
+[Unit]
+Description=Namma Agent cloud browser (headless Chromium, debugging port on 127.0.0.1)
+After=network.target
+
+[Service]
+User=namma
+WorkingDirectory=__INSTALL_DIR__
+Environment=HOME=/home/namma
+Environment=NAMMA_CLOUD_BROWSER_PROFILE=__INSTALL_DIR__/data/cloud-browser-profile
+ExecStart=/bin/bash __INSTALL_DIR__/deploy/cloud-browser/run-headless.sh
+Restart=on-failure
+RestartSec=5
+# Small servers: keep the browser from crowding out the agent.
+MemoryMax=450M
+ProtectSystem=full
+ReadWritePaths=__INSTALL_DIR__/data /home/namma
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
