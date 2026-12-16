@@ -4638,7 +4638,7 @@ Also done in the same change (owner requests, 2026-12-15):
 
 ---
 
-#### Phase 24 — Frontier (lab flag) [D1, D4, D7, A5, A8, B4, D9] — `[~]` (all seven built behind the Lab switch; left: the cloud-browser deploy on the owner's server and the mailbox domain, both `[!]`; live ONDC and DigiLocker declined for now)
+#### Phase 24 — Frontier (lab flag) [D1, D4, D7, A5, A8, B4, D9] — `[~]` (all seven built behind the Lab switch; left: the mailbox domain, `[!]`; live ONDC and DigiLocker declined for now)
 **Lab switch.** `lab.enabled` (master) + `lab.features.<id>` in `config.yaml`, all off by
 default. `core/lab.py`: `requires(id)` hides a feature's tools from the model while off,
 `guard(id, fn)` refuses direct calls. Settings → Lab on the web (`LabTab.jsx`) and on the
@@ -4717,7 +4717,13 @@ phone (`LabSettings.kt`, its own switches plus the linked agent's). `GET/POST /a
   installs Playwright and its headless Chromium and runs it as `namma-cloud-browser.service`
   (`deploy/cloud-browser/run-headless.sh`, port on 127.0.0.1 only, MemoryMax 450M); the
   compose file asks for 1.5 GB, more than the 1 GB reference box has.
-  **[!] On the owner's server: deploying the container needs the owner's go-ahead.**
+- [x] On the owner's server (2026-12-16, owner's go-ahead): the hosted agent was updated
+  from 30 Nov `main` to `dev` (backup in `/opt/namma-backups/2026-12-16-pre-dev`), and
+  `namma-cloud-browser.service` runs HeadlessChrome 160 on 127.0.0.1:9222 only. Lab and
+  Cloud browser are on, address `http://127.0.0.1:9222`; the agent's own `BrowserController`
+  drove it (opened and read example.com) and the service kept running after it
+  disconnected. Agent ~250 MB, browser ~300 MB on the 1 GB box. Telegram, routines and
+  watchers came back after the restart.
 
 **24.5 Agent mailbox** [A8]
 - [x] `POST /api/mailbox/inbound` (its own hashed secret, Lab switch, size and rate
@@ -5116,6 +5122,7 @@ From `STAND_OUT.md`:
 
 ## 10. Change log
 
+- **2026-12-16 (cloud browser deployed; dependency PRs):** the owner's VPS runs `dev` with the cloud browser on (Phase 24.4 above). Dependabot PRs #72 (Electron 45.7.0), #73 (Tabler icons 3.57, Cinzel 5.3.1) and #74 (`protobuf>=7.37.0`) merged into dev; #73's CI failure was the networked diagram test, fixed the same day. #75 (Gradle 9.9.4, navigation-compose 2.10.2) merged too: it needs AGP 9.1 + compileSdk 37, which dev now has; built on top of dev first (Android full and play 352 each, 0 failures, 1 skipped). No Dependabot PRs left open.
 - **2026-12-16 (release prep: installers carry Phase 24's packages):** `cryptography` (ONDC signatures) and `psutil` (mesh battery) are now listed in `namma_agent/requirements.txt` instead of arriving only through other packages; `cryptography` also in `deploy/server-requirements.txt`. `deploy/install.sh --cloud-browser` sets up the Lab cloud browser without Docker. `test_learning_media.py`'s sequence-diagram test skips when no renderer is reachable instead of failing (it failed Dependabot PR #73's CI on a runner without DNS for mermaid.ink). Merged origin/dev (#71's Android bumps) into dev, keeping AGP 9.1.1 / Kotlin 2.2.20. `test_deploy.py` +2.
 - **2026-12-16 (Phase 24 committed):** live ONDC and DigiLocker declined for now (owner; both need a registered organisation, §9). Phase 24 is left with two owner items: the cloud-browser deploy on the owner's server and the mailbox domain. Full suites before the commit: Python 3,004 passed, 3 skipped; web UI 314; Android full and play 352 each, 0 failures, 1 skipped.
 - **2026-12-16 (BUG-37: phone diagrams invisible or flat):** inside the chat the diagram page is laid out 0 px tall, so the drawing was clipped away; it now gets the WebView's real height in pixels, waits for a real size before drawing, re-fits on resize, falls back to its source after 20 s, and draws LR flowcharts top to bottom on phone-width boxes. Debug builds allow chrome://inspect on the chat's WebViews (how the cause was found). `DiagramSizeTest` +2 checks; Android full and play 352 each, 0 failures, 1 skipped. Checked on the owner's main phone: all nine diagrams in one long chat draw. The Note 5 Pro was linked to this computer's agent and still has `namma-agent-debug-bug37b.apk` (an older attempt) in Downloads.
