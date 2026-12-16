@@ -157,8 +157,10 @@ def test_cloud_browser_install_keeps_the_debugging_port_local():
 
 def test_lab_packages_are_listed_not_left_to_transitive_installs():
     # Phase 24 code imports these; the installers install exactly these lists.
-    names = lambda p: {l.split("#")[0].split(">=")[0].split("[")[0].strip().lower()
-                       for l in p.read_text(encoding="utf-8").splitlines() if l.split("#")[0].strip()}
+    def names(p):
+        return {ln.split("#")[0].split(">=")[0].split("[")[0].strip().lower()
+                for ln in p.read_text(encoding="utf-8").splitlines() if ln.split("#")[0].strip()}
+
     desktop = names(ROOT / "namma_agent" / "requirements.txt")
     server = names(ROOT / "deploy" / "server-requirements.txt")
     assert {"cryptography", "psutil", "playwright"} <= desktop

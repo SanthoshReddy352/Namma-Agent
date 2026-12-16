@@ -10,9 +10,9 @@ Degrades cleanly: with neither, tools return a clear message saying how to set u
 from __future__ import annotations
 
 import json
-from typing import Optional
 import shutil
 import subprocess
+from typing import Optional
 
 from namma_agent.core.tools import ToolRegistry, ToolResult
 

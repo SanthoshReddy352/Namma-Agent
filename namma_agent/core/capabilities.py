@@ -31,6 +31,7 @@ Caveat grammar (one per string, ``<field> <op> <value>``):
 from __future__ import annotations
 
 import base64
+import contextvars as _cv
 import hashlib
 import hmac
 import json
@@ -308,8 +309,6 @@ def payment_token(gate: CapabilityGate, *, tool: str, merchant: str, amount: flo
 # * **held** tokens — standing tokens a turn carries (a contextvar). A sub-agent
 #   gets only attenuated copies (:func:`for_child`: shorter expiry, one use), and
 #   routines and watchers start with none, so they can't pay at all.
-
-import contextvars as _cv
 
 _grants: dict[str, tuple[Token, float]] = {}
 _grants_lock = threading.Lock()

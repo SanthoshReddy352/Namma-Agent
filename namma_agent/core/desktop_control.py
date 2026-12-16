@@ -29,7 +29,7 @@ import platform
 import re
 import shutil
 import subprocess
-from typing import Any, Optional
+from typing import Any
 
 MAX_NODES = 250
 MAX_DEPTH = 14

@@ -7,7 +7,6 @@ the paired phone mints its single-use token; core/signed_gate.py) and risky.
 """
 from __future__ import annotations
 
-import time
 from typing import Optional
 
 from namma_agent.core.capabilities import Request
@@ -92,6 +91,7 @@ def _bank_messages(since: float) -> list:
         pass
     try:
         import email.utils
+
         from namma_agent.core.connectors import google
         mails, _ = google.recent_mail(days=1, limit=10)
         for x in mails:

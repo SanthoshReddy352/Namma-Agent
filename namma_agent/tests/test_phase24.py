@@ -621,6 +621,7 @@ class _MockSeller:
 
     def __init__(self, bap_public):
         import json as _json
+
         from namma_agent.core import beckn
         self.beckn, self.json = beckn, _json
         self.priv, self.pub = beckn.new_keypair()

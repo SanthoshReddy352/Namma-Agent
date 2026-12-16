@@ -14,8 +14,17 @@ from namma_agent.core import capabilities as caps
 from namma_agent.core.approval_signing import ApprovalSigner, needs_signature, set_signer
 from namma_agent.core.capabilities import CapabilityGate, Request, set_gate
 from namma_agent.core.checkout import Approved, CheckoutError, preconditions, run
-from namma_agent.core.money import (Caps, Money, MoneyError, parse_bank_message, parse_upi_link,
-                                    parse_upi_response, payee_address, set_money, upi_uri)
+from namma_agent.core.money import (
+    Caps,
+    Money,
+    MoneyError,
+    parse_bank_message,
+    parse_upi_link,
+    parse_upi_response,
+    payee_address,
+    set_money,
+    upi_uri,
+)
 from namma_agent.core.sealed_otp import Payment, SealedOtpError, read_otp
 from namma_agent.core.secrets import SecretStore, set_store
 from namma_agent.core.signed_gate import signed_approval

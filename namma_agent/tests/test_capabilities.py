@@ -7,7 +7,13 @@ import pytest
 
 from namma_agent.core.approval_signing import ApprovalSigner, action_hash, canonical
 from namma_agent.core.capabilities import (
-    CapabilityError, CapabilityGate, Request, Token, attenuate, caveat, payment_token,
+    CapabilityError,
+    CapabilityGate,
+    Request,
+    Token,
+    attenuate,
+    caveat,
+    payment_token,
 )
 
 

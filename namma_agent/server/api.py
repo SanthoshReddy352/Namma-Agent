@@ -1470,6 +1470,7 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
     async def mailbox_inbound(request: Request):
         """A forwarded email from the Cloudflare Email Worker (raw RFC 822 body)."""
         from fastapi.responses import JSONResponse
+
         from namma_agent.core import lab, mailbox
         if not lab.enabled("mailbox"):
             return JSONResponse({"error": "not found"}, status_code=404)
@@ -1533,6 +1534,7 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
     async def beckn_callback(callback: str, request: Request):
         """A seller's (or gateway's) signed answer: on_search, on_select … ACK or NACK."""
         from fastapi.responses import JSONResponse
+
         from namma_agent.core import beckn, lab
         if not lab.enabled("open_commerce") or callback not in beckn.CALLBACKS:
             return JSONResponse({"error": "not found"}, status_code=404)
@@ -2163,7 +2165,12 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
     def payment_result(pid: str, body: dict):
         """What happened to a payment: the UPI app's result string, a pasted bank SMS,
         or the user's own word ("paid" / "cancelled")."""
-        from namma_agent.core.money import MoneyError, get_money, parse_bank_message, parse_upi_response
+        from namma_agent.core.money import (
+            MoneyError,
+            get_money,
+            parse_bank_message,
+            parse_upi_response,
+        )
         body = dict(body or {})
         m = get_money()
         try:

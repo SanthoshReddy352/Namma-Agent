@@ -9,8 +9,8 @@ from __future__ import annotations
 import json
 import threading
 
-from namma_agent.core import lab
 from namma_agent.core import desktop_control as dc
+from namma_agent.core import lab
 from namma_agent.core.tools import ToolRegistry, ToolResult
 
 #: handle → window title, from the last reads (for approval cards).

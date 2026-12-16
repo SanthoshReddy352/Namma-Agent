@@ -10,8 +10,16 @@ from __future__ import annotations
 
 import json
 
-from namma_agent.core.money import (MoneyError, fmt, get_money, new_ref, parse_bank_message,
-                                    parse_upi_link, payee_address, upi_uri)
+from namma_agent.core.money import (
+    MoneyError,
+    fmt,
+    get_money,
+    new_ref,
+    parse_bank_message,
+    parse_upi_link,
+    payee_address,
+    upi_uri,
+)
 from namma_agent.core.tools import ToolRegistry, ToolResult
 
 
