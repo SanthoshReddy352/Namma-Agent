@@ -233,7 +233,7 @@ class DeviceDb(context: Context, name: String? = "device_agent.db") :
             val id = db.insert("facts", null, ContentValues().apply {
                 put("content", clean); put("created", now()); put("kind", kind); put("source", source); put("status", status); put("title", title.take(200))
             })
-            db.execSQL("INSERT INTO facts_fts(docid, content) VALUES(?, ?)", arrayOf(id, "$title\n$clean".trim()))
+            db.execSQL("INSERT INTO facts_fts(docid, content) VALUES(?, ?)", arrayOf<Any>(id, "$title\n$clean".trim()))
             db.setTransactionSuccessful()
             return id
         } finally { db.endTransaction() }

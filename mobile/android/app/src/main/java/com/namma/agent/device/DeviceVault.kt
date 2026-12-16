@@ -137,7 +137,7 @@ class DeviceVault(private val kv: Kv, private val sealer: Sealer) {
         return e
     }
 
-    private fun record(handle: String, field: String, ok: Boolean, reason: String) = synchronized(lock) {
+    private fun record(handle: String, field: String, ok: Boolean, reason: String): Unit = synchronized(lock) {
         val idx = index()
         val meta = idx[handle] ?: return
         val fills = (listOf(jsonOf("at" to System.currentTimeMillis() / 1000.0, "domain" to "clipboard",

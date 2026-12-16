@@ -431,7 +431,7 @@ class DeviceDocs(private val db: DeviceDb, private val clock: () -> Double = { S
                 put("name", name.take(200)); put("mime", mime); put("chars", text.length); put("chunks", parts.size)
                 put("flagged", if (flagged) reasons.joinToString("; ").take(1000) else ""); put("trusted", 0); put("created", clock())
             })
-            parts.forEachIndexed { i, c -> w.execSQL("INSERT INTO doc_chunks(doc_id, ord, text) VALUES(?, ?, ?)", arrayOf(id.toString(), i, c)) }
+            parts.forEachIndexed { i, c -> w.execSQL("INSERT INTO doc_chunks(doc_id, ord, text) VALUES(?, ?, ?)", arrayOf<Any>(id.toString(), i, c)) }
             w.setTransactionSuccessful()
             return jsonOf("ok" to true, "id" to id, "name" to name, "chunks" to parts.size, "quarantined" to flagged,
                 "reasons" to reasons)
