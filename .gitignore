@@ -154,3 +154,8 @@ marketing/
 
 # Phase 22 wake-word training workspace (downloaded datasets, generated clips)
 .wakeword/
+
+# Runtime data, signing material and root npm installs — never commit.
+/data/
+/installers/signing/
+node_modules/
