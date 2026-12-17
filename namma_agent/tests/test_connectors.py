@@ -714,6 +714,28 @@ def test_connector_connect_puts_a_signin_card_without_secrets(env):
     assert "cs-acme-secret" not in r.content and "client_secret" not in r.content
 
 
+def test_agent_started_signin_returns_to_the_port_the_server_listens_on(env, monkeypatch):
+    # The desktop shell runs the backend on a free port (NAMMA_PORT); the Setup agent's
+    # connector_connect has no HTTP request, so a fixed :8000 sent Google's callback to
+    # nothing (ERR_CONNECTION_REFUSED).
+    from urllib.parse import parse_qs, urlparse
+    monkeypatch.setenv("NAMMA_PORT", "47822")
+    _svc, reg = _setup_service(env)
+    r = reg.get("connector_connect").handler({"connector": "acme"})
+    assert r.ok, r.error
+    card = json.loads(r.content[r.content.index("```signin"):].split("\n", 1)[1].rsplit("```", 1)[0])
+    q = parse_qs(urlparse(card["authorize_url"]).query)
+    assert q["redirect_uri"] == ["http://127.0.0.1:47822/api/oauth/acme/callback"]
+
+
+def test_public_url_and_request_base_still_win_over_the_bound_port(env, monkeypatch):
+    monkeypatch.setenv("NAMMA_PORT", "47822")
+    svc, _reg = _setup_service(env)
+    assert svc._redirect_base("http://testserver/") == "http://testserver"
+    svc.config["server"] = {"public_url": "https://agent.example/"}
+    assert svc._redirect_base("http://testserver") == "https://agent.example"
+
+
 def test_save_custom_from_docs_asks_for_confirmation(env):
     _svc, reg = _setup_service(env)
     tool = reg.get("connector_save_custom").handler

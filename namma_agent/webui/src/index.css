@@ -375,8 +375,9 @@ button, svg, [role="button"], nav, [data-chrome] { -webkit-user-select: none; us
 .md li > ul, .md li > ol { margin: 0.3em 0 0.3em; }   /* nested / chained items */
 .md li::marker { color: rgb(var(--brand)); }
 .dark .md li::marker { color: rgb(var(--accent-bright)); }
-.md a { color: rgb(var(--brand)); text-decoration: underline; text-underline-offset: 2px; }
-.dark .md a { color: rgb(var(--accent-bright)); }
+/* Cards rendered inside a message (sign-in buttons, etc.) opt out with .not-prose. */
+.md a:not(.not-prose *) { color: rgb(var(--brand)); text-decoration: underline; text-underline-offset: 2px; }
+.dark .md a:not(.not-prose *) { color: rgb(var(--accent-bright)); }
 .md strong { font-weight: 650; }
 .md code {
   font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 0.86em;

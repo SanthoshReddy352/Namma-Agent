@@ -94,7 +94,14 @@ class ConnectorsMixin:
 
     def _redirect_base(self, request_base: str = "") -> str:
         public = str((self.config.get("server") or {}).get("public_url") or "").strip()
-        return (public or request_base or "http://127.0.0.1:8000").rstrip("/")
+        if public or request_base:
+            return (public or request_base).rstrip("/")
+        # No HTTP request in hand (the Setup agent's connector_connect tool): use the
+        # port this server actually listens on. The desktop shell picks a free port, so
+        # a fixed :8000 sent Google's callback to nothing (ERR_CONNECTION_REFUSED).
+        from namma_agent.config import server_bind
+        _host, port = server_bind(self.config)
+        return f"http://127.0.0.1:{port}"
 
     def _relay_url(self) -> str:
         return str((self.config.get("connectors") or {}).get("relay_url") or "").strip()

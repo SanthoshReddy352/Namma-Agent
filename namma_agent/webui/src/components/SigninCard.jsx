@@ -67,7 +67,7 @@ export default function SigninCard({ source }) {
         <div role="alert" className="text-sm text-danger">Sign-in failed{detail ? `: ${detail}` : ""}</div>
       ) : spec.mode === "redirect" ? (
         <a href={spec.authorize_url} target="_blank" rel="noreferrer noopener"
-           className="inline-block px-3 py-1.5 rounded-lg bg-brand text-white text-sm hover:bg-brand-deep">
+           className="inline-block px-3 py-1.5 rounded-lg bg-brand text-white text-sm font-medium no-underline hover:bg-brand-deep">
           Sign in to {spec.title}</a>
       ) : spec.mode === "device" ? (
         <p className="text-sm">Open <a className="text-brand hover:underline" target="_blank" rel="noreferrer noopener"
