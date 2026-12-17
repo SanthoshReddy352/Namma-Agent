@@ -71,6 +71,26 @@ function overlayBounds(workArea, height = MIN_HEIGHT) {
   };
 }
 
+/** Where the overlay opens: where the user last dragged it, if that spot is still
+ * on one of the screens (`workAreas`); otherwise centred on the cursor's screen.
+ * (Owner report 2026-12-17: it always snapped back to the top centre.) */
+function placeOverlay(cursorArea, height, saved, workAreas = []) {
+  const base = overlayBounds(cursorArea, height);
+  if (!saved || !Number.isFinite(saved.x) || !Number.isFinite(saved.y)) return base;
+  const area = workAreas.find((a) => saved.x + 40 >= a.x && saved.x + 40 <= a.x + a.width
+                                    && saved.y + 20 >= a.y && saved.y + 20 <= a.y + a.height);
+  if (!area) return base;
+  const sized = overlayBounds(area, height);
+  return { ...sized, ...keepInside(area, { x: Math.round(saved.x), y: Math.round(saved.y), width: sized.width, height: sized.height }) };
+}
+
+/** Move a box just enough to keep it on the screen's work area. */
+function keepInside(area, b) {
+  const x = Math.min(Math.max(b.x, area.x), area.x + area.width - Math.min(b.width, area.width));
+  const y = Math.min(Math.max(b.y, area.y), area.y + area.height - Math.min(b.height, area.height));
+  return { x, y, width: b.width, height: b.height };
+}
+
 /** Where "Open in full chat" sends the main window. */
 function handoffRoute(sessionId) {
   if (typeof sessionId !== "string" || !/^[A-Za-z0-9_-]{1,80}$/.test(sessionId)) return null;
@@ -88,5 +108,5 @@ function linuxShortcutPlan(env = process.env, platform = process.platform) {
 
 module.exports = {
   DEFAULT_SHORTCUT, TOGGLE_WINDOW_SHORTCUT, FALLBACKS, WIDTH, MIN_HEIGHT,
-  normalizeAccelerator, registerShortcut, overlayBounds, handoffRoute, linuxShortcutPlan,
+  normalizeAccelerator, registerShortcut, overlayBounds, placeOverlay, keepInside, handoffRoute, linuxShortcutPlan,
 };

@@ -9,6 +9,24 @@ import { IconHandStop, IconPlayerPlay, IconX } from "@tabler/icons-react";
 const KEYS = new Set(["Enter", "Tab", "Backspace", "Delete", "Escape", "ArrowUp", "ArrowDown", "ArrowLeft",
   "ArrowRight", "Home", "End", "PageUp", "PageDown"]);
 
+const POS_KEY = "namma.liveBrowser.pos";
+
+/** Keep the panel's top-left corner where at least its header stays on screen. */
+export function clampPos(pos, size, view) {
+  const w = Math.min(size.width, view.width);
+  return {
+    x: Math.round(Math.min(Math.max(pos.x, 0), Math.max(0, view.width - w))),
+    y: Math.round(Math.min(Math.max(pos.y, 0), Math.max(0, view.height - 40))),
+  };
+}
+
+function savedPos() {
+  try {
+    const p = JSON.parse(localStorage.getItem(POS_KEY) || "null");
+    return p && Number.isFinite(p.x) && Number.isFinite(p.y) ? p : null;
+  } catch { return null; }
+}
+
 export default function LiveBrowser({ open, onClose, sendSocket }) {
   const [frame, setFrame] = useState(null);
   const [control, setControl] = useState("agent");
@@ -16,6 +34,38 @@ export default function LiveBrowser({ open, onClose, sendSocket }) {
   const [note, setNote] = useState("");
   const [typed, setTyped] = useState("");
   const keyRef = useRef(null);
+  // Where the panel sits: dragged by its header anywhere in the window, remembered
+  // (owner report 2026-12-17: it was pinned to the bottom-right corner).
+  const box = useRef(null);
+  const drag = useRef(null);
+  const [pos, setPos] = useState(savedPos);
+  const view = () => ({ width: window.innerWidth, height: window.innerHeight });
+  const sizeOf = () => box.current?.getBoundingClientRect() || { width: 300, height: 200 };
+
+  useEffect(() => {
+    if (!open || !pos) return undefined;
+    const fit = () => setPos((p) => (p ? clampPos(p, sizeOf(), view()) : p));
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [open, pos === null]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  const startDrag = (e) => {
+    if (e.button !== 0 || e.target.closest("button, a, input")) return;
+    const r = sizeOf();
+    drag.current = { dx: e.clientX - r.left, dy: e.clientY - r.top };
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    e.preventDefault();
+  };
+  const moveDrag = (e) => {
+    if (!drag.current) return;
+    setPos(clampPos({ x: e.clientX - drag.current.dx, y: e.clientY - drag.current.dy }, sizeOf(), view()));
+  };
+  const endDrag = () => {
+    if (!drag.current) return;
+    drag.current = null;
+    setPos((p) => { if (p) { try { localStorage.setItem(POS_KEY, JSON.stringify(p)); } catch { /* full */ } } return p; });
+  };
 
   useEffect(() => {
     const on = (e) => {
@@ -51,9 +101,12 @@ export default function LiveBrowser({ open, onClose, sendSocket }) {
   const takeover = (on) => { setNote(""); sendSocket?.({ type: "browser_takeover", on }); };
 
   return (
-    <section role="dialog" aria-label="The agent's browser, live"
-             className="fixed z-[45] bottom-4 right-4 w-[min(46rem,calc(100vw-2rem))] rounded-xl border border-border bg-surface-raised shadow-overlay">
-      <header className="flex items-center gap-2 px-3 py-2 border-b border-border">
+    <section ref={box} role="dialog" aria-label="The agent's browser, live"
+             style={pos ? { left: pos.x, top: pos.y } : undefined}
+             className={`app-no-drag fixed z-[45] ${pos ? "" : "bottom-4 right-4"} w-[min(46rem,calc(100vw-2rem))] min-w-[20rem] max-w-[calc(100vw-1rem)] resize-x overflow-hidden rounded-xl border border-border bg-surface-raised shadow-overlay`}>
+      <header className="flex items-center gap-2 px-3 py-2 border-b border-border cursor-move select-none touch-none"
+              title="Drag to move" onPointerDown={startDrag} onPointerMove={moveDrag}
+              onPointerUp={endDrag} onPointerCancel={endDrag}>
         <span className={`h-2 w-2 rounded-full ${mine ? "bg-warning" : "bg-success"}`} aria-hidden="true" />
         <span className="text-sm font-medium text-fg">{mine ? "You have control" : "The agent's browser"}</span>
         <span className="text-xs text-fg-subtle truncate flex-1">{request?.reason ? `The agent asks: ${request.reason}` : ""}</span>

@@ -421,15 +421,15 @@ class BrowserController:
 
     def _chromium_args(self) -> list[str]:
         # Anti-automation flags so YouTube/Google don't throw "something went wrong"
-        # at a browser they think is a bot, plus autoplay + optional fullscreen.
-        args = [
+        # at a browser they think is a bot, plus autoplay.
+        # The window is a normal one the user can move and resize (owner report
+        # 2026-12-17: `--start-fullscreen` pinned it to the whole screen). "Open videos
+        # fullscreen" is the player's own fullscreen (_go_fullscreen), not the window.
+        return [
             "--autoplay-policy=no-user-gesture-required",
             "--disable-blink-features=AutomationControlled",
             "--no-first-run", "--no-default-browser-check",
         ]
-        if self.fullscreen and not self.headless:
-            args.append("--start-fullscreen")
-        return args
 
     def _launch_context(self, pw):
         """Launch the user's real browser (preferred) on a copy of their profile, so

@@ -72,6 +72,21 @@ test("the overlay sits centred in the top third and never outgrows the screen", 
   assert.ok(qa.overlayBounds({ x: 0, y: 0, width: 400, height: 700 }).width <= 400);
 });
 
+test("Quick Ask opens where it was dragged, if that spot is still on a screen", () => {
+  const left = { x: 0, y: 0, width: 1920, height: 1040 };
+  const right = { x: 1920, y: 0, width: 1920, height: 1040 };
+  const centred = qa.overlayBounds(left, 200);
+  assert.deepEqual(qa.placeOverlay(left, 200, null, [left, right]), centred);
+  const moved = qa.placeOverlay(left, 200, { x: 2500, y: 700 }, [left, right]);
+  assert.deepEqual([moved.x, moved.y, moved.width, moved.height], [2500, 700, qa.WIDTH, 200]);
+  // the screen it was on is gone: back to the centre of the cursor's screen
+  assert.deepEqual(qa.placeOverlay(left, 200, { x: 2500, y: 700 }, [left]), centred);
+  // near the bottom edge it is pulled up so the whole box shows
+  const low = qa.placeOverlay(left, 400, { x: 100, y: 1000 }, [left]);
+  assert.equal(low.y, 1040 - 400);
+  assert.deepEqual(qa.keepInside(left, { x: 1800, y: -20, width: 680, height: 132 }), { x: 1240, y: 0, width: 680, height: 132 });
+});
+
 test("open in full chat hands over a session id, nothing else", () => {
   assert.deepEqual(qa.handoffRoute("s_abc-123"), { type: "open-session", sessionId: "s_abc-123" });
   for (const bad of ["../x", "a/b", "", null, "x".repeat(81), "javascript:alert(1)"]) {

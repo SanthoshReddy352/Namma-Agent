@@ -315,9 +315,15 @@ function cursorWorkArea() {
   return screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
 }
 
+/** Where Quick Ask opens: where the user last left it (still on a screen), else centred. */
+function quickBounds() {
+  return quickAsk.placeOverlay(cursorWorkArea(), quickHeight, store.get("quickAskPosition"),
+    screen.getAllDisplays().map((d) => d.workArea));
+}
+
 function createQuickWindow() {
   if (getQuick() || !backend || !backend.url) return getQuick();
-  const b = quickAsk.overlayBounds(cursorWorkArea(), quickHeight);
+  const b = quickBounds();
   quickWin = new BrowserWindow({
     ...b, show: false, frame: false, transparent: true, resizable: false, movable: true,
     alwaysOnTop: true, skipTaskbar: true, fullscreenable: false, minimizable: false, maximizable: false,
@@ -325,6 +331,11 @@ function createQuickWindow() {
     webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   quickWin.setAlwaysOnTop(true, "floating");
+  // Dragged by its grip: remember the spot for next time.
+  quickWin.on("moved", () => {
+    const q = getQuick();
+    if (q) { const { x, y } = q.getBounds(); store.set("quickAskPosition", { x, y }); }
+  });
   quickWin.on("blur", () => { if (!quickWin.__capturing) hideQuick(); });   // a click outside hides it
   quickWin.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//i.test(url) && !isAppUrl(url)) shell.openExternal(url);
@@ -346,7 +357,7 @@ async function openQuick() {
   const q = getQuick() || createQuickWindow();
   if (!q) { showWindow(); return; }      // still booting: the full window says why
   if (q.isVisible()) { hideQuick(); return; }
-  q.setBounds(quickAsk.overlayBounds(cursorWorkArea(), quickHeight));
+  q.setBounds(quickBounds());
   quickCtx = null;
   q.webContents.send("desktop:event", { type: "quick-open" });
   q.showInactive();                      // shown, but the user's app keeps focus while we read it
@@ -1082,8 +1093,9 @@ function registerIpc() {
     if (!isQuickSender(e)) return;
     quickHeight = Number(h) || quickAsk.MIN_HEIGHT;
     const q = getQuick(); const cur = q.getBounds();
-    const nb = quickAsk.overlayBounds(screen.getDisplayMatching(cur).workArea, quickHeight);
-    q.setBounds({ ...cur, height: nb.height });
+    const area = screen.getDisplayMatching(cur).workArea;
+    const nb = quickAsk.overlayBounds(area, quickHeight);
+    q.setBounds(quickAsk.keepInside(area, { ...cur, height: nb.height }));   // grows up near the bottom
   });
   ipcMain.handle("quick:compose", (e, ticked = {}) => (isQuickSender(e)
     ? capture.contextBlock(quickCtx, { window: !!ticked.window, selection: !!ticked.selection }) : ""));

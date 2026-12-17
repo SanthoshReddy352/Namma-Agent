@@ -484,6 +484,41 @@ _OPEN_MEDIA_TAIL = re.compile(
 )
 
 
+# A tool call written out as TEXT in a model's own internal format instead of a real
+# call (owner report 2026-12-17, NVIDIA MiniMax M3.1 Flash: the whole reply was
+# "]<]minimax[>[<command>echo probe]<]minimax[>[</command>…</tool_call>"). It never
+# runs and must never reach the chat: everything from the first marker on is dropped.
+_TOOL_MARKERS = ("]<]minimax[>[", "<minimax:tool_call>", "<tool_call>", "</tool_call>",
+                 "<invoke name=", "</invoke>", "<|tool_call", "<|tool_calls", "<｜tool",
+                 "[TOOL_CALLS]", "<function=", "<|python_tag|>", "<tool_use>")
+_TOOL_MARKUP_RE = re.compile("|".join(re.escape(m) for m in _TOOL_MARKERS), re.IGNORECASE)
+_MARKUP_NUDGE = (
+    "[system] Your previous reply was a tool call written out as text (raw markup). It "
+    "did not run and the user didn't see it. If you need a tool, call it through the tool "
+    "interface; otherwise answer in plain words.")
+
+
+def strip_tool_markup(text: str) -> tuple[str, bool]:
+    """(text before any tool-call markup, whether there was markup)."""
+    m = _TOOL_MARKUP_RE.search(text or "")
+    if not m:
+        return text, False
+    return text[:m.start()].rstrip(), True
+
+
+def _markup_prefix_len(buf: str) -> int:
+    """Length of a tail of ``buf`` that could be the start of a marker (held back)."""
+    low = buf.lower()
+    best = 0
+    for mark in _TOOL_MARKERS:
+        mk = mark.lower()
+        for k in range(min(len(mk) - 1, len(low)), 0, -1):
+            if low.endswith(mk[:k]):
+                best = max(best, k)
+                break
+    return best
+
+
 class _StreamMediaFilter:
     """Wraps an ``on_token`` sink to suppress model-authored ``/api/media/`` links as
     they stream, so a fabricated image link never flickers as 'image unavailable'.
@@ -499,22 +534,34 @@ class _StreamMediaFilter:
     def __init__(self, sink: TokenFn):
         self._sink = sink
         self._buf = ""
+        self._muted = False     # tool-call markup seen: drop the rest of this generation
 
     def __call__(self, text: str) -> None:
-        if not text:
+        if not text or self._muted:
             return
         self._buf += text
+        clean, leaked = strip_tool_markup(self._buf)
+        if leaked:
+            self._muted = True
+            self._buf = clean
+            self.flush(_keep_muted=True)
+            return
         m = _OPEN_MEDIA_TAIL.search(self._buf)
         cut = m.start() if (m and len(self._buf) - m.start() <= self._HOLD_LIMIT) else len(self._buf)
+        hold = _markup_prefix_len(self._buf)
+        if hold and len(self._buf) - hold < cut:
+            cut = len(self._buf) - hold
         if cut:
             safe = _strip_phantom_inline(self._buf[:cut])
             if safe:
                 self._sink(safe)
         self._buf = self._buf[cut:]
 
-    def flush(self) -> None:
+    def flush(self, _keep_muted: bool = False) -> None:
         """Emit whatever is still held (called when a generation finishes), stripping
         any complete phantom link in it first."""
+        if not _keep_muted:
+            self._muted = False      # the next generation streams again
         if self._buf:
             safe = _strip_phantom_inline(self._buf)
             self._buf = ""
@@ -1428,6 +1475,7 @@ class Agent:
         # (finish_reason "length" with zero visible tokens). Ending the turn on
         # that would deliver a blank bubble mid-task — nudge once to continue.
         empty_nudged = False
+        markup_nudged = False
         check_nudged = False
         claim_nudged = False    # Phase 15.1: one correction for an unbacked setup claim
         # Question cards asked this turn — placed after everything else.
@@ -1485,6 +1533,8 @@ class Agent:
             # so streamed text stays in order.
             if stream_filter is not None:
                 stream_filter.flush()
+            if resp.has_tool_calls and resp.content:
+                resp.content = strip_tool_markup(resp.content)[0]   # text beside real calls
             _accumulate_usage(usage, resp.usage)
 
             # Per-turn token budget: the model wants another tool round but the
@@ -1507,6 +1557,18 @@ class Agent:
                 break
 
             if not resp.has_tool_calls:
+                # A tool call written as text: drop the markup. Nothing else said →
+                # one nudge to make a real call (or answer); a second one fails below
+                # like an empty reply.
+                clean, leaked = strip_tool_markup(resp.content or "")
+                if leaked:
+                    logger.warning("[turn] model wrote a tool call as text (%d chars dropped)",
+                                   len(resp.content or "") - len(clean))
+                    resp.content = clean
+                    if not clean.strip() and not markup_nudged:
+                        markup_nudged = True
+                        messages.append({"role": "user", "content": _MARKUP_NUDGE})
+                        continue
                 # The model answered with NOTHING — no text and no tool calls.
                 # On a reasoning endpoint this is what an exhausted output-token
                 # budget looks like (finish_reason "length" after a long

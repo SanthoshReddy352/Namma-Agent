@@ -186,7 +186,12 @@ export default function QuickAsk() {
     <div className="p-2">
       <div ref={root} role="dialog" aria-label="Quick Ask"
            className="rounded-2xl border border-border bg-surface text-fg shadow-2xl overflow-hidden focus-within:border-brand/60">
-        <form onSubmit={submit} className="flex items-center gap-2 px-4 pt-3 pb-2">
+        {/* The window has no frame: this grip moves it (it stays where you leave it). */}
+        {quick && <div className="app-drag flex justify-center pt-1.5 pb-0.5 cursor-move" title="Drag to move"
+                       aria-label="Drag to move Quick Ask">
+          <span className="h-1 w-10 rounded-full bg-border" />
+        </div>}
+        <form onSubmit={submit} className="flex items-center gap-2 px-4 pt-2 pb-2">
           <input ref={input} autoFocus value={question} onChange={(e) => setQuestion(e.target.value)}
                  aria-label="Ask" placeholder={`Ask ${name}…`}
                  className="flex-1 bg-transparent text-base outline-none focus-visible:outline-none placeholder:text-fg-subtle" />

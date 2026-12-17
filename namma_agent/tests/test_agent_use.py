@@ -320,3 +320,51 @@ def test_the_agent_uses_its_own_tools_before_clicking_apps():
     reg = ToolRegistry()
     desktop_control.register(reg)
     assert "no tool or connector of yours" in reg.get("desktop_windows").description
+
+
+# ── tool calls written as text never reach the chat (owner report 2026-12-17) ──
+
+LEAK = "]<]minimax[>[<command>echo probe]<]minimax[>[</command>]<]minimax[>[</invoke>\n]<]minimax[>[</tool_call>"
+
+
+def test_tool_markup_is_cut_from_text():
+    from namma_agent.core.agent import strip_tool_markup
+    assert strip_tool_markup(LEAK) == ("", True)
+    assert strip_tool_markup("Here you go.\n<tool_call>{\"name\": \"x\"}</tool_call>") == ("Here you go.", True)
+    assert strip_tool_markup("Plain answer with <b>html</b>.") == ("Plain answer with <b>html</b>.", False)
+
+
+def test_markup_never_streams_even_split_across_chunks():
+    from namma_agent.core.agent import _StreamMediaFilter
+    out = []
+    f = _StreamMediaFilter(out.append)
+    for chunk in ["Looking now. ", "]<]mini", "max[>[<command>echo", " probe</command>"]:
+        f(chunk)
+    f.flush()
+    assert "".join(out) == "Looking now. "
+    f("Next generation streams again.")
+    f.flush()
+    assert "".join(out).endswith("Next generation streams again.")
+
+
+def test_a_text_tool_call_gets_one_nudge_and_the_real_answer_is_shown():
+    from fastapi.testclient import TestClient
+
+    from namma_agent.core.providers.base import LLMResponse
+    from namma_agent.server.api import create_app
+    from namma_agent.tests.test_server import _service
+    svc = _service([LLMResponse(content=LEAK), LLMResponse(content="Your desktop shows a blue wallpaper.")])
+    client = TestClient(create_app(svc))
+    tokens = []
+    with client.websocket_connect("/ws") as ws:
+        ws.send_json({"type": "user_input", "text": "what do you see on my screen"})
+        while True:
+            msg = ws.receive_json()
+            if msg["type"] == "token":
+                tokens.append(msg.get("text") or msg.get("content") or "")
+            if msg["type"] == "turn_result":
+                break
+    assert msg["content"] == "Your desktop shows a blue wallpaper."
+    assert "minimax" not in "".join(tokens) and "minimax" not in msg["content"]
+    nudges = [m for m in svc.provider._responses]          # both scripted replies were used
+    assert nudges == []
