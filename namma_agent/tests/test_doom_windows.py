@@ -113,3 +113,15 @@ def test_admin_windows_are_refused_with_a_reason():
     from namma_agent.core import win_input
     assert win_input.uipi_blocked(0x3000, 0x2000) and not win_input.uipi_blocked(0x2000, 0x2000)
     assert "administrator" in win_input.ADMIN_MESSAGE
+
+
+# ── 26.14: a point outside the learned grid (found live) ─────────────────────
+
+def test_a_point_outside_the_learned_grid_is_read_in_the_one_it_must_be():
+    from namma_agent.core import doom_grid
+    assert doom_grid.place(0.5, 0.25, "0-1", 1366, 768) == (683.0, 192.0)
+    assert doom_grid.place(603, 442, "0-1", 1366, 768) == (603, 442)              # pixels, not ×1366
+    assert doom_grid.place(900, 900, "0-1", 800, 600) == (720.0, 540.0)           # too big for pixels: 0-1000
+    assert doom_grid.place(0.5, 0.5, "0-1000", 1000, 500) == (500.0, 250.0)       # fractions sent as 0-1000
+    assert doom_grid.place(500, 500, "0-1000", 1000, 500) == (500.0, 250.0)
+    assert doom_grid.place(120, 80, "pixels", 1366, 768) == (120, 80)

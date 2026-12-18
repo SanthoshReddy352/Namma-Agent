@@ -78,6 +78,18 @@ def to_picture(x: float, y: float, grid: str, width: int, height: int) -> tuple[
     return x, y
 
 
+def place(x: float, y: float, grid: str, width: int, height: int) -> tuple[float, float]:
+    """Like :func:`to_picture`, but a point that can't be in the learned grid is read in the one it
+    must be (26.14, found live: a model that answers in 0-1 sent (603, 442), which became
+    (823698, 339456)). Values above 1 aren't fractions: pixels if they fit the picture, else 0-1000;
+    values of 1 or less sent as 0-1000 are fractions."""
+    if grid == "0-1" and (x > 1.0 or y > 1.0):
+        grid = "pixels" if (x <= width and y <= height) else "0-1000"
+    elif grid == "0-1000" and 0.0 <= x <= 1.0 and 0.0 <= y <= 1.0 and (x, y) != (0.0, 0.0):
+        grid = "0-1"
+    return to_picture(x, y, grid, width, height)
+
+
 def classify(x: float, y: float, size: tuple[int, int] = SIZE, box: tuple = SAVE_BOX) -> str:
     """Which grid puts (x, y) inside the target; ``fail`` when none does."""
     x0, y0, x1, y1 = box

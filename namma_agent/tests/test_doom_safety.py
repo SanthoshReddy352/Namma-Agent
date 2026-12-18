@@ -397,3 +397,24 @@ def test_a_select_all_in_the_last_batch_makes_the_next_typing_ask(marks, monkeyp
     doom_tools._note_select_all(run, {"do": "click", "mark": 1})
     assert run.selected_all == 0
     assert doom_tools.step_class({"do": "type", "text": "milk"}) == ""
+
+
+def test_the_same_failing_batch_is_warned_then_refused(monkeypatch):
+    run = doom.Run(session_id="s-rep")
+    monkeypatch.setattr(doom, "current", lambda: run)
+    monkeypatch.setattr(doom, "wait_to_act", lambda r: "")
+    monkeypatch.setattr(doom_tools, "_hands", lambda: None)
+    monkeypatch.setattr(doom_tools, "_mode", lambda: "background")
+    calls = []
+
+    def fail(steps, mode):
+        calls.append(steps)
+        return ToolResult(ok=False, content="", error="That element is gone.")
+    monkeypatch.setattr(doom_tools, "do_here", fail)
+    step = {"steps": [{"do": "click", "mark": 5}]}
+    outs = [doom_tools._do_tool(step) for _ in range(5)]
+    assert "tried this same batch" not in outs[1].error
+    assert "tried this same batch 3 times" in outs[2].error
+    assert outs[4].error == doom_tools.REPEAT_REFUSED and len(calls) == 4   # the fifth never ran
+    other = doom_tools._do_tool({"steps": [{"do": "click", "mark": 6}]})
+    assert "tried this same batch" not in other.error and len(calls) == 5    # a different batch runs

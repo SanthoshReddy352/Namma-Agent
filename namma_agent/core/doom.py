@@ -192,6 +192,8 @@ class Run:
     handle: int = 0                               # the window of the last look
     gate: Optional["Provisional"] = None          # 26.8: started early from partial speech
     selected_all: int = 0                         # 26.14: Ctrl+A just ran in this window (-1: hosted, unknown)
+    last_fail: str = ""                           # 26.14: the last batch that failed, and how many
+    fail_repeats: int = 0                         # times in a row the same one failed
 
 
 _runs: dict[str, Run] = {}

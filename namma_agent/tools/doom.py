@@ -280,7 +280,7 @@ def _target(step: dict, run: Optional[doom.Run]) -> dict:
         from namma_agent.core import doom_grid
         from namma_agent.core.interactive import get_current_provider
         grid = doom_grid.grid_for(get_current_provider())
-        px, py = doom_grid.to_picture(float(step["x"]), float(step["y"]), grid, frame.width, frame.height)
+        px, py = doom_grid.place(float(step["x"]), float(step["y"]), grid, frame.width, frame.height)
         try:
             at = ds.to_screen(handle, px, py)
         except ds.ScreenError as exc:
@@ -625,9 +625,49 @@ def _do_tool(args: dict) -> ToolResult:
     held = doom.wait_to_act(doom.current())       # 26.8: an early ask acts only once confirmed
     if held:
         return ToolResult(ok=False, content="", error=held)
+    run = doom.current()
+    sig = _batch_sig(steps)
+    if run is not None and run.last_fail == sig and run.fail_repeats >= REFUSE_REPEATS - 1:
+        return ToolResult(ok=False, content="", error=REPEAT_REFUSED)
     if _hands() is not None:                      # 26.11: the linked PC acts; the gate already ran here
-        return _remote("do", args)
-    return do_here(steps, _mode())
+        res = _remote("do", args)
+    else:
+        res = do_here(steps, _mode())
+    return _count_repeat(run, sig, res)
+
+
+# 26.14 (found live: a model clicked a control that was gone eleven times in a row)
+WARN_REPEATS = 3
+REFUSE_REPEATS = 5
+REPEAT_WARNING = ("You've now tried this same batch {n} times and it failed every time. Don't send it "
+                  "again: look again (doom_look) and try a different way, or finish with doom_done and "
+                  "tell the user what's in the way.")
+REPEAT_REFUSED = ("Not run: this same batch already failed several times in a row. Look again and do "
+                  "something different, or finish with doom_done and tell the user what's in the way.")
+
+
+def _batch_sig(steps: list) -> str:
+    import json
+    try:
+        return json.dumps(steps, sort_keys=True, default=str)
+    except (TypeError, ValueError):
+        return repr(steps)
+
+
+def _count_repeat(run, sig: str, res: ToolResult) -> ToolResult:
+    """Count the same failing batch in a row; from the third, tell the model to stop repeating it."""
+    if run is None:
+        return res
+    if res.ok:
+        run.last_fail, run.fail_repeats = "", 0
+        return res
+    run.fail_repeats = run.fail_repeats + 1 if run.last_fail == sig else 1
+    run.last_fail = sig
+    if run.fail_repeats >= WARN_REPEATS:
+        note = REPEAT_WARNING.format(n=run.fail_repeats)
+        return ToolResult(ok=False, content=(res.content + "\n\n" + note).strip(), data=res.data,
+                          error=((res.error or "") + " " + note).strip())
+    return res
 
 
 def do_here(steps: list, mode: str) -> ToolResult:
