@@ -11,6 +11,7 @@ import { fetchConfig, getAuthToken, wsURL } from "../api.js";
 import { initialAsk, reduceAsk } from "../quickAsk.js";
 import { speak, startMicStream, startRecording, stopSpeaking, transcribe } from "../voice.js";
 import { addCaption, COIN_LABEL, coinState, endCaption, floatToPcm16, realtimeURL, rms, silenceGate } from "../voiceOrb.js";
+import { isScreenTask } from "../doomVoice.js";
 import VoiceCoin from "./VoiceCoin.jsx";
 
 function authHeaders() {
@@ -132,6 +133,8 @@ export default function VoiceOrb() {
         const { text } = await transcribe(wav);
         if (!text?.trim()) { close(); return; }
         setCaptions((c) => endCaption(addCaption(c, "you", text)));
+        // 26.8: a task on the screen goes to Doom's panel (when Doom is on) instead of a chat.
+        if (isScreenTask(text) && orb?.toDoom && (await orb.toDoom(text.trim()))) { close(); return; }
         sendToAgent(text.trim());
       } catch (e) {
         setError(e.message || "Dictation failed.");
@@ -146,7 +149,7 @@ export default function VoiceOrb() {
       setError("The microphone isn't available.");
       setPhase("error");
     }
-  }, [close, sendToAgent]);
+  }, [close, sendToAgent, orb]);
 
   // ── realtime: full duplex with the provider's speech API ─────────────────
   const startRealtime = useCallback(() => new Promise((resolve) => {
@@ -184,6 +187,12 @@ export default function VoiceOrb() {
         player.current?.stop();
         setPhase("listening");
       } else if (ev.type === "handoff") {
+        // 26.8: the live model marked it a screen task: Doom's panel does it, in front of you.
+        if (ev.doom && orb?.toDoom && (await orb.toDoom(ev.request || ""))) {
+          sock.send(JSON.stringify({ type: "tool_result", call_id: ev.call_id, name: ev.name,
+            text: "Doom is doing it on the screen now; the owner can watch it in Doom's panel." }));
+          return;
+        }
         handoff.current = { call_id: ev.call_id, name: ev.name };
         sendToAgent(ev.request || "");
       } else if (ev.type === "turn_done") {
@@ -195,7 +204,7 @@ export default function VoiceOrb() {
         setPhase("error");
       }
     };
-  }), [sendToAgent]);
+  }), [sendToAgent, orb]);
 
   const start = useCallback(async () => {
     stopAll();

@@ -317,8 +317,7 @@ class PlaceReminderReceiver : BroadcastReceiver() {
         NudgeAlerts.createChannels(context)
         val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         fired.forEach { r ->
-            val n = NotificationCompat.Builder(context, Nudges.CHANNEL_TIME_SENSITIVE)
-                .setSmallIcon(android.R.drawable.ic_dialog_map)
+            val n = NudgeAlerts.builder(context, Nudges.CHANNEL_TIME_SENSITIVE)
                 .setContentTitle(if (r.on == "leave") "Leaving ${r.label.substringBefore(",")}" else "At ${r.label.substringBefore(",")}")
                 .setContentText(r.text).setStyle(NotificationCompat.BigTextStyle().bigText(r.text))
                 .setContentIntent(open).setAutoCancel(true).build()

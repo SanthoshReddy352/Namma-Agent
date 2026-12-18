@@ -34,6 +34,21 @@ object ProactiveText {
     private val MONTH_FULL = listOf("january", "february", "march", "april", "may", "june", "july", "august", "september",
         "october", "november", "december")
 
+    /** [text] cut to [n] characters at a word break, with an ellipsis (`_clip` in proactive.py). */
+    fun clip(text: String, n: Int): String {
+        val s = text.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ")
+        if (s.length <= n) return s
+        var cut = s.take(n - 1)
+        val space = cut.lastIndexOf(' ')
+        if (space > n / 2) cut = cut.take(space)
+        return cut.trimEnd(' ', ',', ';', ':', '-', '–', '—', '(') + "…"
+    }
+
+    /** A mail Date header ("Fri, 11 Dec 2026 15:11:15 +0530") as "Fri 11 Dec", or the text itself. */
+    fun mailDay(date: String): String = runCatching {
+        DAY.format(ZonedDateTime.parse(date.replace(Regex("\\s*\\([^)]*\\)\\s*$"), "").trim(), DateTimeFormatter.RFC_1123_DATE_TIME))
+    }.getOrDefault(date.trim())
+
     fun day(t: Double, zone: ZoneId): String = DAY.format(Instant.ofEpochMilli((t * 1000).toLong()).atZone(zone))
     fun dayTime(t: Double, zone: ZoneId): String = DAY_TIME.format(Instant.ofEpochMilli((t * 1000).toLong()).atZone(zone))
     private fun at(d: ZonedDateTime, h: Int, m: Int = 0): Double = d.withHour(h).withMinute(m).withSecond(0).withNano(0).toEpochSecond().toDouble()
@@ -219,13 +234,13 @@ object ProactiveText {
             out += "📅 $whenWord"
             for (e in events.take(8)) {
                 val span = if (e.allDay) "all day · " else "${hm(e.begin)}–${hm(e.end)} "
-                val loc = if (e.location.isNotBlank()) " (${e.location.take(60)})" else ""
+                val loc = if (e.location.isNotBlank()) " (${clip(e.location, 60)})" else ""
                 out += "- $span${e.title.ifBlank { "(busy)" }}$loc"
             }
         } else if (events != null) out += "📅 $whenWord: nothing on your calendar."
         if (!mail.isNullOrEmpty()) {
             out += "📬 Mail — ${mail.size} unread in Primary"
-            for (m in mail.take(5)) out += "- ${sender(m.s("from")).take(40)}: ${m.s("subject").take(80)}"
+            for (m in mail.take(5)) out += "- ${clip(sender(m.s("from")), 40)}: ${clip(m.s("subject").ifBlank { "(no subject)" }, 80)}"
         }
         val t = now.toEpochSecond().toDouble()
         val open = tasks.filter { it.s("kind") in setOf("task", "follow_up", "draft") }
@@ -238,7 +253,7 @@ object ProactiveText {
                     if (d < t) " · overdue" else if (d <= endOfDay) " · due today" else " · due " + day(d, zone)
                 }.orEmpty()
                 val lead = mapOf("draft" to "✍️ Draft waiting: ", "follow_up" to "↩️ Follow up: ")[task.s("kind")].orEmpty()
-                out += "- #${task.l("id")} $lead${task.s("title").take(90)}$due"
+                out += "- #${task.l("id")} $lead${clip(task.s("title"), 90)}$due"
             }
         }
         if (commitments.isNotEmpty()) {
@@ -247,7 +262,7 @@ object ProactiveText {
                 val due = c.d("due_at")?.let { " · due " + day(it, zone) }.orEmpty()
                 val who = c.s("who").ifBlank { "?" }
                 val arrow = if (c.s("direction") == "mine") "You → $who" else "$who → you"
-                out += "- $arrow: ${c.s("title").take(90)}$due"
+                out += "- $arrow: ${clip(c.s("title"), 90)}$due"
             }
         }
         if (bills.isNotEmpty()) {
@@ -256,7 +271,7 @@ object ProactiveText {
                 val due = b.d("due_at") ?: continue
                 val whenText = if (due < t) "overdue" else "due " + day(due, zone)
                 val amount = if (b.s("amount").isNotBlank()) " · ${b.s("amount")}" else ""
-                out += "- ${b.s("from")}: ${b.s("subject").take(60)}$amount · $whenText"
+                out += "- ${b.s("from")}: ${clip(b.s("subject"), 60)}$amount · $whenText"
             }
         }
         if (weather.isNotBlank()) out += "🌦 ${weather.trim().take(200)}"
@@ -264,7 +279,8 @@ object ProactiveText {
             out += "🔔 Held for you (${held.size})"
             for (n in held.take(10)) {
                 val first = n.s("body").trim().lines().firstOrNull().orEmpty()
-                out += "- ${n.s("title").ifBlank { n.s("source") }.take(50)}: ${first.take(120)}"
+                val head = clip(n.s("title").ifBlank { n.s("source") }, 50).trimEnd(' ', ':')
+                out += if (first.isNotBlank()) "- $head: ${clip(first, 120)}" else "- $head"
             }
             if (held.size > 10) out += "- …and ${held.size - 10} more"
         }

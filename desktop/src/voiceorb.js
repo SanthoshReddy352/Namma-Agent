@@ -41,7 +41,8 @@ function wakeMenuItem(wake) {
 }
 
 /** The tray tooltip gets a visible "listening" marker while the mic is open. */
-function trayTooltip(name, wake) {
+function trayTooltip(name, wake, doomListening = false) {
+  if (doomListening) return `${name} · Doom is listening`;          // 26.8: the panel's mic is open
   if (wake && wake.state === "listening") return `${name} · listening for "${wake.phrase}"`;
   if (wake && wake.state === "paused") return `${name} · wake word paused (screen locked)`;
   return name;

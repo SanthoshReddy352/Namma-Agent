@@ -582,3 +582,23 @@ lab:
     shadow_display: false   # (phone) apps on a hidden second screen, needs Shizuku
     mailbox: false          # an address you forward receipts and tickets to
     open_commerce: false    # Beckn / ONDC search and order through your gateway
+
+# Phase 26: Doom — ask by voice and it works on your screen (Windows, with the desktop app).
+# Settings → Doom edits this block. The switch, the shortcut (Ctrl+Shift+Alt+Space) and press /
+# hold are kept by the desktop app on each PC, not here: they belong to that PC's keyboard.
+# The assistant's name comes from assistant.name only.
+doom:
+  mode: background         # guide (points only) | background (the apps' own controls) | drive (real mouse and keys)
+  allow_drive: false       # Drive mode needs this once ("Allow Drive mode")
+  action_speed: balanced   # deliberate | balanced | fast — how the agent's cursor moves before it
+                           # clicks: 24 / 12 / 1 steps over about 450 / 200 / 0 ms
+  model: ""                # a model id from Settings → Model for Doom's runs ("": the chat's model); vision only
+  max_steps: 60            # actions in one run (1–500)
+  max_minutes: 15          # minutes in one run (1–240)
+  max_cost_inr: 25         # ₹ in one run (0 = no limit); a notice at 50 %, a pause at 80 %, a stop at 100 %
+  private: false           # Private mode: send only the window Doom works in; the rest is blacked out
+  blocked_apps: []         # apps Doom never touches (process names: excel, outlook)
+  only_apps: []            # when set, the only apps Doom acts in
+  listen: true             # the shortcut opens the mic (false: it opens for typing)
+  speak: false             # short spoken replies ("On it", "Need you for this one")
+  # consent: {}            # providers you allowed to get pictures of your screen (set from the panel)

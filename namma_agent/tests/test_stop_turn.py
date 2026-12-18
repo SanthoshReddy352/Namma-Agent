@@ -66,6 +66,37 @@ def test_stop_aborts_an_in_flight_model_call_quickly():
     assert "turn_cancelled" in events
 
 
+class _ThinkingProvider(_SlowProvider):
+    """Streams reasoning deltas, not answer tokens, like a reasoning model mid-thought."""
+
+    def generate(self, messages, tools=None, stream=False, on_token=None, on_thinking=None):
+        end = time.monotonic() + self.seconds
+        while time.monotonic() < end:
+            if on_thinking is not None:
+                on_thinking("hmm ")
+            time.sleep(0.05)
+        return LLMResponse(content="never shown")
+
+
+def test_no_thinking_reaches_the_ui_after_stop():
+    """Phase 26.2, seen live: after Stop the model's stream ran on in its worker thread
+    and its thinking deltas re-opened a "Thinking" card under the chat's "Stopped."."""
+    events: list[tuple[float, str]] = []
+    stop_at = {"t": None}
+
+    def should_cancel():
+        if stop_at["t"] is None and sum(1 for _, e in events if e == "thinking") >= 3:
+            stop_at["t"] = time.monotonic()
+        return stop_at["t"] is not None
+
+    agent = Agent(_ThinkingProvider(seconds=1.5), ToolRegistry(), Database(":memory:"), load_persona())
+    agent.process_turn("go", on_token=lambda t: None, should_cancel=should_cancel,
+                       emit=lambda e, p: events.append((time.monotonic(), e)))
+    time.sleep(0.6)   # the worker thread keeps streaming for a while
+    ended = next(t for t, e in events if e == "turn_cancelled")
+    assert not [e for t, e in events if e == "thinking" and t > ended]
+
+
 def test_no_tokens_reach_the_ui_after_stop():
     tokens: list[tuple[float, str]] = []
     stop_at = {"t": None}

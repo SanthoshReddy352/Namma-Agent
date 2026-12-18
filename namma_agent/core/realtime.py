@@ -14,8 +14,16 @@ and the answer is spoken back.
   browser → server: binary PCM16 mono 16 kHz; JSON {"type": "tool_result", call_id, name, text}
                     and {"type": "stop"}
   server → browser: binary PCM16 mono 24 kHz (the model's voice); JSON events
-                    ready | user_text | assistant_text | handoff {call_id, name, request} |
-                    turn_done | interrupted | error {message}
+                    ready | user_text | assistant_text | handoff {call_id, name, request, doom} |
+                    doom_step {name, ok} | turn_done | interrupted | error {message}
+
+Phase 26.8 (Doom's live path, ``/ws/realtime?doom=1``): the adapter also sends screen frames
+(about one a second, only when the picture changed; Gemini Live's realtime video input, an
+``input_image`` item for OpenAI Realtime) and the live model gets ``doom_look`` and ``doom_do``
+beside ``ask_agent``; the server runs those itself (a risky step is refused there and goes to
+``ask_agent`` with ``doom: true``, where the panel asks). The user talking over the model
+(barge-in) stops its voice and pauses Doom's actions. ``ask_agent``'s ``doom`` flag sends a
+computer task to Doom's panel instead of a chat (the voice orb's wake word).
 """
 from __future__ import annotations
 
@@ -41,9 +49,13 @@ HANDOFF_TOOL = {
                     "calendar, the phone, reminders), memory and the owner's approvals. Use it for "
                     "anything beyond small talk or a fact you are sure of. Returns the assistant's answer."),
     "parameters": {"type": "object", "properties": {
-        "request": {"type": "string", "description": "What the owner asked, in full, in their words."}},
+        "request": {"type": "string", "description": "What the owner asked, in full, in their words."},
+        "doom": {"type": "boolean", "description": "True when the request is something to do on the "
+                 "owner's computer screen (click, type, scroll, open or use an app's window): Doom, "
+                 "the screen agent, does it in front of them."}},
         "required": ["request"]},
 }
+FRAME_EVERY_S = 1.0
 
 
 def instructions(name: str) -> str:
@@ -94,17 +106,20 @@ def resample(pcm16: bytes, src: int, dst: int) -> bytes:
 # ── adapters: each turns one provider's session into the events above ──────────
 
 class Adapter:
-    """connect() → then send_audio / send_tool_result / events() / close()."""
+    """connect() → then send_audio / send_frame / send_tool_result / events() / close()."""
+    extra_tools: list = []
     async def connect(self) -> None: ...
     async def send_audio(self, pcm16_16k: bytes) -> None: ...
+    async def send_frame(self, jpeg: bytes) -> None: ...
     async def send_tool_result(self, call_id: str, name: str, text: str) -> None: ...
     def events(self) -> AsyncIterator[dict]: ...
     async def close(self) -> None: ...
 
 
 class GeminiLive(Adapter):
-    def __init__(self, spec: RealtimeSpec, name: str, client: Any = None):
+    def __init__(self, spec: RealtimeSpec, name: str, client: Any = None, extra_tools: Optional[list] = None):
         self.spec, self.name = spec, name
+        self.extra_tools = list(extra_tools or [])
         self._client = client
         self._cm = None
         self.session = None
@@ -117,7 +132,7 @@ class GeminiLive(Adapter):
         config = types.LiveConnectConfig(
             response_modalities=["AUDIO"],
             system_instruction=instructions(self.name),
-            tools=[{"function_declarations": [HANDOFF_TOOL]}],
+            tools=[{"function_declarations": [HANDOFF_TOOL, *self.extra_tools]}],
             input_audio_transcription={}, output_audio_transcription={},
         )
         self._cm = self._client.aio.live.connect(model=self.spec.model, config=config)
@@ -126,6 +141,10 @@ class GeminiLive(Adapter):
     async def send_audio(self, pcm16_16k: bytes) -> None:
         from google.genai import types
         await self.session.send_realtime_input(audio=types.Blob(data=pcm16_16k, mime_type=f"audio/pcm;rate={IN_RATE}"))
+
+    async def send_frame(self, jpeg: bytes) -> None:
+        from google.genai import types
+        await self.session.send_realtime_input(video=types.Blob(data=jpeg, mime_type="image/jpeg"))
 
     async def send_tool_result(self, call_id: str, name: str, text: str) -> None:
         from google.genai import types
@@ -172,15 +191,23 @@ def gemini_events(msg) -> list[dict]:
             out.append({"type": "turn_done"})
     tc = getattr(msg, "tool_call", None)
     for fc in (getattr(tc, "function_calls", None) or []):
-        args = getattr(fc, "args", None) or {}
-        out.append({"type": "handoff", "call_id": getattr(fc, "id", "") or "", "name": getattr(fc, "name", ""),
-                    "request": str(args.get("request", ""))})
+        out.append(_call(getattr(fc, "id", "") or "", getattr(fc, "name", ""), dict(getattr(fc, "args", None) or {})))
     return out
 
 
+def _call(call_id: str, name: str, args: dict) -> dict:
+    """A tool call from the live model: ask_agent is a hand-off to the browser; any other (Doom's
+    tools) runs on the server."""
+    if name == "ask_agent" or not name:
+        return {"type": "handoff", "call_id": call_id, "name": name or "ask_agent",
+                "request": str(args.get("request", "")), "doom": bool(args.get("doom"))}
+    return {"type": "tool", "call_id": call_id, "name": name, "args": args}
+
+
 class OpenAIRealtime(Adapter):
-    def __init__(self, spec: RealtimeSpec, name: str, client: Any = None):
+    def __init__(self, spec: RealtimeSpec, name: str, client: Any = None, extra_tools: Optional[list] = None):
         self.spec, self.name = spec, name
+        self.extra_tools = list(extra_tools or [])
         self._client = client
         self._cm = None
         self.conn = None
@@ -197,12 +224,17 @@ class OpenAIRealtime(Adapter):
                                 "transcription": {"model": "whisper-1"},
                                 "turn_detection": {"type": "server_vad"}},
                       "output": {"format": {"type": "audio/pcm", "rate": OUT_RATE}}},
-            "tools": [{"type": "function", **HANDOFF_TOOL}],
+            "tools": [{"type": "function", **t} for t in (HANDOFF_TOOL, *self.extra_tools)],
         })
 
     async def send_audio(self, pcm16_16k: bytes) -> None:
         pcm = resample(pcm16_16k, IN_RATE, OUT_RATE)
         await self.conn.input_audio_buffer.append(audio=base64.b64encode(pcm).decode())
+
+    async def send_frame(self, jpeg: bytes) -> None:
+        # An image in the conversation; no response is asked for (the next speech turn sees it).
+        await self.conn.conversation.item.create(item={"type": "message", "role": "user", "content": [
+            {"type": "input_image", "image_url": "data:image/jpeg;base64," + base64.b64encode(jpeg).decode()}]})
 
     async def send_tool_result(self, call_id: str, name: str, text: str) -> None:
         await self.conn.conversation.item.create(item={"type": "function_call_output", "call_id": call_id, "output": text})
@@ -237,7 +269,7 @@ def openai_events(ev) -> list[dict]:
             args = json.loads(ev.arguments or "{}")
         except ValueError:
             args = {}
-        return [{"type": "handoff", "call_id": ev.call_id, "name": ev.name, "request": str(args.get("request", ""))}]
+        return [_call(ev.call_id, ev.name, args if isinstance(args, dict) else {})]
     if t == "response.done":
         return [{"type": "turn_done"}]
     if t == "error":
@@ -246,17 +278,26 @@ def openai_events(ev) -> list[dict]:
     return []
 
 
-def make_adapter(spec: RealtimeSpec, name: str) -> Adapter:
-    return GeminiLive(spec, name) if spec.provider == "google" else OpenAIRealtime(spec, name)
+def make_adapter(spec: RealtimeSpec, name: str, extra_tools: Optional[list] = None) -> Adapter:
+    cls = GeminiLive if spec.provider == "google" else OpenAIRealtime
+    return cls(spec, name, extra_tools=extra_tools)
 
 
 # ── the bridge: one browser socket ⇄ one adapter ───────────────────────────────
 
 async def bridge(adapter: Adapter, recv: Callable[[], Awaitable[dict]],
-                 send_json: Callable[[dict], Awaitable[None]], send_bytes: Callable[[bytes], Awaitable[None]]) -> None:
+                 send_json: Callable[[dict], Awaitable[None]], send_bytes: Callable[[bytes], Awaitable[None]],
+                 run_tool: Optional[Callable[[str, dict], Awaitable[tuple[bool, str]]]] = None,
+                 next_frame: Optional[Callable[[], Optional[bytes]]] = None,
+                 on_interrupt: Optional[Callable[[], None]] = None,
+                 frame_every: float = FRAME_EVERY_S) -> None:
     """Run until the browser stops or either side closes. ``recv`` returns the next browser
     message as {"bytes": b} or {"text": s} (Starlette's websocket.receive shape) or
-    {"type": "websocket.disconnect"}."""
+    {"type": "websocket.disconnect"}.
+
+    26.8 (Doom's live path): ``run_tool(name, args) → (ok, text)`` runs the live model's own tool
+    calls; ``next_frame()`` gives a new screen picture (JPEG) or None when nothing changed;
+    ``on_interrupt()`` is called when the user talks over the model."""
     try:
         await adapter.connect()
     except Exception as exc:  # noqa: BLE001
@@ -287,13 +328,39 @@ async def bridge(adapter: Adapter, recv: Callable[[], Awaitable[dict]],
         async for ev in adapter.events():
             if ev["type"] == "audio":
                 await send_bytes(ev["pcm"])
+            elif ev["type"] == "tool":
+                if run_tool is None:
+                    ok, text = False, f"{ev['name']} isn't available here; use ask_agent."
+                else:
+                    try:
+                        ok, text = await run_tool(ev["name"], ev.get("args") or {})
+                    except Exception as exc:  # noqa: BLE001 — the model hears the error
+                        ok, text = False, str(exc)
+                await adapter.send_tool_result(ev["call_id"], ev["name"], str(text)[:8000])
+                await send_json({"type": "doom_step", "name": ev["name"], "ok": bool(ok)})
             else:
+                if ev["type"] == "interrupted" and on_interrupt is not None:
+                    try:
+                        on_interrupt()
+                    except Exception as exc:  # noqa: BLE001
+                        logger.warning("[realtime] barge-in hook failed: %s", exc)
                 await send_json(ev)
+
+    async def frames():
+        while True:
+            jpeg = next_frame() if next_frame is not None else None
+            if jpeg:
+                await adapter.send_frame(jpeg)
+            await asyncio.sleep(frame_every)
 
     up = asyncio.create_task(upstream())
     down = asyncio.create_task(downstream())
+    tasks = {up, down}
+    pics = asyncio.create_task(frames()) if next_frame is not None else None
     try:
-        done, pending = await asyncio.wait({up, down}, return_when=asyncio.FIRST_COMPLETED)
+        done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        if pics is not None:
+            pics.cancel()
         for t in pending:
             t.cancel()
         for t in done:

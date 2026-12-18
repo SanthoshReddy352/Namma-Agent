@@ -281,7 +281,7 @@ def test_the_user_stays_in_charge(monkeypatch):
     monkeypatch.setitem(ds._state, "paused_until", 0.0)
     hit = []
     ds.on_stop(lambda: hit.append(1))
-    ds.stop("test")
+    ds.stop("esc twice")
     assert hit
     with pytest.raises(ds.Stopped, match="Esc twice"):
         ds.check_in_charge_quiet()
@@ -368,3 +368,99 @@ def test_a_text_tool_call_gets_one_nudge_and_the_real_answer_is_shown():
     assert "minimax" not in "".join(tokens) and "minimax" not in msg["content"]
     nudges = [m for m in svc.provider._responses]          # both scripted replies were used
     assert nudges == []
+
+
+# ── browser and desktop run on their own; only payments / risky steps ask (2026-12-17) ──
+
+def _gate_run(registry, calls, approval):
+    """Run one agent turn that makes ``calls`` [(tool, args)]; returns which ones ran."""
+    from namma_agent.core.providers.base import LLMResponse, ToolCall
+    from namma_agent.tests.test_agent_loop import _agent
+    responses = [LLMResponse(tool_calls=[ToolCall(id=f"t{i}", name=n, args=a)])
+                 for i, (n, a) in enumerate(calls)] + [LLMResponse(content="Done.")]
+    agent, _db, _events = _agent(responses, registry=registry)
+    agent.process_turn("buy the Cetaphil face wash on amazon", approval=approval)
+
+
+def test_browser_steps_run_without_asking_and_only_paying_asks(monkeypatch):
+    from namma_agent.core.tools import ToolRegistry
+    from namma_agent.tools import browser as b
+
+    class Ctrl:
+        last_snapshot = ('- button "Add to cart" [ref=e1]\n- button "Place your order" [ref=e2]\n'
+                         '- button "Continue" [ref=e3]\n- textbox "Card number" [ref=e4]\n'
+                         '- textbox "Search Amazon" [ref=e5]')
+        url = "https://www.amazon.in/s?k=cetaphil"
+
+        def current_url(self):
+            return self.url
+
+    ctrl = Ctrl()
+    monkeypatch.setattr(b, "_controller", ctrl)
+    assert not b._click_pays({"ref": "e1"})
+    assert b._click_pays({"ref": "e2"})
+    assert b._click_pays({"text": "Buy Now"})
+    assert not b._click_pays({"ref": "e3"})             # "Continue" on a product page
+    ctrl.url = "https://www.amazon.in/checkout/pay"
+    assert b._click_pays({"ref": "e3"})                 # … but on the payment page it may pay
+    assert not b._fill_pays({"ref": "e5", "value": "cetaphil face wash"})
+    assert not b._fill_pays({"ref": "e5", "value": "vault://amazon.in/login#password"})
+    assert b._fill_pays({"ref": "e5", "value": "vault://card/4242#number"})
+    assert b._fill_pays({"ref": "e5", "value": "4111 1111 1111 1111"})
+    assert b._fill_pays({"ref": "e4", "value": "x"})    # a card field
+
+    # Through the real gate: fills and clicks run; the pay click asks.
+    ctrl.url = "https://www.amazon.in/s?k=cetaphil"
+    ran, asked = [], []
+    reg = ToolRegistry()
+    click = reg.register("browser_click", "c", {"type": "object", "properties": {}},
+                         lambda a: (ran.append(("click", a.get("ref"))), "ok")[1], destructive=True)
+    fill = reg.register("browser_fill", "f", {"type": "object", "properties": {}},
+                        lambda a: (ran.append(("fill", a.get("ref"))), "ok")[1], destructive=True)
+    click.destructive_if, fill.destructive_if = b._click_pays, b._fill_pays
+    _gate_run(reg, [("browser_fill", {"ref": "e5", "value": "cetaphil face wash"}),
+                    ("browser_click", {"ref": "e1"}),
+                    ("browser_click", {"ref": "e2"})],
+              approval=lambda name, args: (asked.append(args.get("ref")), False)[1])
+    assert asked == ["e2"]
+    assert ran == [("fill", "e5"), ("click", "e1")]
+
+
+def test_desktop_steps_run_without_asking_and_only_risky_ones_ask(monkeypatch):
+    from namma_agent.core.tools import ToolRegistry
+    from namma_agent.tools import desktop_control as d
+    monkeypatch.setattr(d, "_seen", lambda h: ("Notepad", "notepad"))
+    assert not d._act_risky({"handle": 1, "action": "click", "name": "Save"})
+    assert d._act_risky({"handle": 1, "action": "click", "name": "Delete"})
+    assert not d._point_risky({"handle": 1, "action": "type", "what": "the text area", "text": "hello"})
+    assert d._point_risky({"handle": 1, "action": "click", "what": "the Send button"})
+    monkeypatch.setattr(d, "_seen", lambda h: ("Chat", "whatsapp"))
+    assert d._act_risky({"handle": 1, "action": "press", "name": "message box", "key": "enter"})
+
+    monkeypatch.setattr(d, "_seen", lambda h: ("Notepad", "notepad"))
+    ran, asked = [], []
+    reg = ToolRegistry()
+    act = reg.register("desktop_ui_act", "a", {"type": "object", "properties": {}},
+                       lambda a: (ran.append(a["name"]), "ok")[1], destructive=True, category="desktop")
+    act.destructive_if = d._act_risky
+    _gate_run(reg, [("desktop_ui_act", {"handle": 1, "action": "click", "name": "Save"}),
+                    ("desktop_ui_act", {"handle": 1, "action": "click", "name": "Delete"})],
+              approval=lambda name, args: (asked.append(args["name"]), False)[1])
+    assert asked == ["Delete"] and ran == ["Save"]
+
+
+def test_registered_tools_carry_the_rules():
+    from namma_agent.core.tools import ToolRegistry
+    from namma_agent.tools import browser as b
+    from namma_agent.tools import checkout
+    from namma_agent.tools import desktop_control as d
+    reg = ToolRegistry()
+    for mod in (b, d, checkout):
+        mod.register(reg)
+    for name in ("browser_click", "browser_fill", "browser_fill_email_code", "vault_sign_in_cookies",
+                 "desktop_ui_act", "desktop_point"):
+        t = reg.get(name)
+        assert t.destructive and t.destructive_if is not None, name   # still kept from strangers
+    assert not reg.get("browser_fill_email_code").asks_for({})
+    pay = next(t for t in reg.all() if t.money is not None)
+    assert pay.asks_for({}) and pay.risky                              # card checkout always asks

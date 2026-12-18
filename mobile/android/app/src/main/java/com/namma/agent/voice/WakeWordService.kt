@@ -253,8 +253,7 @@ class WakeWordService : Service() {
         val open = packageManager.getLaunchIntentForPackage(packageName)?.let {
             PendingIntent.getActivity(this, 2, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
-        return NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_quick_ask)
+        return com.namma.agent.work.NudgeAlerts.builder(this, CHANNEL)
             .setContentTitle(getString(R.string.wake_title))
             .setContentText(text)
             .setOngoing(true)
@@ -321,7 +320,7 @@ class WakeWordService : Service() {
                 nm.createNotificationChannel(NotificationChannel(CHANNEL_TALK, c.getString(R.string.wake_talk_channel), NotificationManager.IMPORTANCE_HIGH))
             }
             val pi = PendingIntent.getActivity(c, 3, ask, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            nm.notify(NOTE_ID + 1, NotificationCompat.Builder(c, CHANNEL_TALK).setSmallIcon(R.drawable.ic_quick_ask)
+            nm.notify(NOTE_ID + 1, com.namma.agent.work.NudgeAlerts.builder(c, CHANNEL_TALK)
                 .setContentTitle(c.getString(R.string.wake_talk)).setContentIntent(pi).setAutoCancel(true)
                 .setTimeoutAfter(15_000).setPriority(NotificationCompat.PRIORITY_HIGH).build())
         }

@@ -485,8 +485,8 @@ class PhoneTools(private val context: Context, private val db: DeviceDb, private
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return false
             val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            val n = NotificationCompat.Builder(context, InboxWorker.CHANNEL)
-                .setSmallIcon(R.drawable.ic_stat_namma).setContentTitle(title).setContentText(body.take(200))
+            val n = com.namma.agent.work.NudgeAlerts.builder(context, InboxWorker.CHANNEL)
+                .setContentTitle(title).setContentText(body.take(200))
                 .setStyle(NotificationCompat.BigTextStyle().bigText(body.take(1500))).setContentIntent(open).setAutoCancel(true).build()
             NotificationManagerCompat.from(context).notify(id, n)
             return true

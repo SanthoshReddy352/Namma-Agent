@@ -75,7 +75,7 @@ object AutomationWork {
         (context.applicationContext as? com.namma.agent.NammaApplication)?.state?.device
 
     internal fun foreground(context: Context): ForegroundInfo {
-        val n = NotificationCompat.Builder(context, InboxWorker.CHANNEL).setSmallIcon(R.drawable.ic_stat_namma)
+        val n = com.namma.agent.work.NudgeAlerts.builder(context, InboxWorker.CHANNEL)
             .setContentTitle("Running an automation").setOngoing(true).setSilent(true).build()
         // Only Android 11 and older run expedited work as a foreground service.
         return ForegroundInfo(REQUEST, n)

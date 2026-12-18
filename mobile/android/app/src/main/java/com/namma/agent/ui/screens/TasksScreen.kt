@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.namma.agent.data.BriefFormat
 import com.namma.agent.data.b
 import com.namma.agent.data.groupTasks
 import com.namma.agent.data.jsonOf
@@ -32,6 +33,8 @@ import com.namma.agent.data.o
 import com.namma.agent.data.objs
 import com.namma.agent.data.s
 import com.namma.agent.ui.Nav
+import com.namma.agent.ui.components.BriefBody
+import com.namma.agent.ui.components.BriefTitle
 import com.namma.agent.ui.components.EmptyState
 import com.namma.agent.ui.components.SectionLabel
 import com.namma.agent.ui.components.T
@@ -87,17 +90,14 @@ fun TasksScreen(nav: Nav) {
                 if (brief != null) item {
                     Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(16.dp)) {
-                            Text(brief.s("title"), style = MaterialTheme.typography.titleSmall)
-                            Spacer(Modifier.size(6.dp))
-                            val lines = brief.s("body").lines().filter { it.isNotBlank() }
-                            (if (briefOpen) lines else lines.take(5)).forEach { line ->
-                                Text(line, style = MaterialTheme.typography.bodyMedium,
-                                    modifier = Modifier.padding(start = if (line.startsWith("- ")) 8.dp else 0.dp))
-                            }
-                            if (lines.size > 5) TextButton(onClick = {
+                            BriefTitle(brief.s("title"))
+                            Spacer(Modifier.size(12.dp))
+                            BriefBody(brief.s("body"), expanded = briefOpen)
+                            val hidden = BriefFormat.collapse(BriefFormat.parse(brief.s("body"))).second
+                            if (hidden > 0 || briefOpen) TextButton(onClick = {
                                 if (!briefOpen && brief.s("feedback").isBlank()) actions.run { it.post("/api/proactivity/nudges/${brief.s("id")}/feedback", jsonOf("outcome" to "opened")) }
                                 briefOpen = !briefOpen
-                            }) { Text(if (briefOpen) "Show less" else "Show all ${lines.size} lines") }
+                            }) { Text(if (briefOpen) "Show less" else "Show the full brief ($hidden more)") }
                         }
                     }
                 }

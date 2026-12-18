@@ -2,10 +2,14 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { loadDraft, NEW_CHAT, saveDraft } from "../drafts.js";
 import { uploadFile } from "../api.js";
 import SelectMenu from "./ui/SelectMenu.jsx";
-import { dictationEngine, startBrowserDictation, startRecording, transcribe } from "../voice.js";
+import { canPreviewDictation, DICTATION_GATE, DIDNT_CATCH, dictationEngine, joinDictation, PREVIEW_EVERY_MS,
+         startBrowserDictation, startRecording, stopSpeaking, transcribe, voiceStatus } from "../voice.js";
+import { silenceGate } from "../voiceOrb.js";
+import { checkFiles, isOtherEditable, pastedFiles, renamePasted, transferFiles } from "../pasteFiles.js";
 import { MODES, modeById } from "../roles.js";
 import RoleEmblem from "./RoleEmblem.jsx";
-import { IconChevronDown, IconLock, IconMicrophone, IconPaperclip, IconPlayerStopFilled, IconSend } from "@tabler/icons-react";
+import { IconChevronDown, IconLock, IconMicrophone, IconPaperclip, IconPlayerPauseFilled, IconPlayerPlayFilled,
+         IconPlayerStopFilled, IconSend, IconVolume, IconVolumeOff } from "@tabler/icons-react";
 
 // Textarea never grows past this (the "net safety height") — it scrolls instead.
 const MAX_H = 200;
@@ -33,6 +37,10 @@ const PROJECT_COMMANDS = [
   { cmd: "/diff", desc: "Show what changed in the workspace" },
   { cmd: "/undo", desc: "Revert the last file change made in this chat" },
 ];
+// The composers on screen, newest last: a paste outside any text field (focus on
+// the chat itself) attaches to the newest one only.
+const ACTIVE = [];
+
 const ROOM_PLACEHOLDER = {
   magister: "Ask a doubt or tell me where you're stuck…",
   paedagogus: "Reshape the path, set your pace, or ask how you're doing…",
@@ -47,7 +55,7 @@ const ROOM_PLACEHOLDER = {
 export default function Composer({ onSend, onStop, busy, mode, setMode, autoFocus, name = "Namma Agent", skills = [],
                                    handsfree = false, setHandsfree, handsfreeStatus = "off", modelLabel, onOpenModelPicker,
                                    draftKey = NEW_CHAT, room = null, projectMode = "build", setProjectMode,
-                                   fillRequest = null }) {
+                                   fillRequest = null, readReplies, setReadReplies, reader = null }) {
   // The unsent text belongs to its chat (drafts.js): restored when you come
   // back to the chat, kept across restarts for existing chats.
   const [text, setText] = useState(() => loadDraft(draftKey));
@@ -71,13 +79,15 @@ export default function Composer({ onSend, onStop, busy, mode, setMode, autoFocu
   }, [text]);
   const [attachments, setAttachments] = useState([]);
   const [uploading, setUploading] = useState(false);
-  const [recording, setRecording] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [level, setLevel] = useState(0);            // the mic's loudness while listening, for the pulse
+  const [dragging, setDragging] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [hintIndex, setHintIndex] = useState(0);
   const [hintsDismissed, setHintsDismissed] = useState(false);
   const hintListId = useId();
   const fileRef = useRef(null);
-  const recRef = useRef(null);
+  const dictRef = useRef(null);  // the dictation in progress: { finish(how), cancel() }
   const taRef = useRef(null);
   const oneLineRef = useRef(0); // measured height of the empty (single-line) textarea
 
@@ -124,63 +134,189 @@ export default function Composer({ onSend, onStop, busy, mode, setMode, autoFocu
     setAttachments([]);
   }
 
-  async function onPick(e) {
-    const files = Array.from(e.target.files || []);
-    if (!files.length) return;
+  // Attach files — the paperclip, a paste (Ctrl+V of a screenshot or of files
+  // copied in File Explorer) and a drop all come here: same checks, same upload.
+  async function addFiles(list, { pasted = false } = {}) {
+    const files = pasted ? renamePasted(list) : list;
+    const { ok, error } = checkFiles(files);
+    const problems = error ? [error] : [];
+    setNotice(error);
+    if (!ok.length) return;
     setUploading(true);
-    for (const f of files) {
+    const failed = [];
+    for (const f of ok) {
       const r = await uploadFile(f);
       if (r?.ok) setAttachments((a) => [...a, { name: r.name, path: r.path }]);
+      else failed.push(r?.detail ? `${f.name} (${r.detail})` : f.name);
     }
     setUploading(false);
-    if (fileRef.current) fileRef.current.value = "";
+    if (failed.length) problems.push(`Couldn't attach ${failed.join(", ")}.`);
+    setNotice(problems.join(" "));
   }
 
-  // Browser-native speech-to-text (Web Speech API) — dictates into the textarea.
-  // Dictation (Phase 9): record the mic and let the server transcribe it with
-  // the OS engine (Windows SAPI) or the cloud endpoint; the browser's own
-  // recognizer is the fallback. Click once to start, again to stop.
+  async function onPick(e) {
+    const files = Array.from(e.target.files || []);
+    if (fileRef.current) fileRef.current.value = "";
+    if (files.length) await addFiles(files);
+  }
+
+  // Paste: in the text box, or anywhere on the chat that isn't another field.
+  // Text pastes as usual; files (and a screenshot) become attachments.
+  const addFilesRef = useRef(addFiles);
+  addFilesRef.current = addFiles;
+  useEffect(() => {
+    const me = {};
+    ACTIVE.push(me);
+    const onPaste = (e) => {
+      if (ACTIVE[ACTIVE.length - 1] !== me || e.defaultPrevented) return;
+      const ta = taRef.current;
+      if (e.target !== ta) {
+        if (isOtherEditable(e.target, ta)) return;
+        if (document.querySelector('[aria-modal="true"]')) return;   // a dialog is open: not for the chat
+      }
+      const files = pastedFiles(e.clipboardData);
+      if (!files.length) return;
+      e.preventDefault();
+      addFilesRef.current(files, { pasted: true });
+    };
+    document.addEventListener("paste", onPaste);
+    return () => {
+      document.removeEventListener("paste", onPaste);
+      const i = ACTIVE.indexOf(me);
+      if (i >= 0) ACTIVE.splice(i, 1);
+    };
+  }, []);
+
+  const hasFiles = (e) => Array.from(e.dataTransfer?.types || []).includes("Files");
+  function onDragOver(e) {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+    if (!dragging) setDragging(true);
+  }
+  function onDrop(e) {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    setDragging(false);
+    addFiles(transferFiles(e.dataTransfer));
+  }
+
+  // Dictation, the phone's way: click the mic and talk. The words appear in the
+  // box as you speak, it stops by itself when you stop talking (1.8 s of
+  // silence, like the phone's recogniser), and the text waits for you to send.
+  // Talking over a reply that is being read stops the reading. Click the mic
+  // again to stop early. Engines: the computer's own (Windows SAPI) or the
+  // cloud endpoint via the server, else the browser's recogniser.
   const [transcribing, setTranscribing] = useState(false);
-  const [dictErr, setDictErr] = useState("");
+  const [notice, setNotice] = useState("");
+  useEffect(() => () => dictRef.current?.cancel(), []);
+
   async function record() {
-    setDictErr("");
-    if (recRef.current) {               // second click: stop and transcribe
-      const rec = recRef.current;
-      recRef.current = null;
-      setRecording(false);
-      if (rec.kind === "browser") { rec.handle.stop(); return; }
+    setNotice("");
+    if (dictRef.current) { dictRef.current.finish("stop"); return; }
+    if (transcribing) return;
+    stopSpeaking();
+    const engine = await dictationEngine();
+    if (!engine) { setNotice("Dictation isn't available here."); return; }
+    const base = text;
+    const show = (said) => setText(joinDictation(base, said));
+    const session = {};
+
+    if (engine === "browser") {
+      let heard = "";
+      try {
+        const handle = startBrowserDictation({
+          onText: (said) => { if (said) { heard = said; show(said); } },
+          onEnd: () => {
+            if (dictRef.current !== session) return;
+            dictRef.current = null;
+            setListening(false);
+            setLevel(0);
+            setNotice((n) => n || (heard ? "" : DIDNT_CATCH));
+            taRef.current?.focus();
+          },
+          onError: (err) => {
+            if (err === "not-allowed" || err === "service-not-allowed") setNotice("Microphone access was blocked.");
+            else if (err === "network") setNotice("This window's speech recognition needs a connection. Choose another engine in Settings → Voice.");
+          },
+        });
+        session.finish = () => handle.stop();
+        session.cancel = () => { dictRef.current = null; handle.cancel(); };
+        dictRef.current = session;
+        setListening(true);
+      } catch (e) {
+        setNotice(String(e?.message || e));
+      }
+      return;
+    }
+
+    const st = await voiceStatus();
+    const preview = canPreviewDictation(st);
+    const gate = silenceGate(DICTATION_GATE);
+    let rec = null;
+    let over = false;
+    let previewing = false;
+    let heard = "";
+    let timer = null;
+    const finish = async (how) => {
+      if (over) return;
+      over = true;
+      clearInterval(timer);
+      if (dictRef.current === session) dictRef.current = null;
+      setListening(false);
+      setLevel(0);
+      if (!rec) return;
+      if (how === "abort") { rec.cancel(); return; }
+      if (how === "cancel") { rec.cancel(); setNotice(DIDNT_CATCH); return; }   // nothing was said
+      const wav = await rec.stop();
       setTranscribing(true);
       try {
-        const wav = await rec.handle.stop();
         const { text: said } = await transcribe(wav);
-        if (said) setText((v) => (v ? v + " " + said : said));
-        else setDictErr("I didn't catch that. Try again a little closer to the mic.");
+        if (said?.trim()) show(said);
+        else if (!heard) setNotice(DIDNT_CATCH);
       } catch (e) {
-        setDictErr(String(e?.message || e));
+        setNotice(String(e?.message || e));
       } finally {
         setTranscribing(false);
         taRef.current?.focus();
       }
+    };
+    session.finish = finish;
+    session.cancel = () => finish("abort");
+    dictRef.current = session;
+    setListening(true);
+    try {
+      rec = await startRecording({
+        onLevel: (lv) => {
+          if (over) return;
+          setLevel(lv);
+          const r = gate.push(lv, performance.now());
+          if (r !== "continue") finish(r);
+        },
+      });
+    } catch (e) {
+      over = true;
+      if (dictRef.current === session) dictRef.current = null;
+      setListening(false);
+      setNotice(e?.name === "NotAllowedError" ? "Microphone access was blocked." : "The microphone isn't available.");
       return;
     }
-    const engine = await dictationEngine();
-    if (!engine) { setDictErr("Dictation isn't available here."); return; }
-    try {
-      if (engine === "browser") {
-        const handle = startBrowserDictation({
-          onText: (said) => setText((v) => (v ? v + " " + said : said)),
-          onEnd: () => { setRecording(false); recRef.current = null; },
-        });
-        recRef.current = { kind: "browser", handle };
-      } else {
-        recRef.current = { kind: "server", handle: await startRecording() };
-      }
-      setRecording(true);
-    } catch (e) {
-      setDictErr(e?.name === "NotAllowedError" ? "Microphone access was blocked." : String(e?.message || e));
+    if (over) { rec.cancel(); return; }            // stopped while the mic was opening
+    // The live words: re-read the recording now and then while you speak
+    // (only with the computer's own engine; cloud dictation runs once, at the end).
+    if (preview) {
+      timer = setInterval(async () => {
+        if (over || previewing || !gate.spoke) return;
+        previewing = true;
+        try {
+          const { text: said } = await transcribe(rec.snapshot());
+          if (!over && said?.trim()) { heard = said; show(said); }
+        } catch { /* the final transcription still runs */ } finally {
+          previewing = false;
+        }
+      }, PREVIEW_EVERY_MS);
     }
   }
-
 
   // Command hints: show when the message begins with / or !
   let hints = null;
@@ -212,10 +348,12 @@ export default function Composer({ onSend, onStop, busy, mode, setMode, autoFocu
   }
 
   return (
-    <div className="relative rounded-2xl border border-border/80 bg-surface-raised/80 backdrop-blur-md shadow-soft">
-      {dictErr && (
-        <div role="alert" className="absolute -top-8 left-2 right-2 truncate text-sm text-danger">{dictErr}</div>
+    <div className={`relative rounded-2xl border bg-surface-raised/80 backdrop-blur-md shadow-soft ${dragging ? "border-brand ring-2 ring-brand/30" : "border-border/80"}`}
+         onDragOver={onDragOver} onDragLeave={() => setDragging(false)} onDrop={onDrop}>
+      {notice && (
+        <div role="alert" className="absolute -top-8 left-2 right-2 truncate text-sm text-danger" title={notice}>{notice}</div>
       )}
+      {reader?.speaking && <ReadingBar reader={reader} />}
       {hintsOpen && (
         <div id={hintListId} role="listbox" aria-label="Command hints"
              className="absolute bottom-full mb-2 left-0 right-0 rounded-xl border border-border bg-surface-raised shadow-pop overflow-hidden">
@@ -273,7 +411,7 @@ export default function Composer({ onSend, onStop, busy, mode, setMode, autoFocu
           aria-activedescendant={activeHintId}
           aria-autocomplete="list"
           rows={1}
-          placeholder={room ? (ROOM_PLACEHOLDER[room.room === "projects" ? (projectMode === "plan" ? "mensor" : "faber") : room.id] || `Message ${room.role}…`)
+          placeholder={listening ? "Listening…" : room ? (ROOM_PLACEHOLDER[room.room === "projects" ? (projectMode === "plan" ? "mensor" : "faber") : room.id] || `Message ${room.role}…`)
             : mode === "chat" ? `Message ${name}…`
             : mode === "setup" ? "What should we set up?"
             : `Ask ${name} to do something…`}
@@ -293,12 +431,21 @@ export default function Composer({ onSend, onStop, busy, mode, setMode, autoFocu
           )}
           {onOpenModelPicker && <ModelChip label={modelLabel} onClick={onOpenModelPicker} />}
           <span className="flex-1" aria-hidden="true" />
+          {setReadReplies && (
+            <button type="button" onClick={() => setReadReplies(!readReplies)} aria-pressed={!!readReplies}
+                    aria-label={readReplies ? "Stop reading replies aloud" : "Read replies aloud"}
+                    title={readReplies ? "Reading replies aloud: on (click to turn off)" : "Read replies aloud as they're written"}
+                    className={`h-9 w-9 grid place-items-center rounded-lg hover:bg-surface-hover ${readReplies ? "text-brand" : "text-fg-muted"}`}>
+              {readReplies ? <IconVolume size={18} stroke={2} aria-hidden="true" /> : <IconVolumeOff size={18} stroke={2} aria-hidden="true" />}
+            </button>
+          )}
           <button type="button" onClick={record} disabled={transcribing}
-                  aria-label={recording ? "Stop dictation" : transcribing ? "Transcribing…" : "Dictate"}
-                  title={recording ? "Stop and transcribe" : transcribing ? "Transcribing…" : "Dictate (your system's speech recognition)"}
-                  aria-pressed={recording}
-                  className={`h-9 w-9 grid place-items-center rounded-lg hover:bg-surface-hover disabled:opacity-60 ${recording ? "text-danger animate-pulse" : transcribing ? "text-brand animate-pulse" : "text-fg-muted"}`}>
-            <MicIcon />
+                  aria-label={listening ? "Stop dictation" : transcribing ? "Transcribing…" : "Speak a message"}
+                  title={listening ? "Listening: stops when you stop talking (click to stop now)" : transcribing ? "Transcribing…" : "Speak a message"}
+                  aria-pressed={listening}
+                  style={listening ? { transform: `scale(${1 + Math.min(1, level * 8) * 0.25})` } : undefined}
+                  className={`h-9 w-9 grid place-items-center rounded-lg hover:bg-surface-hover disabled:opacity-60 transition-transform duration-75 ${listening ? "text-danger" : transcribing ? "text-brand animate-pulse" : "text-fg-muted"}`}>
+            {listening ? <IconPlayerStopFilled size={16} aria-hidden="true" /> : <MicIcon />}
           </button>
           {busy ? (
             <button aria-label="Stop" title="Stop" onClick={onStop}
@@ -313,6 +460,27 @@ export default function Composer({ onSend, onStop, busy, mode, setMode, autoFocu
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+// The phone's read-aloud bar: shown while a reply is being read, with pause /
+// resume and stop (stop ends it for this reply; the switch stays on).
+function ReadingBar({ reader }) {
+  const { paused, index, total } = reader;
+  return (
+    <div className="flex items-center gap-2 px-3 pt-2.5 text-sm text-fg-muted" data-testid="reading-bar" aria-live="polite">
+      <IconVolume size={15} stroke={2} aria-hidden="true" className="text-brand shrink-0" />
+      <span className="truncate">{paused ? "Paused" : "Reading aloud"}{total > 1 ? ` · ${Math.min(index + 1, total)} of ${total}` : ""}</span>
+      <span className="flex-1" aria-hidden="true" />
+      <button type="button" onClick={paused ? reader.resume : reader.pause} aria-label={paused ? "Resume reading" : "Pause reading"}
+              title={paused ? "Resume" : "Pause"} className="h-7 w-7 grid place-items-center rounded-md hover:bg-surface-hover text-fg">
+        {paused ? <IconPlayerPlayFilled size={14} aria-hidden="true" /> : <IconPlayerPauseFilled size={14} aria-hidden="true" />}
+      </button>
+      <button type="button" onClick={reader.stop} aria-label="Stop reading" title="Stop reading this reply"
+              className="h-7 w-7 grid place-items-center rounded-md hover:bg-surface-hover text-fg">
+        <IconPlayerStopFilled size={14} aria-hidden="true" />
+      </button>
     </div>
   );
 }

@@ -113,15 +113,20 @@ export async function startRecording({ onLevel } = {}) {
     stream.getTracks().forEach((t) => t.stop());
     ctx.close().catch(() => {});
   };
+  const wavSoFar = () => {
+    const total = chunks.reduce((n, c) => n + c.length, 0);
+    const all = new Float32Array(total);
+    let at = 0;
+    for (const c of chunks) { all.set(c, at); at += c.length; }
+    return encodeWav(downsample(all, ctx.sampleRate, 16000), 16000);
+  };
   return {
     async stop() {
       cleanup();
-      const total = chunks.reduce((n, c) => n + c.length, 0);
-      const all = new Float32Array(total);
-      let at = 0;
-      for (const c of chunks) { all.set(c, at); at += c.length; }
-      return encodeWav(downsample(all, ctx.sampleRate, 16000), 16000);
+      return wavSoFar();
     },
+    // What was said so far, without stopping (the composer's live preview).
+    snapshot: wavSoFar,
     cancel: cleanup,
   };
 }
@@ -158,17 +163,54 @@ export async function transcribe(wavBlob) {
   return body;
 }
 
-// The browser's own recognizer (fallback). Returns { stop() }.
-export function startBrowserDictation({ onText, onEnd, lang = navigator.language || "en-US" }) {
+// The browser's own recognizer (fallback). Like the phone's recogniser, the
+// words stream in while you speak — onText(text, final) — and it ends by
+// itself when you stop talking. Returns { stop(), cancel() }.
+export function startBrowserDictation({ onText, onEnd, onError, lang = navigator.language || "en-US" }) {
   const SR = browserSttCtor();
   const rec = new SR();
   rec.lang = lang;
-  rec.interimResults = false;
-  rec.onresult = (e) => onText(e.results[0][0].transcript);
+  rec.interimResults = true;
+  rec.continuous = false;
+  let cancelled = false;
+  rec.onresult = (e) => {
+    if (cancelled) return;
+    let said = "";
+    let final = true;
+    for (let i = 0; i < e.results.length; i++) {
+      said += e.results[i][0].transcript;
+      if (!e.results[i].isFinal) final = false;
+    }
+    onText(said.trim(), final);
+  };
   rec.onend = () => onEnd?.();
-  rec.onerror = () => onEnd?.();
+  rec.onerror = (e) => { if (!cancelled) onError?.(e?.error || "error"); };
   rec.start();
-  return { stop: () => rec.stop() };
+  return { stop: () => rec.stop(), cancel: () => { cancelled = true; try { rec.abort(); } catch { rec.stop(); } } };
+}
+
+// ── dictation, the phone's way ────────────────────────────────────────────
+// The phone's recogniser ends 1.8 s after you stop talking
+// (EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS); the composer's recorder
+// does the same with the voice orb's silence gate (voiceOrb.js).
+export const DICTATION_GATE = { hangMs: 1800, noSpeechMs: 7000, maxMs: 120000 };
+// How often the live preview re-reads the recording while you speak.
+export const PREVIEW_EVERY_MS = 2000;
+export const DIDNT_CATCH = "Didn't catch that. Click the mic and try again.";
+
+/** The composer text while dictating: what was typed before, then what was heard. */
+export function joinDictation(base, said) {
+  const b = (base || "").trim();
+  const s = (said || "").trim();
+  return b && s ? `${b} ${s}` : b || s;
+}
+
+/** True when server dictation runs on this computer (free, local), so the
+ * composer can preview the words while you speak, like the phone does. Cloud
+ * and Whisper dictation are paid or rate-limited: those transcribe once, at the end. */
+export function canPreviewDictation(st) {
+  const pref = st?.prefs?.stt_engine || "auto";
+  return !!st?.stt?.system && (pref === "auto" || pref === "system");
 }
 
 // ── read-aloud ────────────────────────────────────────────────────────────
@@ -189,8 +231,10 @@ export function toPlainText(md) {
 }
 
 let current = null; // the one utterance playing app-wide
+let reader = null;  // the reply being read as it streams (createStreamReader)
 
 export function stopSpeaking() {
+  if (reader) { const r = reader; reader = null; r.stop(); }
   if (current) { current.stop(); current = null; }
   if (browserTtsSupported()) window.speechSynthesis.cancel();
 }
@@ -226,4 +270,209 @@ export async function speak(text, { onEnd } = {}) {
   u.onerror = () => onEnd?.();
   current = { stop: () => { window.speechSynthesis.cancel(); onEnd?.(); } };
   window.speechSynthesis.speak(u);
+}
+
+// ── reading a reply while it is written (the phone's ReadAloud.stream) ──────
+//
+// The phone starts reading with the first finished sentence and keeps going as
+// the reply streams; the composer's "Read replies aloud" switch does the same
+// here. A reply is cut into parts (sentences, lines, whole code blocks), each
+// spoken in turn; with the server's voice the next part is fetched while the
+// current one plays, so there is no gap.
+
+const FENCE = "```";
+const SENTENCE_END = ".!?…।";
+const hasWords = (s) => /[\p{L}]/u.test(s);
+
+/**
+ * The finished parts of `text` from index `from`: a part ends at a sentence end
+ * (. ! ? … then a space), a line break, or the end of a code block. The unfinished
+ * tail waits for more text unless `done`. Returns { parts: plain strings, next }.
+ */
+export function speechParts(text = "", from = 0, done = false) {
+  const parts = [];
+  const n = text.length;
+  let start = from;
+  let i = from;
+  const push = (a, b) => { const p = toPlainText(text.slice(a, b)); if (p && hasWords(p)) parts.push(p); };
+  while (i < n) {
+    if (text.startsWith(FENCE, i)) {
+      push(start, i);
+      const end = text.indexOf(FENCE, i + FENCE.length);
+      if (end < 0) {                      // a code block still being written: wait for its end
+        if (done) { parts.push("Code block."); return { parts, next: n }; }
+        return { parts, next: i };
+      }
+      parts.push("Code block.");
+      i = end + FENCE.length;
+      start = i;
+      continue;
+    }
+    const c = text[i];
+    if (c === "\n") {
+      push(start, i);
+      start = i + 1;
+    } else if (SENTENCE_END.includes(c) && i + 1 < n && /\s/.test(text[i + 1]) && hasWords(text.slice(start, i))) {
+      push(start, i + 1);
+      start = i + 1;
+    }
+    i++;
+  }
+  if (done) { push(start, n); return { parts, next: n }; }
+  return { parts, next: start };
+}
+
+/**
+ * Reads a streaming reply part by part. `prepare(text)` returns (a promise of) a
+ * handle { play(): Promise (resolves when it ends), pause(), resume(), stop() }
+ * or null to skip the part. `onChange` gets { speaking, paused, index, total }.
+ */
+export function createStreamReader({ prepare, onChange, onEnd } = {}) {
+  let text = "";
+  let next = 0;
+  const parts = [];
+  let index = 0;
+  let done = false;
+  let paused = false;
+  let ended = false;
+  let playing = false;
+  let current = null;
+  let wake = null;
+  const ready = new Map();
+
+  const state = () => ({ speaking: !ended, paused, index: Math.min(index, parts.length), total: parts.length });
+  const emit = () => { try { onChange?.(state()); } catch { /* the bar is advisory */ } };
+  const take = (i) => {
+    if (!ready.has(i)) ready.set(i, Promise.resolve().then(() => prepare(parts[i])).catch(() => null));
+    return ready.get(i);
+  };
+  const end = () => {
+    if (ended) return;
+    ended = true;
+    current = null;
+    emit();
+    try { onEnd?.(); } catch { /* ignore */ }
+  };
+
+  async function pump() {
+    if (playing || paused || ended) return;
+    if (index >= parts.length) { if (done) end(); return; }
+    playing = true;
+    const i = index;
+    const h = await take(i);
+    if (i + 1 < parts.length) take(i + 1);           // fetch the next part while this one plays
+    ready.delete(i);
+    while (paused && !ended) await new Promise((r) => { wake = r; });
+    if (ended) { h?.stop?.(); playing = false; return; }
+    current = h;
+    if (h) { try { await h.play(); } catch { /* skip a part that can't play */ } }
+    current = null;
+    playing = false;
+    if (ended) return;
+    index = i + 1;
+    emit();
+    pump();
+  }
+
+  return {
+    /** The reply so far; `finished` once it is complete. */
+    feed(t, finished = false) {
+      if (ended) return;
+      t = t || "";
+      if (!t.startsWith(text.slice(0, next))) {
+        // The reply was rewritten (a progress line folded into the activity
+        // timeline): carry on from where the old and new text part ways.
+        let k = 0;
+        const lim = Math.min(next, t.length);
+        while (k < lim && t[k] === text[k]) k++;
+        next = k;
+      }
+      text = t;
+      const r = speechParts(text, next, finished);
+      next = r.next;
+      parts.push(...r.parts);
+      if (finished) done = true;
+      emit();
+      pump();
+    },
+    pause() {
+      if (ended || paused) return;
+      paused = true;
+      current?.pause?.();
+      emit();
+    },
+    resume() {
+      if (ended || !paused) return;
+      paused = false;
+      if (current) current.resume?.();
+      if (wake) { const w = wake; wake = null; w(); }
+      emit();
+      pump();
+    },
+    stop() {
+      if (ended) return;
+      const h = current;
+      for (const p of ready.values()) p.then((x) => x?.stop?.()).catch(() => {});
+      ready.clear();
+      end();
+      h?.stop?.();
+      if (wake) { const w = wake; wake = null; w(); }
+    },
+    get state() { return state(); },
+  };
+}
+
+async function serverPart(text) {
+  const r = await fetch("/api/voice/tts", {
+    method: "POST", headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ text }),
+  });
+  if (!r.ok) throw new Error("tts failed");
+  const url = URL.createObjectURL(await r.blob());
+  const audio = new Audio(url);
+  let finish;
+  const over = new Promise((res) => { finish = res; });
+  const done = () => { URL.revokeObjectURL(url); finish(); };
+  audio.onended = done;
+  audio.onerror = done;
+  return {
+    play: () => { audio.play().catch(done); return over; },
+    pause: () => audio.pause(),
+    resume: () => { audio.play().catch(done); },
+    stop: () => { audio.pause(); done(); },
+  };
+}
+
+function browserPart(text) {
+  const synth = window.speechSynthesis;
+  return {
+    play: () => new Promise((res) => {
+      const u = new SpeechSynthesisUtterance(text);
+      u.rate = 1.02;
+      u.onend = () => res();
+      u.onerror = () => res();
+      synth.speak(u);
+    }),
+    pause: () => synth.pause(),
+    resume: () => synth.resume(),
+    stop: () => synth.cancel(),
+  };
+}
+
+/** Start reading a reply as it streams (stops anything else being read). Feed it with reader.feed(). */
+export function readReplyAloud({ onChange } = {}) {
+  stopSpeaking();
+  const r = createStreamReader({
+    prepare: async (part) => {
+      const engine = await speechEngine();
+      if (engine === "server") {
+        try { return await serverPart(part); } catch { /* fall back to the browser voice */ }
+      }
+      return browserTtsSupported() ? browserPart(part) : null;
+    },
+    onChange,
+    onEnd: () => { if (reader === r) reader = null; },
+  });
+  reader = r;
+  return r;
 }

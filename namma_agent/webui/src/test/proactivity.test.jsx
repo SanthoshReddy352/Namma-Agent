@@ -5,6 +5,13 @@ import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 
 const NOW = Date.now() / 1000;
+const BRIEF_BODY = [
+  "📅 Today", "- 10:00–10:30 Standup", "- 15:00–17:30 Movie (City Cinemas, MG Road)",
+  "🚗 Leave by 14:20 for Movie (15:00, City Cinemas) — about 30 min by road.",
+  "✅ Tasks", "- #1 ↩️ Follow up: info@example.com: (no subject) · overdue", "- #2 Renew passport · due today",
+  "💳 Bills due", "- Airtel: bill · ₹1,299 · due Thu 17 Dec",
+  "🌦 Sunny",
+].join("\n");
 const TASKS = [
   { id: 1, title: "Reply to Ravi", kind: "draft", status: "waiting", draft: "Sounds good",
     action: { tool: "gmail_send", args: {} } },
@@ -34,14 +41,14 @@ vi.mock("../api.js", async (orig) => ({
   saveProactivity: vi.fn(async () => ({ ok: false, errors: ["quiet hours need start and end as HH:MM"] })),
   sendBriefNow: vi.fn(async () => ({ ok: true })),
   fetchLatestBrief: vi.fn(async () => ({ brief: {
-    id: "b1", source: "brief", title: "☀️ Morning brief", created_at: NOW - 600,
-    body: "📅 Today\n- 10:00 Standup\n💳 Bills due\n- Airtel: bill · ₹1,299 · due Thu 17 Dec\n🌦 Sunny" } })),
+    id: "b1", source: "brief", title: "Morning brief — Thu 17 Dec", created_at: NOW - 600,
+    body: BRIEF_BODY } })),
 }));
 
 const api = await import("../api.js");
 const { default: TasksView, groupTasks, dueText } = await import("../views/TasksView.jsx");
 const { ProactivityTab } = await import("../components/settings/ProactivityTab.jsx");
-const { default: BriefCard, briefIsFresh } = await import("../components/BriefCard.jsx");
+const { default: BriefCard, briefIsFresh, parseBrief, splitItem, briefSummary } = await import("../components/BriefCard.jsx");
 
 describe("Tasks view", () => {
   it("groups tasks by what they need from you", () => {
@@ -88,13 +95,20 @@ describe("Settings → Proactivity", () => {
 });
 
 describe("Brief card", () => {
-  it("shows a fresh brief, counts expanding as opened, and stays dismissed", async () => {
+  it("lays the brief out in sections, counts expanding as opened, and stays dismissed", async () => {
     localStorage.clear();
     const { unmount } = render(<BriefCard />);
-    expect(await screen.findByText("☀️ Morning brief")).toBeTruthy();
-    expect(screen.queryByText("🌦 Sunny")).toBeNull();                 // first four lines only
-    fireEvent.click(screen.getByRole("button", { name: /Show all 5 lines/ }));
-    expect(screen.getByText("🌦 Sunny")).toBeTruthy();
+    expect(await screen.findByText("Morning brief")).toBeTruthy();
+    expect(screen.getByText("Thu 17 Dec")).toBeTruthy();                // the date apart from the title
+    expect(screen.getByRole("heading", { name: /Today/ })).toBeTruthy();
+    expect(screen.getByText("10:00–10:30")).toBeTruthy();               // the time in its own column
+    expect(screen.getByText("Standup")).toBeTruthy();
+    expect(screen.queryByText(/^- /)).toBeNull();                        // no raw "- " bullets
+    expect(screen.queryByText("Sunny")).toBeNull();                      // collapsed: the top sections only
+    fireEvent.click(screen.getByRole("button", { name: /Show the full brief/ }));
+    expect(screen.getByText("Sunny")).toBeTruthy();
+    expect(screen.getByText("overdue").className).toMatch(/danger/);    // due states as chips
+    expect(screen.getByText("₹1,299")).toBeTruthy();
     expect(api.nudgeFeedback).toHaveBeenCalledWith("b1", "opened");
     fireEvent.click(screen.getByRole("button", { name: "Dismiss the brief" }));
     expect(screen.queryByTestId("brief-card")).toBeNull();
@@ -102,6 +116,21 @@ describe("Brief card", () => {
     render(<BriefCard />);
     await waitFor(() => expect(api.fetchLatestBrief).toHaveBeenCalledTimes(2));
     expect(screen.queryByTestId("brief-card")).toBeNull();
+  });
+
+  it("parses the brief's lines into sections, items and notes", () => {
+    const s = parseBrief(BRIEF_BODY);
+    expect(s.map((x) => x.heading)).toEqual(["Today", "Leave by 14:20 for Movie (15:00, City Cinemas) — about 30 min by road.",
+                                             "Tasks", "Bills due", "Sunny"]);
+    expect(s[0].icon).toBe("📅");
+    expect(s[0].items).toEqual(["10:00–10:30 Standup", "15:00–17:30 Movie (City Cinemas, MG Road)"]);
+    expect(s[1].items).toEqual([]);                                      // a note
+    // markdown-style headings and bullets read the same
+    expect(parseBrief("### 📬 Mail\n* Ravi: Lunch?")).toEqual([{ icon: "📬", heading: "Mail", items: ["Ravi: Lunch?"] }]);
+    expect(splitItem("#1 ↩️ Follow up: x · overdue")).toEqual({ time: "", id: "1", main: "↩️ Follow up: x", meta: ["overdue"] });
+    expect(splitItem("all day · Holiday")).toMatchObject({ time: "all day", main: "Holiday" });
+    expect(briefSummary(BRIEF_BODY)).toBe("Today 2 · Tasks 2 · Bills due 1");
+    expect(briefSummary("Nothing needs you right now.")).toBe("Nothing needs you right now.");
   });
 
   it("ignores a stale brief", () => {

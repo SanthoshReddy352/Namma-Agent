@@ -99,7 +99,9 @@ function request(url, { method = "GET", token, body, timeout = 3000 } = {}) {
 // ── the supervisor ──────────────────────────────────────────────────────────
 
 class Backend {
-  constructor({ python, appRoot, bundled, dataRoot, logDir, env = {}, onExit }) {
+  // command: "serve" (the engine) or "hands" (26.11: Doom's local hands for a hosted brain).
+  constructor({ python, appRoot, bundled, dataRoot, logDir, env = {}, onExit, command = "serve" }) {
+    this.command = command === "hands" ? "hands" : "serve";
     this.python = python;
     this.appRoot = appRoot;
     this.bundled = bundled;
@@ -160,8 +162,8 @@ class Backend {
       ...(this.bundled ? { NAMMA_NO_REEXEC: "1", PYTHONNOUSERSITE: "1" } : {}),
       ...this.extraEnv,
     };
-    this._log(`\n===== ${new Date().toISOString()} starting backend on ${this.url} (${this.python}) =====\n`);
-    const args = ["-m", "namma_agent", "serve", "--host", "127.0.0.1", "--port", String(port)];
+    this._log(`\n===== ${new Date().toISOString()} starting ${this.command === "hands" ? "Doom's hands" : "backend"} on ${this.url} (${this.python}) =====\n`);
+    const args = ["-m", "namma_agent", this.command, "--host", "127.0.0.1", "--port", String(port)];
     this.proc = spawn(this.python, args, {
       cwd: this.dataRoot,   // relative paths (logs/) land in the user's data, not the install dir
       env,

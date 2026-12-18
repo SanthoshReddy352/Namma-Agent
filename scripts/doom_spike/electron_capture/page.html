@@ -1,0 +1,32 @@
+<!doctype html><meta charset="utf-8"><body><video id="v" muted></video><script>
+const pct = (xs, p) => { const s = [...xs].sort((a, b) => a - b); return +s[Math.min(s.length - 1, Math.floor(s.length * p))].toFixed(1); };
+window.bench.onStart(async ({ n, points }) => {
+  const t0 = performance.now();
+  const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: false });
+  const v = document.getElementById("v"); v.srcObject = stream; await v.play();
+  await new Promise((r) => { const f = () => (v.videoWidth ? r() : requestAnimationFrame(f)); f(); });
+  const firstFrame = performance.now() - t0;
+  window.bench.streaming();
+  const W = v.videoWidth, H = v.videoHeight, s = Math.min(1, 1366 / Math.max(W, H));
+  // pixel check at full resolution
+  await new Promise((r) => setTimeout(r, 300));
+  const full = new OffscreenCanvas(W, H), fc = full.getContext("2d", { willReadFrequently: true });
+  fc.drawImage(v, 0, 0);
+  const px = {}; for (const [k, [x, y]] of Object.entries(points)) px[k] = Array.from(fc.getImageData(x, y, 1, 1).data.slice(0, 3));
+  const c = new OffscreenCanvas(Math.round(W * s), Math.round(H * s)), cc = c.getContext("2d");
+  const total = [], sizes = []; let cpu0 = performance.now();
+  for (let i = 0; i < 5; i++) { cc.drawImage(v, 0, 0, c.width, c.height); await c.convertToBlob({ type: "image/jpeg", quality: 0.7 }); }
+  for (let i = 0; i < n; i++) {
+    const a = performance.now();
+    cc.drawImage(v, 0, 0, c.width, c.height);
+    const blob = await c.convertToBlob({ type: "image/jpeg", quality: 0.7 });
+    const buf = await blob.arrayBuffer();
+    total.push(performance.now() - a); sizes.push(buf.byteLength);
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  stream.getTracks().forEach((t) => t.stop());
+  window.bench.done({ frames: n, size: [W, H], first_frame_ms: +firstFrame.toFixed(1),
+    to_jpeg_p50_ms: pct(total, .5), to_jpeg_p95_ms: pct(total, .95),
+    jpeg_kb_p50: +(pct(sizes, .5) / 1024).toFixed(1), electron_pixels: px });
+});
+</script>

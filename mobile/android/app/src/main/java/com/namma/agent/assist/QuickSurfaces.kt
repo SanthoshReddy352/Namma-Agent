@@ -118,7 +118,7 @@ object QuickSurfaces {
         val bubbleIntent = PendingIntent.getActivity(ctx, 4, Intent(ctx, QuickAskActivity::class.java),
             PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = Notification.Builder(ctx, BUBBLE_CHANNEL)
-            .setSmallIcon(R.drawable.ic_stat_namma)
+            .setSmallIcon(com.namma.agent.work.NudgeAlerts.SMALL_ICON).setColor(com.namma.agent.work.NudgeAlerts.accent(ctx))
             .setContentTitle(name).setContentText(ctx.getString(R.string.quick_ask_bubble_text))
             .setShortcutId(BUBBLE_SHORTCUT).addPerson(person)
             .setStyle(Notification.MessagingStyle(person).addMessage(ctx.getString(R.string.quick_ask_bubble_text), System.currentTimeMillis(), person))

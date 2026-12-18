@@ -161,7 +161,9 @@ def attach(messages: list[dict], roots: Iterable[Path]) -> int:
 # …" and went to OCR and shell commands to guess what was on the screen.
 IMAGE_TOOLS = {"take_screenshot", "android_screenshot",  # 21.7: the phone over ADB too
                "phone_screen_shot",                       # 21.5: hands mode's picture of the screen
-               "desktop_screenshot", "desktop_point"}     # desktop use: a window, and after acting
+               "desktop_screenshot", "desktop_point",     # desktop use: a window, and after acting
+               "screen_look", "desktop_ui_act",           # 26.4: Doom's look (RAM, by reference)
+               "doom_look", "doom_do"}                     # 26.7: the Doom loop's tools
 TOOL_IMAGES_KEPT = 2           # newest tool pictures sent; older ones become text only
 TOOL_IMAGE_NOTE = ("[The screenshot is attached: look at it directly to answer. "
                    "Don't run OCR or shell commands to read it.]")
@@ -174,6 +176,10 @@ def tool_image(name: str, ok: bool, data) -> Optional[dict]:
     for any other tool, a failed call, or an unreadable file."""
     if not ok or name not in IMAGE_TOOLS or not isinstance(data, dict):
         return None
+    if data.get("look"):            # Doom's look: the picture is in RAM, never in a file
+        from namma_agent.core import screen_feed
+        pic = screen_feed.image_for(str(data["look"]))
+        return {"media_type": pic["media_type"], "data": pic["data"], "path": ""} if pic else None
     path = str(data.get("path") or "")
     if not path or not is_image_path(path):
         return None

@@ -12,6 +12,7 @@ import json
 import re
 import threading
 import time
+from email.utils import parsedate_to_datetime
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Optional
 
@@ -222,6 +223,26 @@ def _hm(iso: str) -> str:
         return ""
 
 
+def _clip(text: Any, n: int) -> str:
+    """``text`` cut to ``n`` characters at a word break, with an ellipsis."""
+    s = " ".join(str(text or "").split())
+    if len(s) <= n:
+        return s
+    cut = s[: n - 1]
+    space = cut.rfind(" ")
+    if space > n // 2:
+        cut = cut[:space]
+    return cut.rstrip(" ,;:-–—(") + "…"
+
+
+def _mail_day(date: Any) -> str:
+    """A mail ``Date`` header ("Fri, 11 Dec 2026 15:11:15 +0530") as "Fri 11 Dec"."""
+    try:
+        return parsedate_to_datetime(str(date)).strftime("%a %d %b")
+    except (TypeError, ValueError, IndexError):
+        return str(date or "").strip()
+
+
 def build_brief(slot: str, now: datetime, *, events: list, mail: Optional[list],
                 tasks: list, weather: str = "", held: Optional[list] = None,
                 bills: Optional[list] = None, commute: str = "") -> tuple[str, str]:
@@ -234,7 +255,7 @@ def build_brief(slot: str, now: datetime, *, events: list, mail: Optional[list],
         for e in events[:8]:
             start, end = _hm(e.get("start", "")), _hm(e.get("end", ""))
             span = f"{start}–{end} " if start and end else (f"{start} " if start else "all day · ")
-            loc = f" ({e['location'][:60]})" if e.get("location") else ""
+            loc = f" ({_clip(e['location'], 60)})" if e.get("location") else ""
             out.append(f"- {span}{e.get('summary') or '(busy)'}{loc}")
     elif events is not None:
         out.append(f"📅 {when}: nothing on your calendar.")
@@ -244,7 +265,7 @@ def build_brief(slot: str, now: datetime, *, events: list, mail: Optional[list],
         out.append(f"📬 Mail — {len(mail)} unread in Primary")
         for m in mail[:5]:
             sender = re.sub(r"\s*<[^>]+>", "", str(m.get("from") or "")).strip('" ') or "?"
-            out.append(f"- {sender[:40]}: {str(m.get('subject') or '')[:80]}")
+            out.append(f"- {_clip(sender, 40)}: {_clip(m.get('subject') or '(no subject)', 80)}")
     open_tasks = [t for t in tasks if t.get("kind") in ("task", "follow_up", "draft")]
     commitments = [t for t in tasks if t.get("kind") == "commitment"]
     if open_tasks:
@@ -257,13 +278,13 @@ def build_brief(slot: str, now: datetime, *, events: list, mail: Optional[list],
                        else " · due today" if t["due_at"] <= end_of_day
                        else " · due " + datetime.fromtimestamp(t["due_at"]).strftime("%a %d %b"))
             lead = {"draft": "✍️ Draft waiting: ", "follow_up": "↩️ Follow up: "}.get(t["kind"], "")
-            out.append(f"- #{t['id']} {lead}{t['title'][:90]}{due}")
+            out.append(f"- #{t['id']} {lead}{_clip(t['title'], 90)}{due}")
     if commitments:
         out.append("🤝 Commitments")
         for t in commitments[:6]:
             due = (" · due " + datetime.fromtimestamp(t["due_at"]).strftime("%a %d %b")) if t.get("due_at") else ""
             arrow = f"You → {t.get('who') or '?'}" if t.get("direction") == "mine" else f"{t.get('who') or '?'} → you"
-            out.append(f"- {arrow}: {t['title'][:90]}{due}")
+            out.append(f"- {arrow}: {_clip(t['title'], 90)}{due}")
     if bills:
         out.append("💳 Bills due")
         t = now.timestamp()
@@ -271,14 +292,15 @@ def build_brief(slot: str, now: datetime, *, events: list, mail: Optional[list],
             when = ("overdue" if b["due_at"] < t
                     else "due " + datetime.fromtimestamp(b["due_at"]).strftime("%a %d %b"))
             amount = f" · {b['amount']}" if b.get("amount") else ""
-            out.append(f"- {b['from']}: {b['subject'][:60]}{amount} · {when}")
+            out.append(f"- {b['from']}: {_clip(b['subject'], 60)}{amount} · {when}")
     if weather:
         out.append(f"🌦 {weather.strip()[:200]}")
     if held:
         out.append(f"🔔 Held for you ({len(held)})")
         for n in held[:10]:
             first = (str(n.get("body") or "").strip().splitlines() or [""])[0]
-            out.append(f"- {str(n.get('title') or n.get('source'))[:50]}: {first[:120]}")
+            head = _clip(n.get("title") or n.get("source"), 50).rstrip(" :")
+            out.append(f"- {head}: {_clip(first, 120)}" if first else f"- {head}")
         if len(held) > 10:
             out.append(f"- …and {len(held) - 10} more in Settings → Proactivity")
     if not out:
@@ -314,17 +336,20 @@ def scan_follow_ups(db: Any, submit: Callable[[Candidate], dict], threads: list[
             continue
         to = str(th.get("to") or "")
         addr = (re.search(r"<([^>]+)>", to) or re.match(r"(.*)", to)).group(1).strip()
-        subject = str(th.get("subject") or "")
+        subject = str(th.get("subject") or "").strip()
+        shown = _clip(subject, 80) or "(no subject)"
+        since = _mail_day(th.get("date", ""))
         draft = follow_up_draft(th)
-        task = db.add_task(f"{to[:60]}: {subject[:80]}", detail=f"No reply since {th.get('date', '')}.",
+        who = re.sub(r"\s*<[^>]+>", "", to).strip('" ') or addr
+        task = db.add_task(f"{_clip(who, 60)}: {shown}", detail=f"No reply since {since}.",
                            kind="follow_up", status="proposed", source="follow_up",
                            source_ref=tid, who=to[:120], draft=draft, category="follow_up",
                            action={"tool": "gmail_send", "args": {
                                "to": addr, "subject": subject if subject.lower().startswith("re:")
                                else f"Re: {subject}", "body": draft}})
         submit(Candidate(source="follow_up", category="follow_up",
-                         title=f"No reply: {subject[:60]}",
-                         body=f"{to} hasn't replied since {th.get('date', '')}. A nudge is drafted in Tasks.",
+                         title=f"No reply: {_clip(shown, 60)}",
+                         body=f"{who} hasn't replied since {since}. A nudge is drafted in Tasks.",
                          urgency=0.4, relevance=0.7, confidence=0.8, icon="↩️",
                          why="A thread you started has had no reply", dedupe=f"follow_up:{tid}",
                          task_id=task["id"]))

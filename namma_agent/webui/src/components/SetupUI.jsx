@@ -401,7 +401,7 @@ export function SkillsMarketplace({ onInstalled }) {
     setBusy(u); setPreview(null);
     const r = await previewSkill(u);
     setBusy("");
-    setPreview(r || { ok: false, url: u, errors: ["No response."] });
+    setPreview(r || { ok: false, url: u, errors: ["GitHub didn't answer in time — check your connection and try again."] });
   }
   const shown = (idx?.skills || []).filter((s) => !q || `${s.name} ${s.title} ${s.description} ${s.category}`.toLowerCase().includes(q.toLowerCase()));
   return (

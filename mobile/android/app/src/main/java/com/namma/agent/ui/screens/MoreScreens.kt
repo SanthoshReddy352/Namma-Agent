@@ -368,7 +368,9 @@ fun InboxScreen(nav: Nav) {
                                 Text(relativeTime((n.l("created") * 1000)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Spacer(Modifier.size(6.dp))
-                            com.namma.agent.ui.components.Markdown(n.s("body"))
+                            // A brief's plain lines as sections; other messages are markdown.
+                            if (n.s("kind") == "brief") com.namma.agent.ui.components.BriefBody(n.s("body"))
+                            else com.namma.agent.ui.components.Markdown(n.s("body"))
                             val meta = com.namma.agent.data.nudgeMeta(n)
                             if (meta != null) {
                                 if (meta.why.isNotBlank()) Text("Why: ${meta.why}", style = MaterialTheme.typography.labelSmall,

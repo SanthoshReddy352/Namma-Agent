@@ -9,7 +9,10 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.media.AudioManager
 import android.os.Build
+import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import com.namma.agent.R
 import com.namma.agent.NammaApplication
 import com.namma.agent.data.Api
 import com.namma.agent.data.Nudges
@@ -25,6 +28,16 @@ import kotlinx.coroutines.launch
  * buttons under a nudge.
  */
 object NudgeAlerts {
+    /** Every notification's small icon: the app's logo (the bust) as a white mask. */
+    val SMALL_ICON = R.drawable.ic_stat_namma
+
+    /** The logo's ink blue, tinting the small icon and the app name in the shade. */
+    fun accent(ctx: Context): Int = ContextCompat.getColor(ctx, R.color.notification_accent)
+
+    /** A notification builder with the app's logo and colour: use it for every notification. */
+    fun builder(ctx: Context, channel: String): NotificationCompat.Builder =
+        NotificationCompat.Builder(ctx, channel).setSmallIcon(SMALL_ICON).setColor(accent(ctx))
+
     fun createChannels(ctx: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val nm = ctx.getSystemService(NotificationManager::class.java)

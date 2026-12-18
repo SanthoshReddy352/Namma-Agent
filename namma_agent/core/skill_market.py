@@ -17,9 +17,13 @@ Safety, because a skill is instructions the model will follow:
 """
 from __future__ import annotations
 
+import http.client
 import json
+import queue
 import re
 import shutil
+import socket
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -38,6 +42,13 @@ SOURCE_FILE = ".source.json"
 
 _cache: dict[str, tuple[float, dict]] = {}
 _CACHE_TTL = 600
+# Per-address connect budget, the whole fetch's budget, and how many files
+# download at once. GitHub's CDN answers on several IPs and one of them can be
+# unreachable from a given network: tried in turn, every file that hit it
+# stalled for the full socket timeout, so a 10-file skill took minutes.
+_CONNECT_TIMEOUT = 6
+_FETCH_DEADLINE = 60
+_WORKERS = 6
 
 
 class FetchError(RuntimeError):
@@ -51,6 +62,80 @@ def load_index() -> dict:
         return {"skills": []}
 
 
+def _race_connect(address, timeout=None, source_address=None, *_a, **_kw):
+    """``socket.create_connection``, but every resolved address is tried at
+    once and the first to connect wins (losers are closed). One blackholed CDN
+    IP then costs nothing instead of a full timeout per request."""
+    host, port = address
+    infos = socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM)
+    if len(infos) <= 1:
+        return socket.create_connection(address, timeout, source_address)
+    budget = min(timeout or _CONNECT_TIMEOUT, _CONNECT_TIMEOUT)
+    results: queue.Queue = queue.Queue()
+    lock = threading.Lock()
+    won = [False]
+
+    def attempt(info) -> None:
+        family, type_, proto, _canon, sockaddr = info
+        sock = None
+        try:
+            sock = socket.socket(family, type_, proto)
+            sock.settimeout(budget)
+            if source_address:
+                sock.bind(source_address)
+            sock.connect(sockaddr)
+        except OSError as exc:
+            if sock is not None:
+                sock.close()
+            results.put(exc)
+            return
+        with lock:
+            if won[0]:
+                sock.close()
+                return
+            won[0] = True
+        results.put(sock)
+
+    for info in infos:
+        threading.Thread(target=attempt, args=(info,), daemon=True).start()
+    last: Optional[BaseException] = None
+    for _ in infos:
+        try:
+            item = results.get(timeout=budget + 2)
+        except queue.Empty:
+            break
+        if isinstance(item, socket.socket):
+            item.settimeout(timeout)
+            return item
+        last = item
+    raise last or OSError(f"could not connect to {host}:{port}")
+
+
+class _RacingHTTPSConnection(http.client.HTTPSConnection):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._create_connection = _race_connect
+
+
+class _RacingHTTPSHandler(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(_RacingHTTPSConnection, req, context=self._context)
+
+
+_opener = urllib.request.build_opener(_RacingHTTPSHandler())
+
+
+def _time_left(deadline: Optional[float]) -> float:
+    """Seconds left before ``deadline`` (∞ without one); FetchError once spent."""
+    if deadline is None:
+        return float("inf")
+    left = deadline - time.monotonic()
+    if left <= 0:
+        raise FetchError(f"GitHub took longer than {_FETCH_DEADLINE} s to answer — "
+                         "check your connection and try again")
+    return left
+
+
 def _get(url: str, timeout: int = 15, limit: int = MAX_FILE) -> bytes:
     import os
     headers = dict(_UA)
@@ -59,7 +144,7 @@ def _get(url: str, timeout: int = 15, limit: int = MAX_FILE) -> bytes:
         headers["Authorization"] = f"Bearer {token}"
     try:
         req = urllib.request.Request(url, headers=headers)
-        with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310
+        with _opener.open(req, timeout=timeout) as resp:  # noqa: S310
             data = resp.read(limit + 1)
     except urllib.error.HTTPError as exc:
         if exc.code == 403 and "api.github.com" in url:
@@ -103,18 +188,19 @@ def _safe_rel(rel: str) -> str:
     return "/".join(parts)
 
 
-def _fetch_github_dir(src: dict) -> dict[str, bytes]:
-    files: dict[str, bytes] = {}
-    total = 0
+def _fetch_github_dir(src: dict, deadline: Optional[float] = None) -> dict[str, bytes]:
+    """List the folder via the contents API, then download its files in
+    parallel (they come from the raw CDN, not the rate-limited API)."""
     base = src["path"].strip("/")
+    wanted: list[tuple[str, str]] = []          # (relative path, download url)
 
     def walk(path: str, depth: int) -> None:
-        nonlocal total
         if depth > MAX_DEPTH:
             return
         api = (f"https://api.github.com/repos/{src['owner']}/{src['repo']}/contents/"
                f"{urllib.parse.quote(path)}?ref={urllib.parse.quote(src['ref'])}")
-        listing = json.loads(_get(api, limit=1024 * 1024).decode("utf-8"))
+        left = _time_left(deadline)
+        listing = json.loads(_get(api, timeout=min(15, left), limit=1024 * 1024).decode("utf-8"))
         if isinstance(listing, dict):          # the path is a single file
             listing = [listing]
         for item in listing:
@@ -123,27 +209,41 @@ def _fetch_github_dir(src: dict) -> dict[str, bytes]:
                 continue
             if item.get("type") != "file":
                 continue
-            if len(files) >= MAX_FILES:
+            if len(wanted) >= MAX_FILES:
                 raise FetchError(f"skill has more than {MAX_FILES} files")
             size = int(item.get("size") or 0)
             if size > MAX_FILE:
                 continue                          # skip big binaries (fonts, images)
             rel = _safe_rel(item["path"][len(base):] if item["path"].startswith(base) else item["name"])
-            data = _get(item["download_url"])
+            wanted.append((rel, item["download_url"]))
+
+    walk(base, 0)
+    if not wanted:
+        return {}
+
+    from concurrent.futures import ThreadPoolExecutor
+
+    def download(job: tuple[str, str]) -> tuple[str, bytes]:
+        rel, url = job
+        return rel, _get(url, timeout=min(15, _time_left(deadline)))
+
+    files: dict[str, bytes] = {}
+    total = 0
+    with ThreadPoolExecutor(max_workers=min(_WORKERS, len(wanted))) as pool:
+        for rel, data in pool.map(download, wanted):
             total += len(data)
             if total > MAX_TOTAL:
                 raise FetchError("skill is larger than 2 MB")
             files[rel] = data
-
-    walk(base, 0)
     return files
 
 
 def fetch(url: str) -> dict[str, bytes]:
     """All files of the skill at ``url`` (``{relative path: bytes}``)."""
     src = parse_source(url)
+    deadline = time.monotonic() + _FETCH_DEADLINE
     if src["kind"] == "github_dir":
-        files = _fetch_github_dir(src)
+        files = _fetch_github_dir(src, deadline)
     else:
         files = {"SKILL.md": _get(src["url"])}
     if "SKILL.md" not in files:
@@ -203,11 +303,15 @@ def analyse(files: dict[str, bytes], url: str, registry=None, existing: Optional
 
 
 def preview(url: str, registry=None, existing: Optional[set] = None) -> dict:
-    try:
-        files = fetch(url)
-    except FetchError as exc:
-        return {"ok": False, "url": url, "errors": [str(exc)], "warnings": []}
-    _cache[url] = (time.time(), files)
+    cached = _cache.get(url)
+    if cached and time.time() - cached[0] < _CACHE_TTL:
+        files = cached[1]                       # previewed moments ago: no refetch
+    else:
+        try:
+            files = fetch(url)
+        except FetchError as exc:
+            return {"ok": False, "url": url, "errors": [str(exc)], "warnings": []}
+        _cache[url] = (time.time(), files)
     return analyse(files, url, registry, existing)
 
 

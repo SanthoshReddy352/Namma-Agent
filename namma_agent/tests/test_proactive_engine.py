@@ -116,6 +116,36 @@ def test_follow_ups_are_proposed_once_with_a_draft():
     assert n["source"] == "follow_up" and n["task_id"] == t["id"] and n["why"]
 
 
+def test_follow_up_with_no_subject_reads_cleanly():
+    """A quiet thread with an empty subject and a raw Date header: no "No reply: :"
+    and no RFC 2822 timestamp in the task, the nudge or the brief."""
+    db = Database(":memory:")
+    att, sent = _attention(db)
+    threads = [{"thread_id": "t9", "to": "info@shop.example", "subject": "",
+                "date": "Fri, 11 Dec 2026 15:11:15 +0530"}]
+    assert pro.scan_follow_ups(db, att.submit, threads) == 1
+    t = db.find_task("follow_up", "t9")
+    assert t["title"] == "info@shop.example: (no subject)"
+    assert t["detail"] == "No reply since Fri 11 Dec."
+    n = db.list_nudges(limit=1)[0]
+    assert n["title"] == "No reply: (no subject)"
+    assert n["body"].startswith("info@shop.example hasn't replied since Fri 11 Dec.")
+    _, body = pro.build_brief("morning", NOW, events=[], mail=None, tasks=[t], held=[n])
+    assert ": :" not in body and "+0530" not in body
+    assert "- No reply: (no subject): info@shop.example hasn't replied since Fri 11 Dec." in body
+
+
+def test_brief_clips_long_text_at_a_word_with_an_ellipsis():
+    ev = {**_ev(15, 17, "Movie"), "location": "Grand Cinemas (Old Town), Some City, Long Multiplex Road, Old Town"}
+    _, body = pro.build_brief("morning", NOW, events=[ev], mail=None, tasks=[])
+    line = body.splitlines()[1]
+    assert line.endswith("Long Multiplex Road…)") or line.endswith("…)"), line
+    assert "Old T)" not in line and len(line) < 100
+    assert pro._clip("short", 10) == "short"
+    assert pro._clip("one two three four", 10) == "one two…"
+    assert pro._mail_day("not a date") == "not a date"
+
+
 # ── commitments ──────────────────────────────────────────────────────────────
 
 MAIL = [{"id": "m1", "from": "me", "to": "Ravi <ravi@x.com>", "subject": "Deck", "sent": True,

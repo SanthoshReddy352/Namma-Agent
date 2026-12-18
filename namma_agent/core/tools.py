@@ -57,6 +57,22 @@ class Tool:
     # covers one part of it per answer (desktop actions: one app); "" means this
     # call can't be covered (a send, a delete) and always asks.
     session_scope: Optional[Callable[[dict], str]] = None
+    # Owner's choice 2026-12-17: browser and desktop actions run on their own and ask
+    # only for a payment / a risky step. With this set, a destructive tool asks only
+    # when it returns True for the call. The static flag still keeps the tool from
+    # untrusted senders and sub-agents, and still counts for the taint check.
+    destructive_if: Optional[Callable[[dict], bool]] = None
+
+    def asks_for(self, args: dict) -> bool:
+        """Whether this call is the kind that needs the owner's yes."""
+        if not self.destructive:
+            return False
+        if self.destructive_if is None:
+            return True
+        try:
+            return bool(self.destructive_if(args if isinstance(args, dict) else {}))
+        except Exception:  # noqa: BLE001 — a broken check asks rather than runs
+            return True
 
     def unavailable_reason(self) -> str:
         if self.requires is None:

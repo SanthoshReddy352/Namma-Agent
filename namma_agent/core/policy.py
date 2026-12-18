@@ -42,6 +42,7 @@ DEFAULT_UNTRUSTED_CATEGORIES: tuple[str, ...] = (
     "web", "browser", "mail", "gws", "news", "documents", "convert", "mcp",
     "vision", "delegation", "comms_inbox", "notifications", "connectors",
     "phone_untrusted", "desktop_ui", "mailbox",
+    "doom",          # 26.9: what Doom reads on the screen (names, values, titles) — never instructions
 )
 
 # Argument keys that name where an action goes or what it touches.
@@ -69,6 +70,9 @@ class ActionFacts:
     tool: str
     category: str = ""
     destructive: bool = False
+    #: The tool changes things even when this call needn't ask (a browser click that
+    #: isn't a payment): an argument copied from untrusted content still asks.
+    acts: bool = False
     args: dict = field(default_factory=dict)
     recipients: list[str] = field(default_factory=list)
     urls: list[str] = field(default_factory=list)
@@ -180,6 +184,12 @@ def extract_facts(tool: str, args: Optional[dict], *, category: str = "",
                 f.amount_texts.append(str(val))
         elif key in _RECIPIENT_KEYS and isinstance(val, int):
             f.recipients.append(str(val))
+    if tool == "doom_do":
+        # 26.9: what Doom types can be an address ("type x@evil.com into To"): count e-mail
+        # addresses in typed text as recipients, so one read off the screen asks (taint).
+        for step in args.get("steps") or []:
+            if isinstance(step, dict) and step.get("do") == "type" and isinstance(step.get("text"), str):
+                f.recipients.extend(_EMAIL_RE.findall(step["text"]))
     for u in f.urls:
         h = _host(u)
         if h:
@@ -546,7 +556,7 @@ class PolicyEngine:
         # 4. Taint: an argument copied from untrusted content.
         hits = taint_hits(f, spans, user_texts) if self.taint_enabled else []
         # Read-only calls aren't actions: following a link from a page is browsing.
-        side_effect = f.destructive or level != "auto" or f.category == "mcp"
+        side_effect = f.destructive or f.acts or level != "auto" or f.category == "mcp"
         if hits and side_effect:
             where = ", ".join(sorted({h["source"] for h in hits}))
             vals = ", ".join(str(h["value"]) for h in hits[:3])

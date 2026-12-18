@@ -26,3 +26,8 @@ test("the tooltip shows a listening marker only while the mic is open", () => {
   assert.match(trayTooltip("N", { state: "paused", phrase: "Hey N" }), /paused/);
   assert.strictEqual(trayTooltip("N", { state: "off" }), "N");
 });
+
+test("26.8: Doom's open microphone shows in the tooltip", () => {
+  assert.strictEqual(trayTooltip("N", { state: "off" }, true), "N · Doom is listening");
+  assert.match(trayTooltip("N", { state: "listening", phrase: "Hey N" }, false), /Hey N/);
+});

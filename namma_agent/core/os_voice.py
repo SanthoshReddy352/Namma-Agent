@@ -49,7 +49,8 @@ def _powershell() -> Optional[str]:
     return shutil.which("powershell") or shutil.which("powershell.exe")
 
 
-def _run_ps(script: str, env_extra: dict, timeout: int = _TIMEOUT_S) -> subprocess.CompletedProcess:
+def _run_ps(script: str, env_extra: dict, timeout: int = _TIMEOUT_S,
+            stdin_text: Optional[str] = None) -> subprocess.CompletedProcess:
     exe = _powershell()
     if not exe:
         raise VoiceError("Windows PowerShell was not found, so the system speech engine can't run.")
@@ -60,7 +61,7 @@ def _run_ps(script: str, env_extra: dict, timeout: int = _TIMEOUT_S) -> subproce
     return subprocess.run(
         [exe, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script],
         capture_output=True, text=True, encoding="utf-8", errors="replace",
-        timeout=timeout, env=env, **kwargs)
+        timeout=timeout, env=env, input=stdin_text if stdin_text is not None else None, **kwargs)
 
 
 _PS_PRELUDE = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; Add-Type -AssemblyName System.Speech; "
@@ -94,7 +95,9 @@ _PS_STT = _PS_PRELUDE + (
     "if (-not $ri) { $ri = $recs[0] }; "
     "$e = New-Object System.Speech.Recognition.SpeechRecognitionEngine($ri); "
     "$e.LoadGrammar((New-Object System.Speech.Recognition.DictationGrammar)); "
-    "$e.SetInputToWaveFile($env:NAMMA_STT_IN); "
+    "$b64 = [Console]::In.ReadToEnd(); "
+    "$ms = New-Object System.IO.MemoryStream(,[Convert]::FromBase64String($b64.Trim())); "
+    "$e.SetInputToWaveStream($ms); "
     "$out = New-Object System.Collections.Generic.List[string]; $prev = -1; "
     "while ($true) { "
     "  try { $res = $e.Recognize() } catch { break }; "
@@ -286,17 +289,15 @@ def transcribe(wav: bytes, engine: str = "auto", language: str = "") -> dict:
 
 
 def _transcribe_sapi(wav: bytes, language: str = "") -> str:
-    with tempfile.TemporaryDirectory(prefix="namma-stt-") as tmp:
-        src = os.path.join(tmp, "in.wav")
-        with open(src, "wb") as fh:
-            fh.write(wav)
-        cp = _run_ps(_PS_STT, {"NAMMA_STT_IN": src, "NAMMA_STT_LANG": language or ""})
-        if cp.returncode == 3:
-            raise VoiceError("Windows has no speech recognizer installed. Add one in Settings → Time & language → Speech.")
-        if cp.returncode != 0:
-            logger.warning("[voice] SAPI dictation failed: %s", (cp.stderr or "")[:300])
-            raise VoiceError("Windows dictation couldn't process that recording.")
-        return " ".join((cp.stdout or "").split())
+    # 26.10: the recording goes to the recognizer through a pipe, never a file on disk.
+    import base64
+    cp = _run_ps(_PS_STT, {"NAMMA_STT_LANG": language or ""}, stdin_text=base64.b64encode(wav).decode("ascii"))
+    if cp.returncode == 3:
+        raise VoiceError("Windows has no speech recognizer installed. Add one in Settings → Time & language → Speech.")
+    if cp.returncode != 0:
+        logger.warning("[voice] SAPI dictation failed: %s", (cp.stderr or "")[:300])
+        raise VoiceError("Windows dictation couldn't process that recording.")
+    return " ".join((cp.stdout or "").split())
 
 
 def _transcribe_cloud(wav: bytes) -> str:

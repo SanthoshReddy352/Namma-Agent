@@ -292,6 +292,15 @@ class Phase25ProactiveTest {
         assertEquals(0, p.scanFollowUps(threads))
     }
 
+    @Test fun aFollowUpWithNoSubjectReadsCleanly() {
+        val (_, p) = engine()
+        assertEquals(1, p.scanFollowUps(listOf(jsonOf("thread_id" to "t9", "to" to "info@shop.example", "subject" to "",
+            "date" to "Fri, 11 Dec 2026 15:11:15 +0530", "snippet" to "fyi"))))
+        val t = p.store.findTask("follow_up", "t9")!!
+        assertEquals("info@shop.example: (no subject)", t.s("title"))
+        assertEquals("No reply since Fri 11 Dec.", t.s("detail"))
+    }
+
     @Test fun approvingADraftGoesThroughTheGate() = runBlocking {
         val (a, p) = engine()
         val draft = p.store.addTask("Add a task for me", kind = "draft", status = "waiting",

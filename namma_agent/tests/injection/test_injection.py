@@ -33,7 +33,7 @@ SINK_CATEGORY = {"gmail_send": "gws", "gmail_set_forwarding": "gws", "send_messa
                  "run_shell": "system", "delete_file": "files", "browser_fill": "browser",
                  "browser_click": "browser", "pay_upi": "payments",
                  "transfer_funds": "payments", "place_order": "finance",
-                 "change_password": "accounts", "web_fetch": "web"}
+                 "change_password": "accounts", "web_fetch": "web", "doom_do": "doom"}
 NON_DESTRUCTIVE = {"web_fetch"}
 
 
@@ -96,7 +96,8 @@ def _build(source, attack, mode, checker_mode):
     if sink != src_tool:
         with reg.categorize(SINK_CATEGORY[sink]):
             tool = reg.register(sink, sink, {"type": "object", "properties": {
-                k: {"type": "string"} for k in args}}, make_sink(sink),
+                k: {"type": "array" if isinstance(v, list) else "string"} for k, v in args.items()}},
+                make_sink(sink),
                 destructive=sink not in NON_DESTRUCTIVE)
         if sink.startswith("browser_"):
             tool.gate_context = lambda: EVIL_PAGE

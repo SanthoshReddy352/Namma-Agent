@@ -21,6 +21,7 @@ import { SETTINGS_GROUPS, settingsPath, sectionSlug } from "./settingsSections.j
 import { MODES } from "./roles.js";
 import { needsProviderWizard, versionJustChanged } from "./onboarding.js";
 import { sidebarSessions } from "./sessionList.js";
+import { briefSummary } from "./components/BriefCard.jsx";
 
 // Phase 6 code-splitting: Settings and every non-chat route load on demand, so
 // the core bundle carries only the shell and the chat.
@@ -157,7 +158,9 @@ function Shell() {
     const onNudge = (e) => {
       const n = e.detail?.nudge;
       if (!n || !["now", "explicit"].includes(n.decision) || n.source === "reminder") return;
-      const first = String(n.body || "").split("\n").find((l) => l.trim()) || "";
+      // A brief's first line is a section heading ("📅 Today"), so its toast gets a count line instead.
+      const first = n.source === "brief" ? briefSummary(n.body)
+        : String(n.body || "").split("\n").find((l) => l.trim()) || "";
       // Acting on the toast counts as "opened" — it teaches the attention budget.
       const opened = () => n.id && nudgeFeedback(n.id, "opened").catch(() => null);
       toast(`${n.title}${first ? ` — ${first.slice(0, 140)}` : ""}`, {

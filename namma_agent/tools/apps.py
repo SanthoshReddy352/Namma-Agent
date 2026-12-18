@@ -85,6 +85,92 @@ def _open_linux(target: str) -> ToolResult:
     return ToolResult(ok=False, content="", error=f"could not find an app called {target!r}")
 
 
+# ── Windows: Start-menu apps (26.5) ──────────────────────────────────────────
+
+_start_apps: dict = {"at": 0.0, "rows": []}
+
+
+def _win_start_apps() -> list[dict]:
+    """Every Start-menu entry ({Name, AppID}), from Get-StartApps; cached 5 minutes."""
+    if time.time() - _start_apps["at"] < 300 and _start_apps["rows"]:
+        return _start_apps["rows"]
+    rows: list[dict] = []
+    try:
+        cp = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                             "Get-StartApps | ConvertTo-Json -Compress"],
+                            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20,
+                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        import json
+        data = json.loads(cp.stdout or "[]")
+        rows = [data] if isinstance(data, dict) else list(data or [])
+    except Exception:  # noqa: BLE001 — no PowerShell, a timeout: just no Start-menu match
+        rows = []
+    _start_apps.update(at=time.time(), rows=rows)
+    return rows
+
+
+def match_start_app(name: str, rows: list[dict]) -> dict | None:
+    """The best Start-menu entry for a name: exact (any case), then starts with, then contains;
+    the shortest name wins a tie ("Notepad" before "Notepad++ Settings")."""
+    want = " ".join(str(name or "").lower().split())
+    if not want:
+        return None
+    named = [r for r in rows if isinstance(r, dict) and r.get("Name") and r.get("AppID")]
+    for test in (lambda n: n == want, lambda n: n.startswith(want), lambda n: want in n):
+        hits = [r for r in named if test(" ".join(str(r["Name"]).lower().split()))]
+        if hits:
+            return min(hits, key=lambda r: len(str(r["Name"])))
+    return None
+
+
+def _start_menu_search(name: str) -> bool:
+    """Last resort: Win, type the name, Enter (real input, tagged). Types only once the Start
+    search is in front, so the keys never land in another app."""
+    try:
+        from namma_agent.core import desktop_screen as ds
+        from namma_agent.core import win_input as wi
+        if ds.available():
+            return False
+        ds.check_in_charge()
+        ds.driving()
+        wi.press("win")
+        time.sleep(0.8)
+        front = ds.app_of(wi.foreground()).lower()
+        if front not in ("searchhost", "startmenuexperiencehost", "searchapp", "shellexperiencehost"):
+            return False
+        wi.type_text(name[:80], target_root=wi.foreground())
+        time.sleep(0.9)
+        wi.press("enter")
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _open_windows(target: str) -> ToolResult:
+    expanded = os.path.expanduser(target)
+    if _looks_like_path_or_url(target):
+        os.startfile(expanded)  # type: ignore[attr-defined]
+        _tracker.record(target, target)
+        return ToolResult(ok=True, content=f"Opened {target}")
+    hit = match_start_app(target, _win_start_apps())
+    if hit:
+        subprocess.Popen(["explorer.exe", f"shell:AppsFolder\\{hit['AppID']}"],
+                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        _tracker.record(str(hit["Name"]), str(hit["AppID"]))
+        return ToolResult(ok=True, content=f"Opened {hit['Name']} (from the Start menu).",
+                          data={"app": hit["Name"], "app_id": hit["AppID"]})
+    try:
+        os.startfile(expanded)  # type: ignore[attr-defined]  — App Paths and PATH programs
+        _tracker.record(target, target)
+        return ToolResult(ok=True, content=f"Opened {target}")
+    except OSError:
+        pass
+    if _start_menu_search(target):
+        return ToolResult(ok=True, content=f"Searched the Start menu for {target!r} and pressed Enter. "
+                          "Look at the screen to check the right app opened.")
+    return ToolResult(ok=False, content="", error=f"There's no app called {target!r} in the Start menu.")
+
+
 def _open_app(args: dict) -> ToolResult:
     target = (args.get("target") or args.get("name") or args.get("app") or "").strip()
     if not target:
@@ -92,9 +178,7 @@ def _open_app(args: dict) -> ToolResult:
     system = platform.system()
     try:
         if system == "Windows":
-            os.startfile(os.path.expanduser(target))  # type: ignore[attr-defined]
-            _tracker.record(target, target)
-            return ToolResult(ok=True, content=f"Opened {target}")
+            return _open_windows(target)
         if system == "Darwin":
             if _looks_like_path_or_url(target):
                 subprocess.Popen(["open", target])

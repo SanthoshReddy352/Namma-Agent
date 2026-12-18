@@ -320,3 +320,67 @@ def test_service_toggle_persists(tmp_path):
     again = SkillStore(user_dir=tmp_path / "uskills",
                        disabled=merged["skills"]["disabled"])
     assert again.get("deep-research").enabled is False
+
+
+def test_approve_clears_the_draft_marker_on_disk(tmp_path):
+    """Approving a draft must survive a reload: enabling alone left the
+    `category: draft` / `draft` tag in SKILL.md, so it came back as a draft."""
+    store = SkillStore(user_dir=tmp_path)
+    store.create("proposed", "when to use", "# Body", category="draft",
+                 tags=["draft", "capture"])
+    store.set_enabled("proposed", False)
+    approved = store.approve("proposed")
+    assert approved.enabled and not approved.is_draft
+    assert approved.category == "general" and approved.tags == ["capture"]
+    again = SkillStore(user_dir=tmp_path, disabled=store.disabled_names())
+    assert again.get("proposed").is_draft is False
+    assert again.get("proposed").enabled is True
+    assert again.drafts() == []
+    assert "# Body" in again.get("proposed").body
+
+
+def _svc(tmp_path):
+    from namma_agent.core.memory import Database
+    from namma_agent.service import NammaAgentService
+    from namma_agent.tests.test_setup_mode import _Script
+    return NammaAgentService(config={"persona": "core", "conversation": {},
+                                     "skills": {"user_dir": str(tmp_path)}},
+                             provider=_Script([]), db=Database(":memory:"))
+
+
+def test_service_enabling_a_draft_approves_it_for_good(tmp_path):
+    """The Skills tab's Approve is toggle(enabled=true): after it, the skill is
+    no longer listed as a draft — now and when Settings is reopened."""
+    svc = _svc(tmp_path)
+    svc.skills.create("proposed", "when to use", "# Body", category="draft",
+                      tags=["draft", "consolidator"])
+    svc.set_skill_enabled("proposed", False)
+    r = svc.set_skill_enabled("proposed", True)
+    assert r["ok"] and r["enabled"] is True and r["draft"] is False
+    row = next(s for s in svc.skills_detail() if s["name"] == "proposed")
+    assert row["draft"] is False and row["enabled"] is True
+    # "Reopen Settings" after a restart: a fresh store from the saved config.
+    fresh = SkillStore(user_dir=tmp_path, disabled=svc.config["skills"]["disabled"])
+    assert fresh.get("proposed").is_draft is False and fresh.get("proposed").enabled
+
+
+def test_startup_heals_drafts_approved_before_the_fix(tmp_path):
+    """A draft the user enabled under the old Approve (enabled, still marked
+    draft) is finished off at startup instead of being asked about again."""
+    store = SkillStore(user_dir=tmp_path)
+    store.create("approved-earlier", "when", "# B", category="draft", tags=["draft"])
+    store.create("still-pending", "when", "# B", category="draft", tags=["draft"])
+    svc = _svc_with_disabled(tmp_path, ["still-pending"])
+    assert svc.skills.get("approved-earlier").is_draft is False
+    assert svc.skills.get("still-pending").is_draft is True
+    assert svc.skills.get("still-pending").enabled is False
+
+
+def _svc_with_disabled(tmp_path, disabled):
+    from namma_agent.core.memory import Database
+    from namma_agent.service import NammaAgentService
+    from namma_agent.tests.test_setup_mode import _Script
+    return NammaAgentService(config={"persona": "core", "conversation": {},
+                                     "skills": {"user_dir": str(tmp_path),
+                                                "disabled": disabled}},
+                             provider=_Script([]), db=Database(":memory:"))

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 import socket
 import time
 
@@ -403,7 +404,8 @@ def test_a_guarded_checkout_pays_records_and_registers_the_cancel_link(money, va
     assert page.fields["number"] == "4242424242424242" and page.fields["cvc"] == "123"
     assert page.unsaved == 1 and page.submitted == 1 and page.otp_code == "382910"
     blob = json.dumps(money.list()) + caplog.text + json.dumps(undo.open())
-    assert "123" not in blob.replace("1234567", "") and "382910" not in blob and "4242424242424242" not in blob
+    # The CVC as a number on its own: "123" also turns up inside today's Unix time (1,800,123,xxx).
+    assert not re.search(r"(?<!\d)123(?!\d)", blob) and "382910" not in blob and "4242424242424242" not in blob
     assert [u["label"] for u in undo.open()] == ["Cancel order 404-1234567 at amazon.in"]
 
 
@@ -498,7 +500,7 @@ def test_the_user_can_finish_the_banks_step_on_the_page_like_nods_takeover(money
     names = [n for n, _ in steps]
     assert names == ["fill", "cvc", "pay", "bank", "confirm", "done"]
     assert "You have control" in dict(steps)["bank"]
-    assert "123" not in json.dumps(steps).replace("1234567", "") and "4242424242424242" not in json.dumps(steps)
+    assert not re.search(r"(?<!\d)123(?!\d)", json.dumps(steps)) and "4242424242424242" not in json.dumps(steps)
     # nobody typed it and no message came: stopped as before, the row is "unknown"
     page = TakeoverPage(looks_before_done=10**6)
     with pytest.raises(CheckoutError, match="OTP page"):

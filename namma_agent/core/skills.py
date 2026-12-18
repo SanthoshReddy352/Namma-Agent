@@ -415,6 +415,37 @@ class SkillStore:
         skill.enabled = enabled
         return skill
 
+    def approve(self, name: str) -> Optional[Skill]:
+        """Accept a drafted skill: strip the draft marker from its SKILL.md
+        (``category: draft`` and the ``draft`` tag) and enable it.
+
+        The marker lives on disk, so enabling alone left an approved skill
+        looking like a proposal the next time the Skills tab loaded. Not a new
+        version — the content is unchanged, only its review status."""
+        skill = self.get(name)
+        if not skill:
+            return None
+        if skill.is_draft:
+            md_path = skill.directory / "SKILL.md"
+            content = md_path.read_text(encoding="utf-8", errors="replace")
+            fm, body = parse_frontmatter(content)
+            if str(fm.get("category") or "").strip().lower() == "draft":
+                fm["category"] = "general"
+
+            def _strip(tags):
+                return [t for t in tags if str(t).strip().lower() != "draft"]
+
+            if isinstance(fm.get("tags"), list):
+                fm["tags"] = _strip(fm["tags"])
+            meta = fm.get("metadata")
+            if isinstance(meta, dict) and isinstance(meta.get("hermes"), dict) \
+                    and isinstance(meta["hermes"].get("tags"), list):
+                meta["hermes"]["tags"] = _strip(meta["hermes"]["tags"])
+            front = yaml.safe_dump(fm, sort_keys=False, default_flow_style=False).strip()
+            md_path.write_text(f"---\n{front}\n---\n\n{body.strip()}\n", encoding="utf-8")
+            self.reload()
+        return self.set_enabled(skill.name, True)
+
     def disabled_names(self) -> list[str]:
         """The current disabled-set, sorted — what the caller persists to config."""
         return sorted(self._disabled)

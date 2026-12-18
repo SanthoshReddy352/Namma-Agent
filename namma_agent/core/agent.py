@@ -100,6 +100,11 @@ _CANCEL_POLL_S = 0.2
 _COMPACTION_TIMEOUT_S = 45.0
 
 
+def _doom_tools() -> tuple:
+    from namma_agent.core.doom import DOOM_TOOLS
+    return DOOM_TOOLS
+
+
 def _generate_bounded(provider: Provider, timeout: float, should_cancel=None, **kwargs):
     """:func:`_generate_once`, retried once without pictures when the request carried
     attached images and the model refused them (a model that can't take images)."""
@@ -706,7 +711,9 @@ _LIMIT_NOTES = ("I hit the tool-step limit before finishing.",)
 
 #: Tools whose results are bookkeeping or UI, never worth replaying next turn.
 _CARRY_SKIP = {"update_todos", "use_skill", "tool_search", "tool_describe", "ui_guide",
-               "request_secret", "ask_question", "delegate_task", "background_task"}
+               "request_secret", "ask_question", "delegate_task", "background_task",
+               # 26.10: what was on the screen is never saved for later turns (and it's stale).
+               "doom_look", "doom_do", "screen_look"}
 #: Most characters of saved tool results kept per turn (Phase 15.3).
 CARRY_TURN_MAX_CHARS = 200_000
 #: Default carry budget: this share of the model's context window (tokens), capped.
@@ -1320,8 +1327,12 @@ class Agent:
         # callable through tool_call. The sent list depends only on config and
         # scope, so it is identical on every request (prompt-cache friendly).
         from namma_agent.core import tool_search as _ts
-        tool_defs, deferred_defs = _ts.split_tools(
-            tool_defs, {"mode": "off"} if (setup_mode or room is not None) else self.tool_search_settings)
+        _ts_settings = {"mode": "off"} if (setup_mode or room is not None) else self.tool_search_settings
+        if any(d["name"] == "doom_do" for d in tool_defs):
+            # Phase 26.7: Doom's tools are always sent, never deferred behind tool_search.
+            _core = list(_ts_settings.get("core") or _ts.DEFAULT_CORE)
+            _ts_settings = {**_ts_settings, "core": _core + [n for n in _doom_tools() if n not in _core]}
+        tool_defs, deferred_defs = _ts.split_tools(tool_defs, _ts_settings)
         tool_defs, trimmed = self.registry.cap_definitions(
             tool_defs, int(self.max_tools_per_request or 0))
         if trimmed:
@@ -1454,7 +1465,15 @@ class Agent:
         # *visible* stream (stream_filter is None for them) but measure latency here.
         want_stream = on_token is not None
 
+        # After Stop, the provider's stream keeps running in its worker thread until it
+        # notices: its late tokens and thinking must not reach clients once the turn has
+        # ended (seen live: a stopped chat's "Thinking" card came back after "Stopped.").
+        def _stopped() -> bool:
+            return should_cancel is not None and should_cancel()
+
         def _provider_sink(text: str) -> None:
+            if _stopped():
+                return
             _stamp_ttft(text)
             if stream_filter is not None:
                 stream_filter(text)
@@ -1462,7 +1481,7 @@ class Agent:
         # Reasoning ("thinking") deltas — surfaced as their own events so the UI shows
         # a collapsible Thinking section, never mixed into the visible answer.
         def _provider_thinking(text: str) -> None:
-            if text:
+            if text and not _stopped():
                 if timing["thinking"] is None:
                     timing["thinking"] = time.monotonic() - t_start
                 emit("thinking", {"session_id": session_id, "text": text})
@@ -2248,9 +2267,11 @@ class Agent:
                 context_url = str(hook() or "")
             except Exception:  # noqa: BLE001 — the gate decides without it
                 context_url = ""
+        static = bool(getattr(tool, "destructive", False))
+        asks = tool.asks_for(args) if callable(getattr(tool, "asks_for", None)) else static
         facts = extract_facts(name, args, category=getattr(tool, "category", "") or "",
-                              destructive=bool(getattr(tool, "destructive", False)),
-                              context_url=context_url)
+                              destructive=asks, context_url=context_url)
+        facts.acts = static
         decision = self.policy.decide(
             facts, approval_kind=gate.get("kind", "interactive"),
             user_texts=gate.get("user_texts") or [], spans=gate.get("spans") or [],
@@ -2485,6 +2506,7 @@ class Agent:
         if sess and (sess.get("kind") or "") == "learning":
             from namma_agent.core.learning import LEARNING_TOOLS
             return self.registry.definitions(only=set(LEARNING_TOOLS))
+        doom_run = bool(sess and (sess.get("kind") or "") == "doom")
         allow = ([str(a).strip() for a in (getattr(provider, "tool_allow", None) or [])
                   if str(a).strip()] or self.tool_allow)
         if not allow and self.tool_profile:
@@ -2492,8 +2514,16 @@ class Agent:
             from namma_agent.core.tool_search import profile_categories
             allow = profile_categories(self.tool_profile) or []
         if allow:
-            return self.registry.definitions(only=self._expand_tool_allow(allow))
-        return self.registry.definitions()
+            defs = self.registry.definitions(only=self._expand_tool_allow(allow) | (
+                set(_doom_tools()) if doom_run else set()))
+        else:
+            defs = self.registry.definitions()
+        if doom_run:
+            # Phase 26.7: a Doom run acts only through doom_look / doom_do, which keep to the
+            # run's mode; the older desktop action tools would step around it.
+            from namma_agent.core.doom import REPLACED
+            defs = [d for d in defs if d["name"] not in REPLACED]
+        return defs
 
     def _expand_tool_allow(self, allow: list[str]) -> set[str]:
         """Resolve an allow-list of tool names and/or toolset (category) names into
@@ -2913,6 +2943,12 @@ class Agent:
             return ""
         if not sess:
             return ""
+        if (sess.get("kind") or "") == "doom":
+            # Phase 26.7: a Doom run — how to act on the screen, and what its mode allows.
+            from namma_agent.config import assistant_name
+            from namma_agent.core import doom
+            return doom.prompt_block(doom.session_mode(self.db, session_id) or "background",
+                                     assistant_name())
         if sess.get("project_id"):
             proj = self.db.get_project(sess["project_id"])
             if not proj:

@@ -25,8 +25,7 @@ class AdbControlReceiver : BroadcastReceiver() {
             NotificationChannel(CHANNEL, "Computer control", NotificationManager.IMPORTANCE_LOW).apply {
                 description = "Shown while the agent on your computer controls this phone over USB debugging"
             })
-        val n = NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(R.drawable.ic_stat_namma)
+        val n = com.namma.agent.work.NudgeAlerts.builder(context, CHANNEL)
             .setContentTitle(title(what))
             .setContentText(body(what))
             .setStyle(NotificationCompat.BigTextStyle().bigText(body(what)))

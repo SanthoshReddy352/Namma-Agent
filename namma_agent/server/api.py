@@ -328,6 +328,12 @@ class WakeBody(BaseModel):
     locked: Optional[bool] = None
 
 
+class DoomHoldBody(BaseModel):
+    """POST /api/doom/hold — watch a held chord for release (Phase 26.1 hold to talk)."""
+    vks: list = []
+    cancel: bool = False
+
+
 class PlanBody(BaseModel):
     modules: list = []
 
@@ -587,6 +593,59 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
             return JSONResponse({"error": "not running under the desktop app"}, status_code=404)
         return {"ok": True, "state": desktop.set_update_state(body or {})}
 
+    @app.post("/api/desktop/frame")
+    async def desktop_frame(request: Request):
+        """Doom (26.4): one screen frame from the desktop shell's capture — JPEG bytes in the
+        body, where it sits on the screen in ``X-Frame-Meta`` (JSON). Kept in RAM only
+        (``screen_feed``), never written to disk; only the local shell or the owner may send."""
+        from fastapi.responses import JSONResponse
+
+        from namma_agent.core import desktop, screen_feed
+        if not desktop.enabled():
+            return JSONResponse({"error": "not running under the desktop app"}, status_code=404)
+        principal = getattr(request.state, "principal", None) or {}
+        if principal.get("kind") not in ("local", "owner"):
+            return JSONResponse({"error": "only the desktop app sends frames"}, status_code=403)
+        if int(request.headers.get("content-length") or 0) > screen_feed.MAX_JPEG:
+            return JSONResponse({"error": "frame too large"}, status_code=413)
+        try:
+            meta = json.loads(request.headers.get("x-frame-meta") or "")
+        except ValueError:
+            return JSONResponse({"error": "X-Frame-Meta must be JSON"}, status_code=400)
+        body = await request.body()
+        try:
+            frame = screen_feed.put(meta, body)
+        except ValueError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
+        from namma_agent.core import uia_native, user_watch
+        uia_native.prewarm()       # 26.5: capture means Doom is up; the first read then takes ~25 ms
+        user_watch.prewarm()       # 26.6: the hooks are in before the first action
+        return {"ok": True, "ref": frame.ref}
+
+    @app.get("/api/desktop/frames")
+    def desktop_frames_list(request: Request):
+        """What Doom's frame ring holds right now — sizes, where, why and how old; never the
+        pictures (for the setup check and diagnostics)."""
+        from fastapi.responses import JSONResponse
+
+        from namma_agent.core import screen_feed
+        principal = getattr(request.state, "principal", None) or {}
+        if principal.get("kind") not in ("local", "owner"):
+            return JSONResponse({"error": "owner only"}, status_code=403)
+        return {"frames": screen_feed.summary()}
+
+    @app.delete("/api/desktop/frames")
+    def desktop_frames_clear(request: Request):
+        """The shell stopped capturing (the run ended): drop every frame from RAM."""
+        from fastapi.responses import JSONResponse
+
+        from namma_agent.core import screen_feed
+        principal = getattr(request.state, "principal", None) or {}
+        if principal.get("kind") not in ("local", "owner"):
+            return JSONResponse({"error": "only the desktop app clears frames"}, status_code=403)
+        screen_feed.clear()
+        return {"ok": True}
+
     # -- inbound webhooks (Slack / WhatsApp) -------------------------------
     # These platforms can't be polled, so they push events here. We ACK fast and
     # run the agent turn on a background thread (Slack requires a <3s response).
@@ -771,6 +830,52 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
         return realtime.resolve(service.config, conn.get("type", ""), conn.get("api_key_env", ""),
                                 conn.get("base_url", ""))
 
+    def _doom_live(svc) -> dict:
+        """The live model's Doom tools, run in a Doom session of their own (its mode and budget);
+        a risky step is refused here (nobody can be asked on this socket) and goes to ask_agent."""
+        from namma_agent.core import doom as _doom
+        from namma_agent.core import screen_feed
+        from namma_agent.core.interactive import set_current_session
+        sid = _doom.new_session(svc.db)
+        _doom.begin(sid)
+        names = ("doom_look", "doom_do")
+        tools = [t for t in svc.registry.definitions(only=set(names))]
+
+        def call(name: str, args: dict) -> tuple[bool, str]:
+            set_current_session(sid)
+            tool = svc.registry.get(name)
+            if tool is None or name not in names:
+                return False, f"{name} isn't available."
+            risky = getattr(tool, "destructive_if", None)
+            if risky is not None and risky(args):
+                return False, ("That step is risky (a send, delete, payment…), so it needs the owner's OK: "
+                               "call ask_agent with doom=true and the request instead.")
+            res = svc.registry.execute(name, args)
+            return bool(res.ok), (res.content or res.error or "")
+
+        async def run_tool(name: str, args: dict) -> tuple[bool, str]:
+            return await asyncio.to_thread(call, name, args)
+
+        seen = {"ref": ""}
+
+        def next_frame():
+            f = screen_feed.latest()
+            if f is None or f.ref == seen["ref"] or not f.settled:
+                return None
+            seen["ref"] = f.ref
+            if _doom.settings().get("private"):       # 26.9: only the target window leaves the PC
+                from namma_agent.core import doom_safety
+                run = _doom.run_for(sid)
+                rect = _desktop_screen.window_rect(run.handle) if run and run.handle else None
+                return doom_safety.mask_outside(f.jpeg, f, rect)
+            return f.jpeg
+
+        return {"tools": tools, "run_tool": run_tool, "next_frame": next_frame,
+                "on_interrupt": lambda: _desktop_screen.pause("you started talking")
+                if _desktop_screen.recently_driving() else None}
+
+    app.state.doom_live = _doom_live          # for tests
+
     @app.get("/api/voice/realtime")
     def voice_realtime():
         spec, why = _realtime_spec()
@@ -794,12 +899,146 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
             await websocket.send_json({"type": "unavailable", "message": why})
             await websocket.close()
             return
-        adapter = realtime.make_adapter(spec, assistant_name())
-        await realtime.bridge(adapter, websocket.receive, websocket.send_json, websocket.send_bytes)
+        if websocket.query_params.get("doom") in ("1", "true"):
+            # 26.8: Doom's live path — screen frames up, doom_look / doom_do for the live model.
+            from namma_agent.core import doom as _doom
+            if not _doom.has_consent(spec.provider):          # 26.10: asked once per provider
+                await websocket.send_json({"type": "error", "consent": spec.provider, "message": _doom.consent_text(
+                    assistant_name(), {"google": "Google", "openai": "OpenAI"}.get(spec.provider, spec.provider))})
+                return
+            kw = _doom_live(service)
+            adapter = realtime.make_adapter(spec, assistant_name(), extra_tools=kw.pop("tools"))
+            await realtime.bridge(adapter, websocket.receive, websocket.send_json, websocket.send_bytes, **kw)
+        else:
+            adapter = realtime.make_adapter(spec, assistant_name())
+            await realtime.bridge(adapter, websocket.receive, websocket.send_json, websocket.send_bytes)
         try:
             await websocket.close()
         except Exception:  # noqa: BLE001 — already closed by the browser
             pass
+
+    # -- Phase 26.1: Doom's hold to talk. The shell says which keys make the chord;
+    #    the release comes back as desktop_doom {event: "key_up"} on /ws.
+    @app.post("/api/doom/hold")
+    def doom_hold(body: DoomHoldBody):
+        from namma_agent.core import desktop
+        from namma_agent.core import doom_hold as hold
+        if body.cancel:
+            return {"ok": True, "cancelled": hold.cancel()}
+        return hold.start(body.vks, desktop.publish)
+
+    # -- Phase 26.6: the agent paused because the user took over; Resume carries on.
+    @app.post("/api/doom/resume")
+    def doom_resume():
+        from namma_agent.core import desktop_screen
+        return {"ok": True, "resumed": desktop_screen.resume("resume")}
+
+    @app.get("/api/doom/watch")
+    def doom_watch():
+        from namma_agent.core import desktop_screen, user_watch
+        return {"paused": desktop_screen.paused(), **user_watch.stats()}
+
+    # -- Phase 26.7: Doom's settings (mode, Allow Drive mode, budgets; the learned grids are read-only).
+    @app.get("/api/doom/settings")
+    def doom_settings_get():
+        from namma_agent.core import doom, doom_grid
+        out = {k: v for k, v in doom.settings(fresh=True).items() if not k.startswith("_") and k != "grids"}
+        # 26.12: the models Doom may use, and what each one's picture check found.
+        models = []
+        for mid, prof in (getattr(service, "_model_profiles", None) or {}).items():
+            try:
+                seen = doom_grid.known(doom.only_one(service.provider_for(mid)))
+            except Exception:  # noqa: BLE001
+                seen = None
+            models.append({"id": mid, "label": prof.get("label") or prof.get("model") or mid,
+                           "vision": "no" if seen in ("no_vision", "fail") else ("yes" if seen else "unknown"),
+                           "why": {"no_vision": "can't see pictures",
+                                   "fail": "missed the test target"}.get(seen or "", "")})
+        out["models"] = models
+        return out
+
+    def _doom_provider():
+        from namma_agent.core import doom
+        mid = str(doom.settings().get("model") or "")
+        profiles = getattr(service, "_model_profiles", None) or {}
+        return service.provider_for(mid if mid in profiles else None)
+
+    @app.get("/api/doom/front")
+    def doom_front():
+        """26.13: before the shortcut opens Doom: is an exclusive full-screen game in front?"""
+        from namma_agent.core import doom_safety
+        return {"exclusive_fullscreen": doom_safety.exclusive_fullscreen()}
+
+    @app.get("/api/doom/check/cost")
+    def doom_check_cost():
+        """26.12: what the model part of "Check my setup" costs, shown before it runs."""
+        from namma_agent.core import doom_check
+        return doom_check.model_cost(_doom_provider())
+
+    @app.post("/api/doom/check")
+    async def doom_check_run(request: Request):
+        """26.12: "Check my setup". ``parts`` (default: the PC's parts); ``model`` is run only
+        when named, after the UI showed its cost."""
+        import asyncio
+
+        from namma_agent.core import doom_check
+        try:
+            body = await request.json()
+        except ValueError:
+            body = {}
+        parts = [p for p in ((body or {}).get("parts") or doom_check.LOCAL_PARTS) if p in doom_check.PARTS]
+        provider = _doom_provider() if "model" in parts else None
+        results = await asyncio.to_thread(doom_check.run, parts, provider)
+        return {"ok": all(r["status"] != "fail" for r in results), "results": results}
+
+    @app.post("/api/doom/consent")
+    async def doom_consent(request: Request):
+        """26.10: allow (``allow: true``, the default) or forget one provider for Doom's pictures."""
+        from fastapi.responses import JSONResponse
+
+        from namma_agent.core import doom
+        try:
+            body = await request.json()
+        except ValueError:
+            body = {}
+        key = str((body or {}).get("provider") or "")
+        try:
+            out = doom.give_consent(key) if (body or {}).get("allow", True) is not False else doom.forget_consent(key)
+        except ValueError as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+        return {"ok": True, "consent": out.get("consent") or {}}
+
+    @app.get("/api/doom/destination")
+    def doom_destination():
+        """26.10: where Doom's pictures would go now ("Screen → …") and whether that's allowed."""
+        from namma_agent.core import doom, hands_bridge
+        dest = doom.screen_dest(service.provider_for(None))
+        # 26.11: with a desktop's hands linked, pictures pass through this server (RAM only).
+        return {**dest, "consent": doom.has_consent(dest["key"]), "via_server": hands_bridge.linked()}
+
+    @app.post("/api/doom/settings")
+    async def doom_settings_set(request: Request):
+        from namma_agent.core import doom
+        try:
+            body = await request.json()
+        except ValueError:
+            body = {}
+        body = {k: v for k, v in (body or {}).items() if k in ("mode", "allow_drive", "max_steps",
+                                                                "max_minutes", "max_cost_inr",
+                                                                "listen", "speak", "blocked_apps",
+                                                                "only_apps", "private",
+                                                                "action_speed", "model")}
+        try:
+            out = doom.save_settings(body)
+        except ValueError as exc:
+            from fastapi.responses import JSONResponse
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+        return {"ok": True, **{k: v for k, v in out.items() if not k.startswith("_")}}
+
+    @app.get("/api/doom/keyboard")
+    def doom_keyboard():
+        from namma_agent.core import doom_hold as hold
+        return hold.keyboard_layout()
 
     # -- Phase 22.3: the desktop wake word ("Hey <name>") — status, on/off, lock state.
     @app.get("/api/wake")
@@ -2886,16 +3125,29 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
     from namma_agent.core.cloud_browser import get_live as _get_live
     _get_live().set_publisher(publish)
 
-    # Desktop use: Esc twice on the keyboard stops every running turn, like Stop.
+    # Desktop use: Esc twice on the keyboard (or the screen locking, sleep, a remote session
+    # ending: 26.6) stops every running turn, like Stop.
     def _desktop_stop() -> None:
+        _desktop_stop_from(_desktop_screen._state.get("stop_reason", ""))
+
+    def _desktop_stop_from(reason: str) -> None:
         running = list(cancel_flags.values())
         for f in running:
             f["stop"] = True
         publish({"type": "stopped", "session_id": None, "running": bool(running)})
-        publish({"type": "notice", "session_id": None,
-                 "text": "Stopped: you pressed Esc twice while I was using the computer."})
+        publish({"type": "notice", "session_id": None, "text": _desktop_screen.stop_notice(reason)})
+
+    # Phase 26.6: the agent paused because the user took over (Doom's panel shows Resume).
+    def _desktop_pause(paused: bool, reason: str) -> None:
+        publish({"type": "doom_pause", "session_id": None, "paused": paused, "reason": reason})
+        if paused:
+            publish({"type": "notice", "session_id": None,
+                     "text": f"Paused: {reason}. Press Resume in Doom's panel, or Stop."})
     from namma_agent.core import desktop_screen as _desktop_screen
+    from namma_agent.core import hands_bridge as _hands_bridge
     _desktop_screen.on_stop(_desktop_stop)
+    _desktop_screen.on_pause(_desktop_pause)
+    _desktop_screen.set_busy(lambda: bool(cancel_flags))
 
     def sink(event: str, payload: dict):
         publish({"type": event, **payload})
@@ -2988,6 +3240,12 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
             # Already approved for the whole session? Run it without prompting —
             # unless the gate asks because a target came from untrusted content.
             if allow_key and allow_key in session_allow.get(session_id, set()) and session_allow_ok():
+                if tool == "doom_do":
+                    # 26.9: a Doom step "Allow for this chat" covers still shows a 3-second pill.
+                    from namma_agent.core import doom as _doom
+                    from namma_agent.core.signed_gate import preview_of as _pv
+                    what = (_pv(tool_obj, args) or {}).get("text") or "the next step"
+                    return _doom.countdown(f"{what} in 3 s", sid=session_id)
                 return True
             resp = card({})
             if resp is None:
@@ -3014,7 +3272,7 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
 
     async def run_turn(text: str, session_id: Optional[str], mode: str,
                        client_ref: Optional[str], model: Optional[str] = None,
-                       turn_ref: Optional[str] = None):
+                       turn_ref: Optional[str] = None, doom: Optional[dict] = None):
         # Phase 15.5: time-to-first-token starts HERE, when the prompt arrives —
         # waiting behind another turn in this chat counts, as the user waits too.
         received_at = time.monotonic()
@@ -3022,8 +3280,24 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
         # included — is tagged with it. New chats (no session_id) get a fresh
         # session row here, bound to the chosen model; the client maps its
         # provisional ref to this id.
-        sid = session_id or service.db.create_session(
-            persona=service.persona.id, model=model or None)
+        if doom is not None:
+            # Phase 26.7: a Doom run is a session of its own kind, with its mode in meta.
+            from namma_agent.core import doom as _doom
+            want = str(doom.get("mode") or "") or None
+            if not session_id:
+                sid = _doom.new_session(service.db, want)
+                if model:
+                    service.db.set_session_model(sid, model)
+                if doom.get("provisional"):
+                    # 26.8: started from stable partial speech; it acts once doom_confirm comes.
+                    _doom.hold_until_confirmed(sid)
+            else:
+                sid = session_id
+                if want in _doom.MODES and _doom.session_mode(service.db, sid) not in (None, want):
+                    service.db.set_session_meta(sid, {"mode": want})
+        else:
+            sid = session_id or service.db.create_session(
+                persona=service.persona.id, model=model or None)
         # Switching model mid-chat no longer needs a new session (Phase 4): the
         # client sends the model it wants for THIS turn and it becomes the
         # chat's model from here on.
@@ -3035,6 +3309,15 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
         effective_model = bound or model or ""
         key = (id(asyncio.get_running_loop()), sid)
         lock = turn_locks.setdefault(key, asyncio.Lock())
+        # Phase 26.6: a new ask means the user wants the agent again (a stop's hold is lifted);
+        # a message into a chat whose turn waits for Resume ends that wait, so it is read now.
+        if lock.locked() and _desktop_screen.paused():
+            _desktop_screen.release_wait("the user sent a new message")
+        elif not lock.locked():
+            _desktop_screen.clear_stop(pause=not cancel_flags)
+        _hands = _hands_bridge.active()
+        if _hands is not None and _hands.connected:      # 26.11: the linked PC's hands follow
+            _hands.control("new_ask", busy=lock.locked(), pause=not cancel_flags)
         if lock.locked():
             # Visible "queued" state: this prompt waits for the turn that is
             # still running (or winding down after Stop) in the same chat.
@@ -3191,7 +3474,9 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
                     task = asyncio.create_task(run_turn(
                         msg.get("text", ""), msg.get("session_id"),
                         msg.get("mode", "agent"), msg.get("client_ref"),
-                        msg.get("model"), msg.get("turn_ref")))
+                        msg.get("model"), msg.get("turn_ref"),
+                        ({"mode": msg.get("doom_mode"), "provisional": bool(msg.get("doom_provisional"))}
+                         if msg.get("origin") == "doom" else None)))
                     turn_tasks.add(task)
                     task.add_done_callback(turn_tasks.discard)
                 elif mtype == "approval_response":
@@ -3227,10 +3512,37 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
                         list(cancel_flags.values()) if sid is None else [])
                     for f in flags:
                         f["stop"] = True
+                    if sid:
+                        from namma_agent.core import doom as _doom
+                        _doom.cancel(sid)        # 26.8: an early ask stopped never acts
+                    # 26.6: Stop also ends the desktop side (held keys, ink, border, a wait
+                    # for Resume) when the agent was using the computer.
+                    if flags and (_desktop_screen.recently_driving() or _desktop_screen.paused()):
+                        _desktop_screen.stop("stop", hooks=False)
+                    _hands = _hands_bridge.active()
+                    if flags and _hands is not None and _hands.connected:
+                        _hands.control("stop", reason="stop")     # 26.11: the linked PC stops too
                     push({"type": "stop_speaking"})  # tell this browser to hush
                     # "stopping" until the turn really ends (its turn_result).
                     publish({"type": "stopped", "session_id": sid,
                              "running": bool(flags)})
+                elif mtype == "doom_resume":
+                    _desktop_screen.resume("resume")
+                    _hands = _hands_bridge.active()
+                    if _hands is not None and _hands.connected:
+                        _hands.control("resume")
+                elif mtype == "doom_countdown_answer":
+                    # 26.9: the panel's Cancel / Now on a close chord's countdown.
+                    from namma_agent.core import doom as _doom
+                    if not _doom.answer_countdown(str(msg.get("id") or ""), str(msg.get("answer") or "")):
+                        _hands = _hands_bridge.active()     # 26.11: the countdown runs on the linked PC
+                        if _hands is not None and _hands.connected:
+                            _hands.control("countdown", id=str(msg.get("id") or ""),
+                                           answer=str(msg.get("answer") or ""))
+                elif mtype == "doom_confirm":
+                    # 26.8: the final words matched the ask started from partial speech.
+                    from namma_agent.core import doom as _doom
+                    _doom.confirm(str(msg.get("session_id") or ""))
                 elif mtype == "stop_speech":
                     push({"type": "stop_speaking"})  # barge-in: cancel browser TTS
                 elif mtype == "ping":
@@ -3269,12 +3581,39 @@ def create_app(service: Optional[NammaAgentService] = None) -> FastAPI:
                     bridge = getattr(service, "phone", None)
                     if bridge is not None:
                         bridge.resolve(msg)
+                elif mtype == "desktop_hello":
+                    # 26.11: the desktop app's hands (its own device key) link to this brain.
+                    if principal.get("kind") == "device":
+                        push(_hands_bridge.ensure().attach(conn, push, msg))
+                    else:
+                        push({"type": "desktop_refused", "error": "Only a linked desktop app can offer its hands."})
+                elif mtype == "desktop_tool_result":
+                    if _hands_bridge.active() is not None and principal.get("kind") == "device":
+                        _hands_bridge.active().resolve(msg)
+                elif mtype == "desktop_event":
+                    _hands = _hands_bridge.active()
+                    if _hands is not None and principal.get("kind") == "device":
+                        if msg.get("id"):
+                            _hands.event(msg)
+                        elif msg.get("kind") == "stopped":
+                            # Esc twice (or the PC locking) on the linked PC stops every turn here.
+                            _desktop_stop_from(str(msg.get("reason") or "esc twice"))
+                        elif msg.get("kind") == "pause":
+                            _desktop_pause(bool(msg.get("paused")), str(msg.get("reason") or ""))
         except WebSocketDisconnect:
             pass
         finally:
             bridge = getattr(service, "phone", None)
             if bridge is not None:
                 bridge.detach(conn)
+            _hands = _hands_bridge.active()
+            if _hands is not None and _hands.detach(conn):
+                # 26.11: the PC's hands went away mid-run: those turns stop, nothing is retried.
+                running = list(cancel_flags.values())
+                if running:
+                    for f in running:
+                        f["stop"] = True
+                    publish({"type": "notice", "session_id": None, "text": _hands_bridge.LINK_LOST})
             try:
                 from namma_agent.core.cloud_browser import get_live
                 get_live().watch(str(id(conn)), None)

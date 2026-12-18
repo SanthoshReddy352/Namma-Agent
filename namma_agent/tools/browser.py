@@ -328,6 +328,71 @@ def _browser_click(args: dict) -> ToolResult:
                       data=info)
 
 
+# ── which browser steps ask (owner's choice 2026-12-17: only payments) ──────────
+# Everything else (searching, adding to a cart, signing in, filling a form) runs on
+# its own. Paying through a saved card goes through card_checkout, which always asks.
+_PAY_WORDS = re.compile(
+    r"\b(pay|payment|pay now|place (?:your |the )?order|buy now|proceed to (?:buy|pay|payment|checkout)|"
+    r"complete (?:purchase|order|payment|booking)|confirm (?:and pay|order|payment|purchase|booking)|"
+    r"make (?:a )?payment|checkout|check out|book now|book (?:the )?tickets?|donate|top ?up|recharge|"
+    r"send money|transfer)\b", re.I)
+#: A payment page: there "Continue" / "Submit" / "Confirm" may be the step that pays.
+_PAY_PAGE = re.compile(r"checkout|payment|/pay\b|/pay/|billing|razorpay|paytm|phonepe|stripe|juspay|"
+                       r"ccavenue|billdesk|payu|cashfree|paypal", re.I)
+_GO_WORDS = re.compile(r"\b(continue|submit|confirm|proceed|place|next|ok|done|verify)\b", re.I)
+_CARD_FIELD = re.compile(r"card|cvv|cvc|csc|expir|upi ?pin|mpin", re.I)
+_CARD_HANDLE = re.compile(r"^vault://card/|#(number|expiry|exp_month|exp_year)$", re.I)
+
+
+def _target_words(args: dict) -> str:
+    """The clicked/filled element's own name (from the last read), plus text/selector."""
+    words = [str(args.get("text") or ""), str(args.get("selector") or "")]
+    try:
+        _sel, ref = _target(args)
+    except ValueError:
+        ref = ""
+    if ref:
+        with _controller_lock:
+            ctrl = _controller
+        try:
+            from namma_agent.core import page_snapshot as ps
+            words.append(ps.names(getattr(ctrl, "last_snapshot", "") or "").get(ref, ""))
+        except Exception:  # noqa: BLE001
+            pass
+    return " ".join(w for w in words if w)
+
+
+def _luhn(digits: str) -> bool:
+    total, alt = 0, False
+    for ch in reversed(digits):
+        d = int(ch) * (2 if alt else 1)
+        total += d - 9 if d > 9 else d
+        alt = not alt
+    return total % 10 == 0
+
+
+def _click_pays(args: dict) -> bool:
+    """True when this click may pay: a Pay / Place order / Buy now button, or a
+    go-ahead button (or one we can't name) on a payment page."""
+    words = _target_words(args)
+    if _PAY_WORDS.search(words):
+        return True
+    if _PAY_PAGE.search(_page_url() or ""):
+        return not words.strip() or bool(_GO_WORDS.search(words))
+    return False
+
+
+def _fill_pays(args: dict) -> bool:
+    """True when this fill types card details (a saved card, a card field, a card number)."""
+    value = str(args.get("value") or "").strip()
+    if _CARD_HANDLE.search(value):
+        return True
+    digits = re.sub(r"[\s-]", "", value)
+    if digits.isdigit() and 13 <= len(digits) <= 19 and _luhn(digits):
+        return True
+    return bool(_CARD_FIELD.search(_target_words(args)))
+
+
 def _click_preview(args: dict):
     """Phase 23.6: the approval card's dry run — the form this click would submit."""
     with _controller_lock:
@@ -486,6 +551,11 @@ def register(registry: ToolRegistry) -> None:
     for tool in (read, click, fill, cookies, email_code):
         tool.gate_context = _page_url
     click.preview = _click_preview
+    # Run on their own; ask only for a step that pays (owner's choice 2026-12-17).
+    click.destructive_if = _click_pays
+    fill.destructive_if = _fill_pays
+    email_code.destructive_if = lambda args: False
+    cookies.destructive_if = lambda args: False
 
     registry.register("open_browser_url", "Open a URL in the user's web browser.", {
         "type": "object",

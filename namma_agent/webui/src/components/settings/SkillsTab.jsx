@@ -24,14 +24,16 @@ export function SkillsTab() {
     setBusy((b) => ({ ...b, [s.name]: false }));
   }
 
-  // Review queue: approving a draft is just enabling it (it joins the catalog and
-  // stops being a proposal); discarding deletes the SKILL.md from disk.
+  // Review queue: approving a draft enables it AND the server strips the draft
+  // marker from its SKILL.md, so it stays approved on the next load; discarding
+  // deletes the SKILL.md from disk. The row reflects what the server reports.
   async function approve(s) {
     setBusy((b) => ({ ...b, [s.name]: true }));
     const r = await toggleSkill(s.name, true);
     if (r?.ok)
       setSkills((list) => list.map((x) =>
-        x.name === s.name ? { ...x, enabled: true, draft: false, category: "general" } : x));
+        x.name === s.name ? { ...x, enabled: !!r.enabled, draft: !!r.draft,
+                              category: r.category || "general" } : x));
     setBusy((b) => ({ ...b, [s.name]: false }));
   }
 

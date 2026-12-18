@@ -124,7 +124,8 @@ export function QuickAskSettings() {
     if (reg.ok) { setNote(`${reg.accelerator} opens Quick Ask.`); setDraft(reg.accelerator); }
     else {
       const why = reg.error === "taken" ? "another app already uses it"
-        : reg.error === "reserved" ? "it opens the full window" : "that isn't a shortcut (use a modifier and a key)";
+        : reg.error === "reserved" ? "it opens the full window"
+        : reg.error === "used-by-doom" ? "Doom uses it" : "that isn't a shortcut (use a modifier and a key)";
       const free = (reg.suggestions || []).slice(0, 2).join(" or ");
       setNote(`${shortcut} can't be used: ${why}.${free ? ` Try ${free}.` : ""}`);
     }
@@ -143,6 +144,108 @@ export function QuickAskSettings() {
       <Toggle label="Read the selected text when it opens (copied, then your clipboard is put back)"
               checked={st.selection !== false}
               onChange={async (v) => setSt(await quick.set({ selection: v }))} />
+    </Section>
+  );
+}
+
+const DOOM_WHY = {
+  taken: "another app already uses it",
+  reserved: "it opens the full window",
+  "used-by-quick-ask": "Quick Ask uses it",
+  invalid: "that isn't a shortcut (use a modifier and a key)",
+};
+
+// Phase 26.1: Doom's shortcut — on/off, the chord, press-or-hold. Desktop only
+// (window.nammaDesktop.doom); applies at once. Off until Doom's panel and run land.
+// 26.9: one of Doom's app lists (blocked / only these), saved when the field loses focus.
+export function parseAppList(text) {
+  const out = [];
+  for (const raw of String(text || "").split(/[,\n]/)) {
+    const a = raw.trim().toLowerCase().replace(/\.exe$/, "");
+    if (a && !out.includes(a)) out.push(a);
+  }
+  return out;
+}
+
+export function DoomAppList({ label, hint, value, onSave }) {
+  const joined = (value || []).join(", ");
+  const [text, setText] = useState(joined);
+  useEffect(() => setText(joined), [joined]);
+  return (
+    <Field label={label}>
+      <Input value={text} onChange={setText} placeholder={hint}
+             onBlur={() => { const list = parseAppList(text); if (list.join(", ") !== joined) onSave(list); }} />
+    </Field>
+  );
+}
+
+export function DoomShortcutSettings() {
+  const api = typeof window !== "undefined" ? window.nammaDesktop?.doom : null;
+  const [st, setSt] = useState(null);
+  const [draft, setDraft] = useState("");
+  const [note, setNote] = useState("");
+  useEffect(() => { api?.settings().then((s) => { setSt(s); setDraft(s?.shortcut || ""); }); }, [api]);
+  if (!api || !st) return null;
+  async function change(opts) {
+    const r = await api.set(opts);
+    if (!r) return;
+    setSt(r);
+    const reg = r.registered || {};
+    if (typeof opts.shortcut === "string") {
+      if (reg.ok) { setNote(`${reg.accelerator} starts Doom.`); setDraft(reg.accelerator); }
+      else {
+        const free = (r.suggestions || []).slice(0, 2).join(" or ");
+        setNote(`${opts.shortcut} can't be used: ${DOOM_WHY[reg.error] || "it couldn't be set"}.${free ? ` Try ${free}.` : ""}`);
+      }
+    } else setNote("");
+  }
+  const current = st.current || st.registered;
+  const hold = st.hold || {};
+  const firstFree = (st.suggestions || [])[0];
+  return (
+    <Section title="Shortcut" hint="Press it anywhere to ask Doom; it opens the mic (or a box to type in).">
+      <Toggle label="Turn on Doom's shortcut" checked={!!st.enabled} onChange={(v) => change({ enabled: v })} />
+      {st.enabled && (
+        <>
+          <div className="flex flex-wrap items-end gap-2">
+            <Field label="Shortcut"><Input value={draft} onChange={setDraft} placeholder={st.defaultShortcut} /></Field>
+            <button type="button" className="px-3 py-1.5 rounded-lg border border-border text-sm hover:bg-surface-raised"
+                    disabled={!draft.trim() || draft === current?.accelerator} onClick={() => change({ shortcut: draft.trim() })}>Use it</button>
+            <button type="button" className="px-3 py-1.5 rounded-lg border border-border text-sm hover:bg-surface-raised"
+                    disabled={current?.accelerator === st.defaultShortcut} onClick={() => change({ shortcut: st.defaultShortcut })}>Reset to default</button>
+          </div>
+          <div role="status" className="text-xs text-fg-subtle">
+            {note || (current?.ok ? `${current.accelerator} starts Doom.` : `Not set: ${DOOM_WHY[current?.error] || current?.error || "no shortcut"}.`)}
+          </div>
+          {st.moved && (
+            <div className="text-xs text-fg-subtle">
+              {st.moved.reason === "taken" ? "Another app already uses" : "Quick Ask already uses"} {st.moved.from}, so
+              Doom moved to {current?.accelerator}{st.moved.reason === "taken" ? " for now (it tries yours again at the next start)" : ""}.
+            </div>
+          )}
+          {st.altgr && (
+            <div className="text-xs text-amber-600">
+              On your keyboard layout, AltGr with this key types a character, and Doom would take it.
+              {firstFree && (
+                <> <button type="button" className="underline" onClick={() => change({ shortcut: firstFree })}>Use {firstFree} instead</button></>
+              )}
+            </div>
+          )}
+          <fieldset className="space-y-1">
+            <legend className="text-xs text-fg-subtle">How the shortcut works</legend>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="radio" name="doom-trigger" checked={st.trigger !== "hold"} onChange={() => change({ trigger: "toggle" })} />
+              Press to start, press again to send
+            </label>
+            <label className={`flex items-center gap-2 text-sm ${hold.available ? "" : "opacity-60"}`}>
+              <input type="radio" name="doom-trigger" disabled={!hold.available} checked={st.trigger === "hold"}
+                     onChange={() => change({ trigger: "hold" })} />
+              Hold to talk, release to send
+            </label>
+            {!hold.available && hold.why && <div className="text-xs text-fg-subtle">{hold.why}</div>}
+          </fieldset>
+        </>
+      )}
     </Section>
   );
 }

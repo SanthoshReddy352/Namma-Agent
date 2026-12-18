@@ -162,6 +162,32 @@ test("right-click menu: links and plain selections; nothing for an empty click",
   assert.match(src, /attachContextMenu\(win/);
 });
 
+test("paste reaches the page: the shell only takes DevTools and reload keys", () => {
+  const { shellKeyAction } = require("../src/keys");
+  const key = (k, mods = {}) => ({ type: "keyDown", key: k, control: false, meta: false, shift: false, alt: false, ...mods });
+  // Ctrl+V (a screenshot, files copied in Explorer), Ctrl+Shift+V, and the other editing keys are never swallowed.
+  for (const input of [key("v", { control: true }), key("V", { control: true, shift: true }), key("v", { meta: true }),
+    key("c", { control: true }), key("x", { control: true }), key("a", { control: true }), key("z", { control: true }),
+    key("Insert", { shift: true }), key("Enter")]) {
+    assert.equal(shellKeyAction(input, { packaged: false }), null, JSON.stringify(input));
+    assert.equal(shellKeyAction(input, { packaged: true }), null, JSON.stringify(input));
+  }
+  assert.equal(shellKeyAction(key("v", { control: true, type: "keyUp" })), null);
+  // DevTools: development builds (or the env switch) only.
+  assert.equal(shellKeyAction(key("I", { control: true, shift: true }), { packaged: false }), "devtools");
+  assert.equal(shellKeyAction(key("F12"), { packaged: true }), null);
+  assert.equal(shellKeyAction(key("F12"), { packaged: true, devtoolsEnv: true }), "devtools");
+  // Reload: not on the boot pages.
+  assert.equal(shellKeyAction(key("r", { control: true })), "reload");
+  assert.equal(shellKeyAction(key("F5"), { bootPage: true }), null);
+  // The window wires it, and the right-click menu offers Paste in text fields.
+  const src = require("fs").readFileSync(path.join(__dirname, "..", "src", "main.js"), "utf8");
+  assert.match(src, /shellKeyAction\(input/);
+  const { buildContextMenuTemplate } = require("../src/contextMenu");
+  const paste = buildContextMenuTemplate({ isEditable: true, editFlags: { canPaste: true } }).find((i) => i.role === "paste");
+  assert.equal(paste.enabled, true);
+});
+
 // ── Phase 8: remote mode (desktop as a client of a hosted agent) ──────────────
 
 test("pairing deep links only pass http(s) agents and code-shaped values", () => {
@@ -418,4 +444,16 @@ test("boot pages: served on namma-page://, never file:// (the release fuse block
   const ready = src.indexOf("app.whenReady()");
   assert.ok(reg > 0 && reg < ready, "scheme registered before ready");
   assert.ok(src.indexOf("pages.servePages(protocol") > ready, "served once ready");
+});
+
+test("26.8: the shortcut opens Doom's mic, a hold's release goes to the panel, the orb hands screen tasks to Doom", () => {
+  const src = require("fs").readFileSync(path.join(__dirname, "..", "src", "main.js"), "utf8");
+  assert.match(src, /case "open-listen":\s*\n\s*if \(showDoomPanel\(\)\) toDoomPanel\(\{ type: "doom-listen", source \}\);/);
+  assert.match(src, /voice: true \}\);/);
+  assert.match(src, /toDoomPanel\(\{ type: "doom-release", tap: false \}\)/);
+  const orb = src.slice(src.indexOf('ipcMain.handle("orb:to-doom"'), src.indexOf('ipcMain.handle("orb:to-doom"') + 400);
+  assert.match(orb, /isOrbSender\(e\)/);                 // only the orb window may hand off
+  assert.match(orb, /doomSettings\(\)\.enabled/);       // and only when Doom is on
+  const pre = require("fs").readFileSync(path.join(__dirname, "..", "src", "preload.js"), "utf8");
+  assert.match(pre, /toDoom: \(text\) => ipcRenderer\.invoke\("orb:to-doom"/);
 });

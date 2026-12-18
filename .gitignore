@@ -159,3 +159,6 @@ marketing/
 /data/
 /installers/signing/
 node_modules/
+
+# Phase 26.0: third-party source read for research only (never imported or copied)
+.research/

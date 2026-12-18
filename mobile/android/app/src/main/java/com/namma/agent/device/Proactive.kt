@@ -187,14 +187,17 @@ class DeviceProactive(
             if (made >= maxNew) break
             val tid = th.s("thread_id")
             if (tid.isBlank() || store.findTask("follow_up", tid) != null) continue
-            val to = th.s("to"); val subject = th.s("subject")
+            val to = th.s("to"); val subject = th.s("subject").trim()
+            val shown = ProactiveText.clip(subject, 80).ifBlank { "(no subject)" }
+            val since = ProactiveText.mailDay(th.s("date"))
+            val who = ProactiveText.sender(to).takeIf { it != "?" } ?: ProactiveText.address(to)
             val draft = ProactiveText.followUpDraft(th)
-            val task = store.addTask("${to.take(60)}: ${subject.take(80)}", detail = "No reply since ${th.s("date")}.", kind = "follow_up",
+            val task = store.addTask("${ProactiveText.clip(who, 60)}: $shown", detail = "No reply since $since.", kind = "follow_up",
                 source = "follow_up", sourceRef = tid, who = to.take(120), draft = draft, category = "follow_up",
                 action = jsonOf("tool" to "gmail_send", "args" to jsonOf("to" to ProactiveText.address(to),
                     "subject" to if (subject.lowercase().startsWith("re:")) subject else "Re: $subject", "body" to draft)))
-            submit(Candidate("follow_up", "follow_up", "No reply: ${subject.take(60)}",
-                "$to hasn't replied since ${th.s("date")}. A nudge is drafted in Tasks.", urgency = 0.4, relevance = 0.7, confidence = 0.8,
+            submit(Candidate("follow_up", "follow_up", "No reply: ${ProactiveText.clip(shown, 60)}",
+                "$who hasn't replied since $since. A nudge is drafted in Tasks.", urgency = 0.4, relevance = 0.7, confidence = 0.8,
                 icon = "↩️", why = "A thread you started has had no reply", dedupe = "follow_up:$tid", taskId = task.l("id")))
             made++
         }
@@ -601,7 +604,7 @@ object DeviceNudges {
         val open = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
             .putExtra(MainActivity.EXTRA_ROUTE, Nudges.routeFor(meta))
         if (meta != null) open.putExtra(MainActivity.EXTRA_NUDGE, meta.nudgeId).putExtra(MainActivity.EXTRA_SERVER, SERVER_ID)
-        val b = NotificationCompat.Builder(context, Nudges.channelFor(meta)).setSmallIcon(R.drawable.ic_stat_namma)
+        val b = com.namma.agent.work.NudgeAlerts.builder(context, Nudges.channelFor(meta))
             .setContentTitle(title).setContentText(body.take(200)).setStyle(NotificationCompat.BigTextStyle().bigText(body.take(1500)))
             .setContentIntent(PendingIntent.getActivity(context, id, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             .setAutoCancel(true)

@@ -114,3 +114,73 @@ def test_service_install_lands_disabled(tmp_path, monkeypatch):
     assert "tidy-notes" in svc.config["skills"]["disabled"]
     idx = svc.skills_market_index()
     assert idx["skills"] and all("installed" in e for e in idx["skills"])
+
+
+def test_race_connect_skips_a_blackholed_address(monkeypatch):
+    """One unreachable CDN IP must not cost a full timeout: every address is
+    tried at once and the first to connect wins."""
+    import time as _t
+
+    class FakeSock:
+        def __init__(self, *a):
+            self.addr, self.closed = None, False
+
+        def settimeout(self, t):
+            pass
+
+        def bind(self, a):
+            pass
+
+        def connect(self, sa):
+            self.addr = sa
+            if sa[0] == "10.0.0.1":                 # the blackholed IP
+                _t.sleep(3)
+                raise TimeoutError("timed out")
+
+        def close(self):
+            self.closed = True
+
+    infos = [(2, 1, 6, "", ("10.0.0.1", 443)), (2, 1, 6, "", ("10.0.0.2", 443))]
+    monkeypatch.setattr(m.socket, "getaddrinfo", lambda *a, **k: infos)
+    monkeypatch.setattr(m.socket, "socket", FakeSock)
+    t0 = _t.monotonic()
+    sock = m._race_connect(("raw.example", 443), 15)
+    assert sock.addr == ("10.0.0.2", 443)
+    assert _t.monotonic() - t0 < 1.5
+
+
+def test_race_connect_raises_when_all_fail(monkeypatch):
+    class Refused:
+        def __init__(self, *a):
+            pass
+
+        def settimeout(self, t):
+            pass
+
+        def connect(self, sa):
+            raise ConnectionRefusedError("refused")
+
+        def close(self):
+            pass
+
+    infos = [(2, 1, 6, "", ("10.0.0.1", 443)), (2, 1, 6, "", ("10.0.0.2", 443))]
+    monkeypatch.setattr(m.socket, "getaddrinfo", lambda *a, **k: infos)
+    monkeypatch.setattr(m.socket, "socket", Refused)
+    with pytest.raises(OSError):
+        m._race_connect(("raw.example", 443), 5)
+
+
+def test_fetch_gives_up_after_its_deadline():
+    with pytest.raises(m.FetchError, match="longer than"):
+        m._time_left(0.0)                      # monotonic 0 is long past
+    assert m._time_left(None) == float("inf")
+
+
+def test_preview_reuses_a_fresh_fetch(monkeypatch):
+    calls = []
+    monkeypatch.setattr(m, "fetch", lambda url: calls.append(url) or {"SKILL.md": GOOD})
+    m._cache.clear()
+    url = "https://example.com/again/SKILL.md"
+    assert m.preview(url)["ok"] and m.preview(url)["ok"]
+    assert calls == [url]
+    m._cache.clear()

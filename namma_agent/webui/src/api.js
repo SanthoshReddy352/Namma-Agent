@@ -62,6 +62,17 @@ export const whatsappVerify = () => _wa("verify");
 export const whatsappTest = (text = "") => _wa("test", { text });
 export const fetchConfiguredModels = () => j("/api/configured_models");
 // Phase 15.4: model prices for the per-turn cost, and the rupee rate.
+export const fetchDoomSettings = () => j("/api/doom/settings");
+export const saveDoomSettings = (changes) =>
+  j("/api/doom/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(changes) });
+// 26.12: "Check my setup" (parts: null = the PC's parts; ["model"] after its cost was shown).
+export const runDoomCheck = (parts) =>
+  j("/api/doom/check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(parts ? { parts } : {}) });
+export const fetchDoomCheckCost = () => j("/api/doom/check/cost");
+// 26.10: where Doom's pictures go, and the once-per-provider OK.
+export const fetchDoomDestination = () => j("/api/doom/destination");
+export const saveDoomConsent = (provider, allow = true) =>
+  j("/api/doom/consent", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ provider, allow }) });
 export const fetchPricing = () => j("/api/pricing");
 export const savePricing = (custom, inrPerUsd) =>
   j("/api/pricing", { method: "PUT", headers: { "Content-Type": "application/json" },
@@ -436,8 +447,17 @@ export const listProviderModels = (type, base_url = "") =>
 
 // Phase 5 — skills marketplace.
 export const skillsMarket = () => j("/api/skills/market");
-export const previewSkill = (url) => jpost("/api/skills/market/preview", { url });
-export const installSkill = (url, overwrite = false) => jpost("/api/skills/market/install", { url, overwrite });
+// Fetching a skill goes out to GitHub; never leave the UI on "Fetching…"
+// forever — give up after 90 s (the server's own fetch budget is 60 s).
+const jpostTimed = (url, body, ms = 90000) => {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), ms);
+  return j(url, { method: "POST", headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify(body || {}), signal: ctl.signal })
+    .finally(() => clearTimeout(timer));
+};
+export const previewSkill = (url) => jpostTimed("/api/skills/market/preview", { url });
+export const installSkill = (url, overwrite = false) => jpostTimed("/api/skills/market/install", { url, overwrite });
 
 // ── Engram memory (Memory tab — native engine, always on) ────────────────────
 export const memoryStatus = () => j("/api/memory/status");

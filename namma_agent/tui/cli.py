@@ -183,6 +183,10 @@ def build_parser() -> argparse.ArgumentParser:
     status.set_defaults(func=cmd_status)
 
     doctor = sub.add_parser("doctor", help="Check the install for common problems")
+    doctor.add_argument("what", nargs="?", choices=["doom"],
+                        help="doom: check Doom's setup on this PC (capture, input, hooks)")
+    doctor.add_argument("--model", action="store_true",
+                        help="with doom: also send Doom's model one test picture (a short paid call)")
     doctor.set_defaults(func=cmd_doctor)
 
     logs = sub.add_parser("logs", help="View the log file")
@@ -906,9 +910,48 @@ def cmd_status(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_doctor_doom(args: argparse.Namespace) -> int:
+    """26.12: ``doctor doom`` — Doom's setup check on this PC (and the model, with --model)."""
+    from namma_agent.core import doom_check
+    from namma_agent.tui import theme
+
+    console = _console()
+    parts = list(doom_check.LOCAL_PARTS)
+    provider = None
+    if getattr(args, "model", False):
+        from namma_agent.core import doom
+        service = build_service(args)
+        mid = str(doom.settings().get("model") or "")
+        provider = service.provider_for(mid if mid in (service._model_profiles or {}) else None)
+        cost = doom_check.model_cost(provider)
+        price = f"about ₹{cost['inr']}" if cost.get("inr") is not None else "price unknown"
+        console.print(theme.styled(f"The model check sends one test picture (not your screen) to "
+                                   f"{cost['label']} ({cost['model']}): {price}.", "banner_dim"))
+        parts.append("model")
+    console.print(theme.styled("Doom setup", "banner_accent", bold=True))
+    marks = {"ok": theme.styled("ok  ", "good"), "fail": theme.styled("FAIL", "critical"),
+             "warn": theme.styled("note", "banner_accent"),
+             "skip": theme.styled("skip", "banner_dim")}
+
+    def show(r: dict) -> None:
+        console.print(f"  {marks[r['status']]}  {r['title'].ljust(36)} {theme.styled(r['detail'], 'banner_dim')}")
+        if r["status"] in ("fail", "warn") and r.get("fix"):
+            console.print(f"        {theme.styled(r['fix'], 'banner_dim')}")
+
+    results = doom_check.run(parts, provider, on_result=show)
+    failed = sum(r["status"] == "fail" for r in results)
+    console.print()
+    console.print(theme.styled("Doom is ready." if not failed else f"{failed} problem(s) found.",
+                               "good" if not failed else "bad"))
+    return 0 if not failed else 1
+
+
 def cmd_doctor(args: argparse.Namespace) -> int:
     """Check the things that actually break installs, and say how to fix each."""
     from namma_agent.tui import theme
+
+    if getattr(args, "what", None) == "doom":
+        return cmd_doctor_doom(args)
 
     console = _console()
     checks: list[tuple[bool, str, str]] = []

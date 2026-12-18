@@ -7,6 +7,7 @@ import ModelPicker from "../components/ui/ModelPicker.jsx";
 import Message, { MessageActionsContext } from "../components/Message.jsx";
 import Timeline from "../components/Timeline.jsx";
 import Composer from "../components/Composer.jsx";
+import { loadReadReplies, saveReadReplies, useAutoRead } from "../autoRead.js";
 import TodoPanel from "../components/TodoPanel.jsx";
 import RunsPanel from "../components/RunsPanel.jsx";
 import BriefCard from "../components/BriefCard.jsx";
@@ -205,6 +206,12 @@ export default function ChatView() {
   function pickStarter(prompt) { setStarterFill({ text: prompt }); }
   const lastAssistantId = [...messages].reverse().find((m) => m.role === "assistant")?.id;
   const busy = status === "thinking" || status === "queued";
+  // "Read replies aloud" (the phone's switch): read each new reply as it is
+  // written. Hands-free mode reads replies itself, so it is off meanwhile.
+  const [readReplies, setReadRepliesState] = useState(loadReadReplies);
+  const setReadReplies = useCallback((on) => { setReadRepliesState(on); saveReadReplies(on); }, []);
+  const reader = useAutoRead({ enabled: readReplies && !handsfree, messages, streaming: busy,
+                               chatKey: draftKeyFor(currentSessionId?.()) });
   // Phase 6: STABLE context values. An inline object/function here would hand
   // every memoised <Message> a new context on each streamed token, re-rendering
   // (and re-parsing the markdown of) the whole transcript.
@@ -276,7 +283,8 @@ export default function ChatView() {
               <Composer draftKey={draftKeyFor(currentSessionId?.())} skills={skills} onSend={handleSend} onStop={stop} busy={busy} mode={mode} setMode={setMode} autoFocus name={assistantName}
                         handsfree={handsfree} setHandsfree={setHandsfree} handsfreeStatus={handsfreeStatus}
                         modelLabel={modelLabel} onOpenModelPicker={() => setPickerOpen(true)}
-                        room={room} projectMode={projectMode} setProjectMode={setProjectMode} fillRequest={starterFill} />
+                        room={room} projectMode={projectMode} setProjectMode={setProjectMode} fillRequest={starterFill}
+                        readReplies={readReplies} setReadReplies={setReadReplies} reader={reader} />
               {/* Starter prompts (issue #55): under the composer, only on an
                   empty chat outside a room. Clicking one fills the composer. */}
               {starterPrompts.length > 0 && (
@@ -378,7 +386,8 @@ export default function ChatView() {
                 <Composer draftKey={draftKeyFor(currentSessionId?.())} skills={skills} onSend={handleSend} onStop={stop} busy={busy} mode={mode} setMode={setMode} name={assistantName}
                           handsfree={handsfree} setHandsfree={setHandsfree} handsfreeStatus={handsfreeStatus}
                         modelLabel={modelLabel} onOpenModelPicker={() => setPickerOpen(true)}
-                        room={room} projectMode={projectMode} setProjectMode={setProjectMode} />
+                        room={room} projectMode={projectMode} setProjectMode={setProjectMode}
+                        readReplies={readReplies} setReadReplies={setReadReplies} reader={reader} />
                 <div className="text-center text-2xs text-fg-subtle mt-1.5">
                   {assistantName} can make mistakes. Verify important actions.
                 </div>
