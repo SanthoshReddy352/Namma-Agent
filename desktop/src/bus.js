@@ -9,12 +9,6 @@
 "use strict";
 
 const WebSocketImpl = globalThis.WebSocket || require("ws");
-// desktop_wake: the wake word's state for the tray (22.3); desktop_doom: Doom's
-// hold-to-talk release and run events (26.1); desktop_layer: the on-screen layer's cursor,
-// highlight, border and ink (26.3); desktop_capture: start / nudge / stop the screen frames (26.4).
-// desktop_hands: the hands' link to a hosted brain (26.11).
-const FORWARDED = new Set(["desktop_notify", "desktop_command", "desktop_nudge", "desktop_wake", "desktop_doom",
-  "desktop_layer", "desktop_capture", "desktop_hands"]);
 
 class Bus {
   constructor({ url, token, onEvent, isAlive, log = () => {} }) {
@@ -58,7 +52,7 @@ class Bus {
         return;
       }
       if (typeof msg.seq === "number") this.seq = msg.seq;
-      if (FORWARDED.has(msg.type)) {
+      if (msg.type === "desktop_notify" || msg.type === "desktop_command" || msg.type === "desktop_nudge") {
         try { this.onEvent(msg); } catch (e) { this.log(`bus handler: ${e.message}`); }
       }
     };
@@ -73,4 +67,4 @@ class Bus {
   }
 }
 
-module.exports = { Bus, FORWARDED };
+module.exports = { Bus };

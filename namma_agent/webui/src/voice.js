@@ -85,12 +85,43 @@ export function encodeWav(samples, sampleRate = 16000) {
   return new Blob([buf], { type: "audio/wav" });
 }
 
+// ── microphone (pick the headset, not whatever Windows calls default) ──
+
+const MIC_KEY = "voice.mic";
+
+export function getMicId() {
+  try { return localStorage.getItem(MIC_KEY) || ""; } catch { return ""; }
+}
+
+export function setMicId(id) {
+  try { if (id) localStorage.setItem(MIC_KEY, id); else localStorage.removeItem(MIC_KEY); } catch { /* private mode */ }
+}
+
+/** getUserMedia's audio constraints: the chosen mic if it's still there (else the default). */
+export function micConstraints() {
+  const id = getMicId();
+  return { channelCount: 1, echoCancellation: true, noiseSuppression: true, ...(id ? { deviceId: { ideal: id } } : {}) };
+}
+
+/** The microphones [{id, label}]. Labels need mic permission once; without it they're numbered. */
+export async function listMics() {
+  const md = typeof navigator !== "undefined" ? navigator.mediaDevices : null;
+  if (!md?.enumerateDevices) return [];
+  let devs = await md.enumerateDevices();
+  if (devs.some((d) => d.kind === "audioinput" && !d.label) && md.getUserMedia) {
+    try { (await md.getUserMedia({ audio: true })).getTracks().forEach((t) => t.stop()); devs = await md.enumerateDevices(); }
+    catch { /* no permission: numbered names */ }
+  }
+  return devs.filter((d) => d.kind === "audioinput" && d.deviceId !== "default" && d.deviceId !== "communications")
+    .map((d, i) => ({ id: d.deviceId, label: d.label || `Microphone ${i + 1}` }));
+}
+
 // ── dictation ─────────────────────────────────────────────────────────────
 
 // Start recording the microphone. Returns { stop(): Promise<Blob WAV>, cancel() }.
 export async function startRecording({ onLevel } = {}) {
   const stream = await navigator.mediaDevices.getUserMedia({
-    audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
+    audio: micConstraints(),
   });
   const Ctx = window.AudioContext || window.webkitAudioContext;
   const ctx = new Ctx();
@@ -135,7 +166,7 @@ export async function startRecording({ onLevel } = {}) {
 // Returns { stop() }.
 export async function startMicStream(onChunk) {
   const stream = await navigator.mediaDevices.getUserMedia({
-    audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
+    audio: micConstraints(),
   });
   const Ctx = window.AudioContext || window.webkitAudioContext;
   const ctx = new Ctx();

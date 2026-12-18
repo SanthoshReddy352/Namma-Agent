@@ -5,7 +5,6 @@
 //   namma://settings/notifications → /settings/notifications
 //   namma://projects/<id>, namma://learning/<id>, namma://memory, namma://projects
 //   namma://pair?url=<agent>&code=<code> → the connect page, pre-filled (Phase 8)
-//   namma://doom                  → open Doom's panel (Phase 26.1); it never starts acting by itself
 //
 // Anything else is ignored: a link from a web page must never be able to steer
 // the app somewhere unexpected, so only these routes and a strict charset pass.
@@ -32,7 +31,6 @@ function parseDeepLink(raw) {
   }
   if (route === "/") return { type: "show" };
   if (route === "/new" || route === "/chat/new") return { type: "new-chat" };
-  if (route === "/doom") return url.search || url.hash ? null : { type: "doom" };
   if (ROUTES.test(route)) return { type: "navigate", route };
   return null;
 }

@@ -445,15 +445,3 @@ test("boot pages: served on namma-page://, never file:// (the release fuse block
   assert.ok(reg > 0 && reg < ready, "scheme registered before ready");
   assert.ok(src.indexOf("pages.servePages(protocol") > ready, "served once ready");
 });
-
-test("26.8: the shortcut opens Doom's mic, a hold's release goes to the panel, the orb hands screen tasks to Doom", () => {
-  const src = require("fs").readFileSync(path.join(__dirname, "..", "src", "main.js"), "utf8");
-  assert.match(src, /case "open-listen":\s*\n\s*if \(showDoomPanel\(\)\) toDoomPanel\(\{ type: "doom-listen", source \}\);/);
-  assert.match(src, /voice: true \}\);/);
-  assert.match(src, /toDoomPanel\(\{ type: "doom-release", tap: false \}\)/);
-  const orb = src.slice(src.indexOf('ipcMain.handle("orb:to-doom"'), src.indexOf('ipcMain.handle("orb:to-doom"') + 400);
-  assert.match(orb, /isOrbSender\(e\)/);                 // only the orb window may hand off
-  assert.match(orb, /doomSettings\(\)\.enabled/);       // and only when Doom is on
-  const pre = require("fs").readFileSync(path.join(__dirname, "..", "src", "preload.js"), "utf8");
-  assert.match(pre, /toDoom: \(text\) => ipcRenderer\.invoke\("orb:to-doom"/);
-});

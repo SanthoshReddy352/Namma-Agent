@@ -7,8 +7,7 @@
 const DEFAULT_SHORTCUT = "Alt+Space";
 const TOGGLE_WINDOW_SHORTCUT = "CommandOrControl+Alt+N";   // the full window, unchanged
 // Offered when the chosen shortcut is taken (PowerToys Run and Raycast like Alt+Space).
-// Ctrl+Alt+Space was a fallback until Phase 26.1 gave it to Doom (D-25).
-const FALLBACKS = ["Alt+Shift+Space", "CommandOrControl+Shift+Space"];
+const FALLBACKS = ["Alt+Shift+Space", "CommandOrControl+Shift+Space", "CommandOrControl+Alt+Space"];
 const WIDTH = 680;
 const MIN_HEIGHT = 132;
 const MAX_HEIGHT_RATIO = 0.6;
@@ -40,47 +39,23 @@ function normalizeAccelerator(raw) {
   return [...m, k].join("+");
 }
 
-/** One spelling per chord, so "Ctrl+Alt+Space" and "Alt+CommandOrControl+Space" compare
- * equal: modifiers aliased (Ctrl/CmdOrCtrl → Control) and sorted, key last. Null if invalid. */
-function chordKey(raw) {
-  const accel = normalizeAccelerator(raw);
-  if (!accel) return null;
-  const parts = accel.split("+");
-  const alias = { Ctrl: "Control", CmdOrCtrl: "Control", CommandOrControl: "Control", Cmd: "Command",
-    Option: "Alt", Esc: "Escape", Return: "Enter" };
-  const mods = parts.slice(0, -1).map((x) => alias[x] || x).sort();
-  const key = parts[parts.length - 1];
-  return [...mods, alias[key] || key].join("+");
-}
-
-/** True when two accelerators are the same chord however they're spelled. */
-function sameChord(a, b) {
-  const x = chordKey(a);
-  return !!x && x === chordKey(b);
-}
-
-/** The full-window toggle (Ctrl+Alt+N), which no feature may take. */
-const isReservedChord = (accel) => sameChord(accel, TOGGLE_WINDOW_SHORTCUT);
-
-/** Register a feature's global shortcut. `gs` is Electron's globalShortcut. Never throws:
- * returns {ok, accelerator, error, suggestions} so Settings can say what happened.
- * `others` lists chords another feature of ours holds, as [{accelerator, error}]
- * (Phase 26.1: Quick Ask and Doom never take each other's chord). `fallbacks` are the
- * suggestions offered when the chord is taken (Quick Ask's own by default). */
-function registerShortcut(gs, wanted, onFire, previous, others = [], fallbacks = FALLBACKS) {
-  const held = (others || []).filter((o) => o && o.accelerator);
-  const offer = (except) => fallbacks.filter((f) => !sameChord(f, except)
-    && !held.some((o) => sameChord(o.accelerator, f)) && !gs.isRegistered(f));
+/** Register Quick Ask's shortcut. `gs` is Electron's globalShortcut. Never throws:
+ * returns {ok, accelerator, error, suggestions} so Settings can say what happened. */
+function registerShortcut(gs, wanted, onFire, previous) {
   const accel = normalizeAccelerator(wanted);
-  if (!accel) return { ok: false, accelerator: wanted, error: "invalid", suggestions: offer(null) };
-  if (isReservedChord(accel)) return { ok: false, accelerator: accel, error: "reserved", suggestions: offer(accel) };
-  const clash = held.find((o) => sameChord(o.accelerator, accel));
-  if (clash) return { ok: false, accelerator: accel, error: clash.error || "used", suggestions: offer(accel) };
+  if (!accel) return { ok: false, accelerator: wanted, error: "invalid", suggestions: FALLBACKS };
+  const chord = accel.split("+").map((x) => ({ Ctrl: "Control", CmdOrCtrl: "Control", CommandOrControl: "Control" }[x] || x));
+  if (chord.slice(0, -1).sort().join("+") === "Alt+Control" && chord[chord.length - 1] === "N") {
+    return { ok: false, accelerator: accel, error: "reserved", suggestions: FALLBACKS };
+  }
   if (previous && previous !== accel) { try { gs.unregister(previous); } catch { /* not ours any more */ } }
   if (previous === accel && gs.isRegistered(accel)) return { ok: true, accelerator: accel };
   let ok = false;
   try { ok = gs.register(accel, onFire); } catch { ok = false; }
-  if (!ok) return { ok: false, accelerator: accel, error: "taken", suggestions: offer(accel) };
+  if (!ok) {
+    const free = FALLBACKS.filter((f) => f !== accel && !gs.isRegistered(f));
+    return { ok: false, accelerator: accel, error: "taken", suggestions: free };
+  }
   return { ok: true, accelerator: accel };
 }
 
@@ -133,5 +108,5 @@ function linuxShortcutPlan(env = process.env, platform = process.platform) {
 
 module.exports = {
   DEFAULT_SHORTCUT, TOGGLE_WINDOW_SHORTCUT, FALLBACKS, WIDTH, MIN_HEIGHT,
-  normalizeAccelerator, chordKey, sameChord, isReservedChord, registerShortcut, overlayBounds, placeOverlay, keepInside, handoffRoute, linuxShortcutPlan,
+  normalizeAccelerator, registerShortcut, overlayBounds, placeOverlay, keepInside, handoffRoute, linuxShortcutPlan,
 };

@@ -3,7 +3,7 @@
 import {
   IconActivity, IconAdjustmentsHorizontal, IconBell, IconBellRinging, IconBrain, IconCalendarRepeat, IconChartLine,
   IconCpu, IconCurrencyRupee, IconDevices, IconEye, IconFlask, IconGavel, IconHistory, IconLock, IconInfoCircle, IconMessages, IconPackage, IconPalette,
-  IconPlug, IconPlugConnected, IconPointer, IconShieldCheck, IconSparkles, IconTimeline, IconTool, IconUserCircle, IconWorld,
+  IconPlug, IconPlugConnected, IconShieldCheck, IconSparkles, IconTimeline, IconTool, IconUserCircle, IconWorld,
 } from "@tabler/icons-react";
 
 export const TAB_ICONS = {
@@ -19,7 +19,6 @@ export const TAB_ICONS = {
   Connectors: IconPlugConnected,
   Packs: IconPackage,
   Browser: IconWorld,
-  Doom: IconPointer,
   Messaging: IconMessages,
   Devices: IconDevices,
   Memory: IconBrain,

@@ -28,7 +28,6 @@ import { NotificationsTab } from "./settings/NotificationsTab.jsx";
 import { PersonaTab } from "./settings/PersonaTab.jsx";
 import { ModelTab } from "./settings/ModelTab.jsx";
 import { BehaviorTab, BrowserTab } from "./settings/BehaviorTab.jsx";
-import { DoomTab } from "./settings/DoomTab.jsx";
 import { SkillsTab } from "./settings/SkillsTab.jsx";
 import { ToolsetsTab } from "./settings/ToolsetsTab.jsx";
 import { McpTab } from "./settings/McpTab.jsx";
@@ -164,7 +163,6 @@ export default function Settings({ onClose, section, onSectionChange, theme, onT
                 {tab === "Persona" && <PersonaTab onAssistantNameChanged={onAssistantNameChanged} />}
 
                 {tab === "Browser" && <BrowserTab form={form} />}
-                {tab === "Doom" && <DoomTab />}
 
                 {tab === "Notifications" && <NotificationsTab />}
 

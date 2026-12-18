@@ -51,34 +51,10 @@ contextBridge.exposeInMainWorld("nammaDesktop", {
       ...(typeof opts?.shortcut === "string" ? { shortcut: opts.shortcut } : {}),
       ...(typeof opts?.selection === "boolean" ? { selection: opts.selection } : {}) }),
   },
-  // Doom's shortcut (Phase 26.1): Settings → Behavior. The shell checks the sender.
-  doom: {
-    settings: () => ipcRenderer.invoke("doom:settings"),
-    // 26.12: "Check my setup"'s PC parts, run on this PC (the local engine, or the hands).
-    check: (parts) => ipcRenderer.invoke("doom:check", Array.isArray(parts) ? parts.map(String) : null),
-    set: (opts) => ipcRenderer.invoke("doom:set", {
-      ...(typeof opts?.enabled === "boolean" ? { enabled: opts.enabled } : {}),
-      ...(typeof opts?.shortcut === "string" ? { shortcut: opts.shortcut } : {}),
-      ...(["toggle", "hold"].includes(opts?.trigger) ? { trigger: opts.trigger } : {}) }),
-  },
-  // Doom's panel (Phase 26.2): only its own window may use these; the shell checks.
-  doomPanel: {
-    hide: () => ipcRenderer.invoke("doom:hide"),
-    typing: (on) => ipcRenderer.invoke("doom:typing", !!on),
-    state: (phase) => ipcRenderer.invoke("doom:state", String(phase || "")),
-    resize: (h) => ipcRenderer.invoke("doom:resize", Number(h) || 0),
-    openFull: (sessionId) => ipcRenderer.invoke("doom:open-full", String(sessionId || "")),
-  },
-  // Doom's on-screen layer (Phase 26.3): clicks only while the pointer is over an ink ×.
-  doomLayer: {
-    mouse: (on) => ipcRenderer.invoke("layer:mouse", !!on),
-  },
   // The voice orb (Phase 22.3): only its own window may use these; the shell checks.
   orb: {
     hide: () => ipcRenderer.invoke("orb:hide"),
     openFull: (sessionId) => ipcRenderer.invoke("orb:open-full", String(sessionId || "")),
-    // 26.8: a task on the screen goes to Doom's panel; false when Doom is off.
-    toDoom: (text) => ipcRenderer.invoke("orb:to-doom", String(text || "").slice(0, 2000)),
   },
   // The wake word's on/off (Settings → Voice); the tray has the same switch.
   wake: {

@@ -25,11 +25,6 @@ def _arg_after(flag):
     return sys.argv[sys.argv.index(flag) + 1] if flag in sys.argv and sys.argv.index(flag) + 1 < len(sys.argv) else None
 
 
-if len(sys.argv) > 1 and sys.argv[1] in ("hands", "--hands"):
-    # Phase 26.11: the desktop app's hands for a hosted brain (no agent, no memory, loopback).
-    from namma_agent.server.hands_app import main as _hands_main
-    raise SystemExit(_hands_main(sys.argv[2:]))
-
 if "--version" in sys.argv:
     from namma_agent.version import __version__
     print(f"Namma Agent v{__version__}")

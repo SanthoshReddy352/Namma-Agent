@@ -29,13 +29,11 @@ import platform
 import re
 import shutil
 import subprocess
-from typing import Any, Optional
+from typing import Any
 
 MAX_NODES = 250
 MAX_DEPTH = 14
-ACTIONS = ("click", "toggle", "expand", "collapse", "select", "set_value", "type", "focus", "press", "scroll")
-#: scroll's directions (UIA ScrollPattern / ScrollItemPattern; Windows, 26.5).
-SCROLL_DIRECTIONS = ("up", "down", "left", "right", "into_view")
+ACTIONS = ("click", "toggle", "expand", "collapse", "select", "set_value", "type", "focus", "press")
 #: Keys `press` may send (SendKeys / osascript names), each optionally with ctrl/alt/shift.
 KEYS = {
     "enter": "{ENTER}", "tab": "{TAB}", "escape": "{ESC}", "backspace": "{BACKSPACE}",
@@ -164,14 +162,13 @@ function Node($e, $path) {
   try { if ($pats -contains 'SelectionItem' -and $e.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected) { $state = 'selected' } } catch {}
   if ($val -ne $null -and $val.Length -gt 200) { $val = $val.Substring(0, 200) }
   $r = $c.BoundingRectangle
-  $x = 0; $y = 0; $rect = $null
+  $x = 0; $y = 0
   if (-not $r.IsEmpty -and -not [double]::IsInfinity($r.Width) -and -not [double]::IsNaN($r.X)) {
     $x = [int]($r.X + $r.Width / 2); $y = [int]($r.Y + $r.Height / 2)
-    $rect = @([int]$r.X, [int]$r.Y, [int]$r.Width, [int]$r.Height)
   }
   return @{ path = $path; role = ($c.ControlType.ProgrammaticName -replace '^ControlType\.',''); name = $c.Name;
             value = $val; state = $state; actions = $acts; enabled = $c.IsEnabled; offscreen = ($c.IsOffscreen -or ($x -eq 0 -and $y -eq 0));
-            password = $c.IsPassword; x = $x; y = $y; rect = $rect; hwnd = [long]$c.NativeWindowHandle }
+            password = $c.IsPassword; x = $x; y = $y }
 }
 function Find($hwnd, $path) {
   $e = $AE::FromHandle([IntPtr][long]$hwnd)
@@ -450,7 +447,7 @@ def _atspi_node(e, path: str) -> dict:
 def list_windows() -> list[dict]:
     b = backend()
     if b == "uia":
-        out = _native("windows") or _run_uia(_UIA_WINDOWS, {})
+        out = _run_uia(_UIA_WINDOWS, {})
     elif b == "ax":
         out = _run_ax({"op": "windows"})
     else:
@@ -466,7 +463,7 @@ def read_tree(handle: int, path: str = "", max_nodes: int = MAX_NODES, max_depth
            "max_depth": max(1, min(int(max_depth), 30))}
     b = backend()
     if b == "uia":
-        out = _native("tree", **req) or _run_uia(_UIA_TREE, req)
+        out = _run_uia(_UIA_TREE, req)
     elif b == "ax":
         out = _run_ax({"op": "tree", **req})
     else:
@@ -490,44 +487,12 @@ def read_tree(handle: int, path: str = "", max_nodes: int = MAX_NODES, max_depth
     nodes = out.get("nodes") or []
     if isinstance(nodes, dict):          # ConvertTo-Json flattens a one-item list
         nodes = [nodes]
-    _guard_passwords(nodes)
     for n in nodes:
-        n.pop("has_value", None)
         if n.get("password"):
             n["value"] = None
         if not isinstance(n.get("actions"), list):
             n["actions"] = [n["actions"]] if n.get("actions") else []
     return {"window": out.get("window") or {}, "nodes": nodes, "truncated": bool(out.get("truncated"))}
-
-
-def _password_hwnd(hwnd: int) -> bool:
-    """An edit box with the password style (ES_PASSWORD), whatever UI Automation calls it."""
-    if os.name != "nt" or not hwnd:
-        return False
-    import ctypes
-    user32 = ctypes.windll.user32
-    if not user32.IsWindow(ctypes.c_void_p(hwnd)):
-        return False
-    cls = ctypes.create_unicode_buffer(256)
-    user32.GetClassNameW(ctypes.c_void_p(hwnd), cls, 256)
-    return "edit" in cls.value.lower() and bool(user32.GetWindowLongW(ctypes.c_void_p(hwnd), -16) & 0x20)
-
-
-def _guard_passwords(nodes: list) -> None:
-    """Never read a password box's text. Seen live (26.4): with the managed UI Automation client a
-    classic or WinForms password box came back as a bare "Pane" with IsPassword false and its
-    *text as the name*. Its window style still says it's a password box, so check that too."""
-    for n in nodes:
-        try:
-            hwnd = int(n.pop("hwnd", 0) or 0)
-        except (TypeError, ValueError):
-            hwnd = 0
-        n["native"] = bool(hwnd)          # a real child window (a classic or WinForms control)
-        if n.get("password") or _password_hwnd(hwnd):
-            n["password"] = True
-            n["value"] = None
-            if str(n.get("role") or "") != "Edit" or hwnd:
-                n["name"] = ""
 
 
 def act(handle: int, path: str, role: str, name: str, action: str, text: str = "", key: str = "") -> dict:
@@ -541,16 +506,8 @@ def act(handle: int, path: str, role: str, name: str, action: str, text: str = "
         raise DesktopControlError("Give the text to enter.")
     if len(req["text"]) > 4000:
         raise DesktopControlError("That text is too long (4,000 characters at most).")
-    if action == "scroll" and req["text"] not in SCROLL_DIRECTIONS:
-        raise DesktopControlError(f"scroll needs text = one of {', '.join(SCROLL_DIRECTIONS)}.")
-    _no_secrets(req["text"])
     b = backend()
     if b == "uia":
-        native = _native_act(req, key)
-        if native is not None:
-            return native
-        if action == "scroll":
-            raise DesktopControlError("Scrolling an element needs the UI Automation worker; use desktop_point scroll.")
         if action == "type":
             req["keys"] = sendkeys_escape(req["text"])
         elif action == "press":
@@ -592,102 +549,15 @@ def act(handle: int, path: str, role: str, name: str, action: str, text: str = "
     return {"done": out.get("done") or action, "after": after}
 
 
-def _no_secrets(text: str) -> None:
-    if not text:
-        return
-    try:
-        from namma_agent.core.secrets import redact
-    except ImportError:
-        return
-    if redact(text) != text:
-        raise DesktopControlError("That text holds a saved secret. Sign-ins go through the vault; "
-                                  "never type secrets into other apps.")
-
-
-def _native(op: str, **req) -> Optional[dict]:
-    """Ask the UI Automation worker (26.5); None = it isn't usable, use the one-shot scripts."""
-    from namma_agent.core import uia_native
-    try:
-        return uia_native.call(op, **req)
-    except uia_native.WorkerError:
-        return None
-    except uia_native.CallTimeout as exc:
-        raise DesktopControlError(str(exc)) from exc
-
-
-def _native_act(req: dict, key: str) -> Optional[dict]:
-    """Act through the worker: background patterns first (no mouse); typing and keys as real,
-    tagged input into the focused element, then read back. None = worker unusable."""
-    from namma_agent.core import desktop_screen as ds
-    from namma_agent.core import win_input as wi
-    action = req["action"]
-    if action == "press":
-        try:
-            rule, why = wi.key_rule(key, desktop_front=wi.desktop_in_front())
-        except wi.InputError as exc:
-            raise DesktopControlError(str(exc)) from exc
-        if rule == "block":
-            raise DesktopControlError(why)
-    if action in ("type", "press"):
-        try:
-            wi.check_uipi(req["handle"])
-            if action == "type":
-                wi.check_type_length(req["text"])
-        except wi.InputError as exc:
-            raise DesktopControlError(str(exc)) from exc
-    out = _native("act", **req)
-    if out is None:
-        return None
-    if not out.get("ok"):
-        if out.get("need_point"):
-            n = out.get("node") or {}
-            return {"done": "", "need_point": [int(n.get("x") or 0), int(n.get("y") or 0)],
-                    "offscreen": bool(n.get("offscreen")), "after": {}}
-        raise DesktopControlError(out.get("error") or "That didn't work.")
-    if action not in ("type", "press"):
-        after = _clean_after(out.get("after"))
-        return {"done": out.get("done") or action, "after": after}
-    node = out.get("node") or {}
-    if action == "type" and node.get("password"):
-        raise DesktopControlError("That is a password field. Sign-ins go through the vault, not typing.")
-    try:
-        how = ds.focus(req["handle"], allow_click=True)
-        if action == "press":
-            wi.press(key)
-            return {"done": f"pressed {key}", "after": {}, "focus": how}
-        typed = wi.type_text(req["text"], target_root=wi.root_of(req["handle"]) or req["handle"])
-    except wi.Interrupted as exc:
-        ds.interrupted(str(exc))
-        raise ds.MouseMoved(str(exc)) from exc
-    except wi.InputError as exc:
-        raise DesktopControlError(str(exc)) from exc
-    readback = ds._readback(req["text"], req["handle"], req["path"])
-    after = _clean_after((_native("value", handle=req["handle"], path=req["path"]) or {}).get("node"))
-    return {"done": f"typed {typed} characters", "after": after, "readback": readback, "focus": how}
-
-
-def _clean_after(after) -> dict:
-    after = dict(after or {})
-    after.pop("has_value", None)
-    if after:
-        _guard_passwords([after])
-    if after.get("password"):
-        after["value"] = None
-    return after
-
-
 def describe_action(handle: int, path: str, role: str, name: str, action: str, text: str = "", key: str = "") -> str:
     """The approval card's line: what exactly is about to happen."""
     what = {"click": "Click", "toggle": "Toggle", "expand": "Expand", "collapse": "Collapse", "select": "Select",
-            "focus": "Focus", "set_value": "Set the value of", "type": "Type into", "press": "Press a key in",
-            "scroll": "Scroll"}.get(action, action)
+            "focus": "Focus", "set_value": "Set the value of", "type": "Type into", "press": "Press a key in"}.get(action, action)
     tail = ""
     if action in ("set_value", "type") and text:
         tail = f": {json.dumps(text[:120], ensure_ascii=False)}"
     elif action == "press":
         tail = f": {key}"
-    elif action == "scroll" and text:
-        tail = f" {text}"
     return f"{what} {role} \"{name}\" at [{path}] in window {handle}{tail}"
 
 

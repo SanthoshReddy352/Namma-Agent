@@ -4,7 +4,7 @@
 export const SETTINGS_GROUPS = [
   { label: "General", tabs: ["Behavior", "Persona", "Appearance", "Notifications", "Proactivity"] },
   { label: "Intelligence", tabs: ["Model"] },
-  { label: "Capabilities", tabs: ["Skills", "Toolsets", "Connectors", "MCP", "Routines", "Watchers", "Packs", "Browser", "Doom"] },
+  { label: "Capabilities", tabs: ["Skills", "Toolsets", "Connectors", "MCP", "Routines", "Watchers", "Packs", "Browser"] },
   { label: "Channels", tabs: ["Messaging", "Devices"] },
   { label: "System", tabs: ["Memory", "Security", "Rules", "Vault", "Spending", "Checkpoints", "Learning", "Activity", "Lab", "Status", "About"] },
 ];

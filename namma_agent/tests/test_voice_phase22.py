@@ -247,7 +247,7 @@ def test_gemini_and_openai_messages_become_the_same_events():
              tool_call=ns(function_calls=[ns(id="c1", name="ask_agent", args={"request": "remind me"})]))
     evs = realtime.gemini_events(msg)
     assert [e["type"] for e in evs] == ["audio", "user_text", "assistant_text", "turn_done", "handoff"]
-    assert evs[-1] == {"type": "handoff", "call_id": "c1", "name": "ask_agent", "request": "remind me", "doom": False}
+    assert evs[-1] == {"type": "handoff", "call_id": "c1", "name": "ask_agent", "request": "remind me"}
 
     import base64
     o = realtime.openai_events

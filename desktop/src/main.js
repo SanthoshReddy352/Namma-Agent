@@ -13,7 +13,6 @@ const { app, BrowserWindow, Menu, Notification, Tray, clipboard, desktopCapturer
   nativeImage, nativeTheme, powerMonitor, protocol, safeStorage, screen, session, shell } = require("electron");
 const fs = require("fs");
 const path = require("path");
-const http = require("http");
 const pages = require("./pages");
 
 // Boot pages are served on namma-page:// (see pages.js); the scheme has to be
@@ -25,7 +24,6 @@ const { RemoteBackend, pairRemote, call: callUrl } = require("./remote");
 const { SshTunnel, parseTarget, targetString, defaultKeys, findSsh } = require("./ssh");
 const { PhoneRelay, DEFAULT_PORT: RELAY_PORT } = require("./relay");
 const { classifyFailure, altUrlsFrom, routeOrder, routeKey, bootMode, retryDelay } = require("./hosted");
-const handsLogic = require("./hands");
 const { Bus } = require("./bus");
 const { PROTOCOL, findDeepLink, parseDeepLink, safeRoute } = require("./deeplink");
 const { Store } = require("./store");
@@ -35,8 +33,6 @@ const { attachContextMenu } = require("./contextMenu");
 const { shellKeyAction } = require("./keys");
 const windowState = require("./windowState");
 const quickAsk = require("./quickask");
-const doom = require("./doom");
-const doomLayer = require("./doomlayer");
 const nudgeCard = require("./nudgecard");
 const voiceOrb = require("./voiceorb");
 const capture = require("./capture");
@@ -138,16 +134,12 @@ const store = new Store(path.join(userData, "desktop-settings.json"), {
   assistantName: "Namma Agent",
   trayHintShown: false,
   quickAsk: { shortcut: quickAsk.DEFAULT_SHORTCUT, selection: true },
-  doom: { ...doom.DEFAULTS },
 });
 
 let win = null;
 let tray = null;
 let backend = null;
 let bus = null;
-// 26.11: Doom's local hands while a hosted agent is the brain (a hands-only backend + its bus).
-let hands = null;
-let handsBus = null;
 let tunnel = null;      // SshTunnel in hosted mode over SSH
 let relay = null;       // PhoneRelay: phones on the LAN → the hosted agent
 let quitting = false;
@@ -382,17 +374,9 @@ async function openQuick() {
   live.focus();
 }
 
-function applyQuickShortcut(wanted, { ignoreDoom = false } = {}) {
+function applyQuickShortcut(wanted) {
   const prev = quickShortcut.ok ? quickShortcut.accelerator : null;
-  const held = !ignoreDoom && doomShortcut.ok ? [{ accelerator: doomShortcut.accelerator, error: "used-by-doom" }] : [];
-  const res = quickAsk.registerShortcut(globalShortcut, wanted, () => {
-    // Holding Doom's chord can fire a nested one (26.1): never open Quick Ask then.
-    if (doomState.chordHeld || doomState.holdDownAt != null || Date.now() - doomState.lastPressAt < doom.REPEAT_MS) {
-      log("quick ask: ignored while Doom's shortcut is held");
-      return;
-    }
-    openQuick();
-  }, prev, held);
+  const res = quickAsk.registerShortcut(globalShortcut, wanted, () => { openQuick(); }, prev);
   if (res.ok) {
     quickShortcut = res;
     store.set("quickAsk", { ...quickSettings(), shortcut: res.accelerator });
@@ -401,501 +385,6 @@ function applyQuickShortcut(wanted, { ignoreDoom = false } = {}) {
   }
   log(`quick ask shortcut ${res.accelerator}: ${res.ok ? "registered" : res.error}`);
   return res;
-}
-
-// ── Doom (Phase 26): the shortcut and the other ways in (26.1) ──────────────
-// One press (toggle) opens the panel and listens, the next sends, a press while a run is
-// going stops it. Hold to talk (D-26): the press opens and listens; the backend watches the
-// chord and reports the release as desktop_doom {event: "key_up"}. The panel (26.2) and the
-// run (26.7) aren't built yet, so what a press would do is shown as a notification; Doom is
-// off by default until they are.
-let doomShortcut = { ok: false, accelerator: "", error: "off" };
-let doomMoved = null;                    // {from, reason} when migration put Doom elsewhere
-let doomLayout = null;                   // /api/doom/keyboard: which keys AltGr types here
-// chordHeld: true from a press until the backend reports the chord released (null: no watcher).
-const doomState = { phase: "closed", lastPressAt: -Infinity, holdDownAt: null, holdTimer: null, chordHeld: null };
-const doomSettings = () => doom.settingsFrom(store.get("doom"));
-const quickAccel = () => (quickShortcut.ok ? quickShortcut.accelerator : quickSettings().shortcut);
-const doomHoldAvailable = () => process.platform === "win32" && !isRemote() && !!(backend && backend.url);
-/** Where Doom's local pieces go (frames, the layer): the local engine, or with a hosted brain
- *  the hands-only backend on this PC (26.11). null when there's none. */
-const doomHost = () => (isRemote() ? (hands && hands.alive() && hands.port ? hands : null)
-  : (backend && backend.url ? backend : null));
-
-let doomTipTimer = null;
-/** The tray tooltip says what Doom is doing for a few seconds. */
-function doomTip(body) {
-  log(`doom: ${body}`);
-  if (tray) tray.setToolTip(`Doom — ${body}`.slice(0, 120));
-  clearTimeout(doomTipTimer);
-  doomTipTimer = setTimeout(refreshTray, 4000);
-}
-
-// ── the on-screen layer (26.3): /doom-layer, one click-through window per display ──
-// The agent's cursor, the target it's about to act on, the "using your computer" border and
-// Guide-mode ink. Made on the first layer event, closed after a minute with nothing on screen,
-// rebuilt when displays come, go or change scale. Content-protected: never in the agent's frames.
-const layerWins = new Map();             // display id → {win, key}
-const layerRoute = { cursorOn: null };
-let layerBorderOn = false;
-let layerIdleTimer = null;
-const liveLayer = (id) => { const l = layerWins.get(String(id)); return l && !l.win.isDestroyed() ? l.win : null; };
-const isLayerSender = (e) => [...layerWins.values()].some((l) => !l.win.isDestroyed() && e.sender === l.win.webContents);
-const layerCtx = () => ({
-  displays: screen.getAllDisplays(),
-  // Windows: physical → DIP per monitor. Elsewhere the backend's points are already DIPs.
-  toDip: process.platform === "win32" ? (p) => screen.screenToDipPoint(p) : (p) => p,
-});
-
-function createLayer(display) {
-  const win = new BrowserWindow(doomLayer.layerWindowOptions({ preload: path.join(__dirname, "preload.js"),
-    bounds: display.bounds, title: `${appName()} — on-screen layer` }));
-  win.setIgnoreMouseEvents(true, { forward: true });   // clicks pass through; the × on ink asks for them
-  win.setAlwaysOnTop(true, "screen-saver");
-  win.setContentProtection(true);
-  win.on("page-title-updated", (e) => e.preventDefault());
-  win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-  win.webContents.on("will-navigate", (e) => e.preventDefault());
-  win.loadURL(`${(doomHost() || backend).url}/doom-layer`);
-  win.once("ready-to-show", () => { if (!win.isDestroyed()) { win.setBounds(display.bounds); win.showInactive(); } });
-  layerWins.set(String(display.id), { win, key: doomLayer.displayKey(display) });
-  win.on("closed", () => {
-    const l = layerWins.get(String(display.id));
-    if (l && l.win === win) layerWins.delete(String(display.id));
-  });
-  return win;
-}
-
-/** Make sure each display has an up-to-date layer window (and none for displays that are gone). */
-function syncLayers() {
-  if (!backend || !backend.url) return;
-  const existing = new Map([...layerWins].filter(([, l]) => !l.win.isDestroyed()).map(([id, l]) => [id, l.key]));
-  const { create, close } = doomLayer.planLayers(existing, screen.getAllDisplays());
-  for (const id of close) { const w = liveLayer(id); layerWins.delete(id); if (w) w.destroy(); }
-  for (const d of create) createLayer(d);
-  if (close.length || create.length) {
-    layerRoute.cursorOn = null;
-    if (layerBorderOn) routeLayer({ op: "border", on: true, label: layerBorderLabel });
-  }
-}
-let layerBorderLabel = "";
-
-function closeLayers() {
-  for (const [id, l] of layerWins) { layerWins.delete(id); if (!l.win.isDestroyed()) l.win.destroy(); }
-  layerRoute.cursorOn = null;
-}
-
-function toLayer(id, payload) {
-  const w = liveLayer(id);
-  if (!w) return;
-  const send = () => { if (!w.isDestroyed()) w.webContents.send("desktop:event", { type: "layer", ...payload }); };
-  if (w.webContents.isLoading()) w.webContents.once("did-finish-load", send); else send();
-}
-
-function routeLayer(msg) {
-  for (const [id, payload] of doomLayer.routeLayerEvent(msg, layerCtx(), layerRoute)) toLayer(id, payload);
-}
-
-/** A desktop_layer event from the backend (or the shell itself). */
-function onLayerEvent(msg) {
-  if (!msg || !backend || !backend.url) return;
-  if (msg.op === "border") { layerBorderOn = !!msg.on; layerBorderLabel = String(msg.label || ""); }
-  if (msg.op === "clear" && !layerWins.size) return;                  // nothing to clear
-  if (msg.op === "border" && !msg.on && !layerWins.size) return;
-  syncLayers();
-  routeLayer(msg);
-  clearTimeout(layerIdleTimer);
-  layerIdleTimer = setTimeout(() => { if (!layerBorderOn) closeLayers(); }, doomLayer.IDLE_CLOSE_MS);
-}
-
-// ── screen frames (26.4): what Doom sees ─────────────────────────────────────
-// A hidden, content-protected page (pages/frames.html) captures each display with
-// desktopCapturer (26.0's fastest, D-28) in its own in-memory session, and the change gate
-// (framegate.js) lets a frame through only when it changed, an action ran, the backend asked, or
-// as a 3 s heartbeat, once it has settled. Each frame is POSTed to the local backend, which keeps
-// it in RAM only (screen_feed.py). On while a Doom run is going, or for FRAMES_IDLE_MS after the
-// backend last asked (desktop_capture); off otherwise, and the backend's frames are dropped then.
-// Local backend on Windows only: a hosted brain gets frames through 26.11's hands bridge.
-const FRAMES_IDLE_MS = 20000;
-const FRAMES_MAX_POSTING = 3;          // a slow backend: drop frames rather than queue them
-let framesWin = null;
-let framesWantUntil = 0;
-let framesIdleTimer = null;
-let frameSeq = 0;
-const framesPick = [];
-const framesStats = { sent: 0, bytes: 0, dropped: 0, failed: 0, posting: 0, hops: [], encodes: [], reasons: {} };
-const framesAgent = new http.Agent({ keepAlive: true, maxSockets: 2 });
-const getFramesWin = () => (framesWin && !framesWin.isDestroyed() ? framesWin : null);
-const isFramesSender = (e) => { const w = getFramesWin(); return !!w && e.sender === w.webContents; };
-
-function framesWanted() {
-  if (process.platform !== "win32" || !doomHost()) return false;
-  return doomState.phase === "running" || Date.now() < framesWantUntil;
-}
-
-/** Each display, with its top-left in physical virtual-desktop pixels (what the backend maps to). */
-function framesDisplays() {
-  return screen.getAllDisplays().map((d) => ({ id: String(d.id),
-    origin: screen.dipToScreenPoint({ x: d.bounds.x, y: d.bounds.y }) }));
-}
-
-function startFrames() {
-  if (getFramesWin()) return;
-  const ses = session.fromPartition("doom-frames");          // in memory: nothing kept on disk
-  ses.setDisplayMediaRequestHandler(async (_req, cb) => {
-    const want = framesPick.shift();
-    try {
-      const sources = await desktopCapturer.getSources({ types: ["screen"], thumbnailSize: { width: 0, height: 0 } });
-      const src = sources.find((x) => String(x.display_id) === String(want));
-      if (src) cb({ video: src }); else cb({});
-    } catch (e) { log(`frames: ${e.message}`); cb({}); }
-  });
-  ses.setPermissionRequestHandler((_wc, perm, cb) => cb(perm === "media" || perm === "display-capture"));
-  if (!ses.__nammaPages) {           // the page is served like the boot pages (namma-page://, never file://)
-    pages.servePages(ses.protocol, path.join(__dirname, "pages"));
-    ses.__nammaPages = true;
-  }
-  framesWin = new BrowserWindow({ show: false, width: 64, height: 64, skipTaskbar: true, focusable: false,
-    title: `${appName()} — screen frames`,
-    webPreferences: { session: ses, preload: path.join(__dirname, "frames-preload.js"), sandbox: true,
-      contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
-  framesWin.setContentProtection(true);
-  framesWin.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-  framesWin.webContents.on("will-navigate", (e) => e.preventDefault());
-  const w = framesWin;
-  w.webContents.once("did-finish-load", () => {
-    if (!w.isDestroyed()) w.webContents.send("frames:start", framesDisplays(), { hideOnCapture: doom.hideOnCapture(process.platform, require("os").release()) });
-  });
-  w.loadURL(pages.pageUrl("frames.html"));
-  w.on("closed", () => { if (framesWin === w) framesWin = null; });
-  log("frames: capture on");
-}
-
-function stopFrames() {
-  const w = getFramesWin();
-  if (!w) return;
-  framesWin = null;
-  try { w.webContents.send("frames:stop"); } catch { /* closing anyway */ }
-  setTimeout(() => { if (!w.isDestroyed()) w.destroy(); }, 150);
-  framesPick.length = 0;
-  log("frames: capture off");
-  const host = doomHost();
-  if (host) backendRequest(`${host.url}/api/desktop/frames`, { method: "DELETE", token: host.token }).catch(() => {});
-}
-
-function syncFrames() {
-  if (framesWanted()) startFrames(); else stopFrames();
-  clearTimeout(framesIdleTimer);
-  if (getFramesWin() && framesWantUntil > Date.now()) {
-    framesIdleTimer = setTimeout(syncFrames, framesWantUntil - Date.now() + 50);
-  }
-}
-
-function nudgeFrames(reason) {
-  const w = getFramesWin();
-  if (!w) return;
-  const send = () => { if (!w.isDestroyed()) w.webContents.send("frames:nudge", reason); };
-  if (w.webContents.isLoading()) w.webContents.once("did-finish-load", send); else send();
-}
-
-/** desktop_capture {op: want | action | stop, ts} from the backend. */
-function onCaptureEvent(msg) {
-  if (!msg || (typeof msg.ts === "number" && Date.now() / 1000 - msg.ts > doomLayer.STALE_MS / 1000)) return;
-  if (msg.op === "stop") { framesWantUntil = 0; syncFrames(); return; }
-  if (msg.op !== "want" && msg.op !== "action") return;
-  framesWantUntil = Date.now() + FRAMES_IDLE_MS;
-  syncFrames();
-  nudgeFrames(msg.op);
-}
-
-function postFrame(meta, bytes) {
-  const host = doomHost();
-  if (!host) return;
-  if (framesStats.posting >= FRAMES_MAX_POSTING) { framesStats.dropped++; return; }
-  const body = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const head = JSON.stringify({ ...meta, seq: ++frameSeq });
-  const t0 = process.hrtime.bigint();
-  framesStats.posting++;
-  const done = (ok) => {
-    framesStats.posting--;
-    const ms = Number(process.hrtime.bigint() - t0) / 1e6;
-    if (ok) {
-      framesStats.sent++; framesStats.bytes += body.length;
-      framesStats.hops.push(+ms.toFixed(2)); framesStats.hops.splice(0, Math.max(0, framesStats.hops.length - 200));
-      if (typeof meta.encode_ms === "number") {
-        framesStats.encodes.push(meta.encode_ms); framesStats.encodes.splice(0, Math.max(0, framesStats.encodes.length - 200));
-      }
-      framesStats.reasons[meta.reason] = (framesStats.reasons[meta.reason] || 0) + 1;
-    } else framesStats.failed++;
-  };
-  const req = http.request(`${host.url}/api/desktop/frame`, { method: "POST", agent: framesAgent, timeout: 3000,
-    headers: { "X-Namma-Token": host.token, "Content-Type": "image/jpeg", "Content-Length": body.length,
-      "X-Frame-Meta": head } }, (res) => {
-    res.resume();
-    res.on("end", () => done(res.statusCode === 200));
-  });
-  req.on("timeout", () => req.destroy(new Error("timeout")));
-  req.on("error", () => done(false));
-  req.end(body);
-}
-
-// ── the panel (26.2): /doom in a window that can't take focus and never shows in captures ──
-let doomWin = null;
-let doomHeight = doom.PANEL_MIN_HEIGHT;
-const getDoomWin = () => (doomWin && !doomWin.isDestroyed() ? doomWin : null);
-const isDoomSender = (e) => { const w = getDoomWin(); return !!w && e.sender === w.webContents; };
-const doomPanelBounds = () => doom.placePanel(cursorWorkArea(), doomHeight, store.get("doomPosition"),
-  screen.getAllDisplays().map((d) => d.workArea));
-
-function createDoomWindow() {
-  if (getDoomWin() || !backend || !backend.url) return getDoomWin();
-  doomWin = new BrowserWindow(doom.panelWindowOptions({ preload: path.join(__dirname, "preload.js"),
-    title: `${appName()} — Doom`, bounds: doomPanelBounds() }));
-  doomWin.setAlwaysOnTop(true, "screen-saver", 1);  // over full-screen apps, and over the layer (26.3)
-  doomWin.setContentProtection(true);               // never in the agent's frames (26.0: works)
-  doomWin.on("page-title-updated", (e) => e.preventDefault());   // stays "… — Doom" in Alt+Tab and for screen readers
-  doomWin.on("moved", () => {
-    const w = getDoomWin();
-    if (w) { const { x, y } = w.getBounds(); store.set("doomPosition", { x, y }); }
-  });
-  doomWin.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//i.test(url) && !isAppUrl(url)) shell.openExternal(url);
-    return { action: "deny" };
-  });
-  doomWin.webContents.on("will-navigate", (e) => e.preventDefault());
-  doomWin.loadURL(`${backend.url}/doom`);
-  doomWin.on("closed", () => { doomWin = null; doomState.phase = "closed"; });
-  return doomWin;
-}
-
-/** Send the panel an event once its page is loaded (events before that would be lost). */
-function toDoomPanel(ev) {
-  const w = getDoomWin();
-  if (!w) return;
-  const send = () => { const live = getDoomWin(); if (live) live.webContents.send("desktop:event", ev); };
-  if (w.webContents.isLoading()) w.webContents.once("did-finish-load", send); else send();
-}
-
-/** Show the panel without taking focus from the app underneath. */
-function showDoomPanel() {
-  const w = getDoomWin() || createDoomWindow();
-  if (!w) { showWindow(); return null; }         // no backend yet: the main window says why
-  if (!w.isVisible()) { w.setBounds(doomPanelBounds()); w.showInactive(); }
-  return w;
-}
-
-function hideDoomPanel() {
-  const w = getDoomWin();
-  if (!w) return;
-  if (w.isFocused()) w.blur();
-  w.setFocusable(false);
-  w.hide();
-}
-
-/** The panel's text box: focusable only while the user types; then focus goes back. */
-function doomTyping(on) {
-  const w = getDoomWin();
-  if (!w) return;
-  if (on) { w.setFocusable(true); w.focus(); return; }
-  if (w.isFocused()) w.blur();                      // Windows activates the window that was under it
-  w.setFocusable(false);
-}
-
-/** What a press (or the tray, a link) does. 26.8: a shortcut press opens the mic (the panel
- * types instead when muted or when there's no microphone). */
-function doomAct(action, source) {
-  log(`doom ${action} (${source})`);
-  switch (action) {
-    case "open-listen":
-      if (showDoomPanel()) toDoomPanel({ type: "doom-listen", source });
-      return;
-    case "open-type":
-    case "focus":
-      if (showDoomPanel()) toDoomPanel({ type: "doom-open", source });
-      return;
-    case "send":
-      if (showDoomPanel()) toDoomPanel({ type: "doom-send" });
-      return;
-    case "stop":
-      if (showDoomPanel()) toDoomPanel({ type: "doom-stop" });
-      doomTip("Stopping");
-      return;
-    default:
-  }
-}
-
-// 26.13: Doom can't work over an exclusive full-screen game (and opening the panel would minimise
-// it): ask this PC's engine (or hands) first. A slow answer doesn't hold the shortcut up.
-let fullscreenSeen = { at: 0, blocked: false };
-async function blockedByFullscreen() {
-  if (process.platform !== "win32") return false;
-  if (Date.now() - fullscreenSeen.at < 1000) return fullscreenSeen.blocked;     // a held chord's repeats
-  const host = doomHost();
-  let blocked = false;
-  if (host) {
-    try {
-      const r = await backendRequest(`${host.url}/api/doom/front`, { token: host.token, timeout: 400 });
-      blocked = !!(r.json && r.json.exclusive_fullscreen);
-    } catch { /* no answer: let Doom open */ }
-  }
-  fullscreenSeen = { at: Date.now(), blocked };
-  if (blocked) {
-    log("doom: refused over an exclusive full-screen app");
-    showNotification({ title: appName(), body: doom.FULLSCREEN_NOTICE, action: null });
-  }
-  return blocked;
-}
-
-async function onDoomShortcut() {
-  const now = Date.now();
-  const s = doomSettings();
-  if (doomState.phase === "closed" && await blockedByFullscreen()) return;
-  if (s.trigger === "hold" && doomHoldAvailable()) { onDoomHoldDown(now); return; }
-  const act = doom.pressAction(doomState.phase, { now, lastPressAt: doomState.lastPressAt, chordHeld: doomState.chordHeld,
-    voice: true });                      // 26.8: the panel listens (or types when muted)
-  doomState.lastPressAt = now;           // every fire, so a held chord's repeats stay ignored
-  if (act === "ignore") return;
-  doomAct(act, "shortcut");
-  watchDoomChord();                      // repeats until the release are ignored
-}
-
-/** Toggle mode: ask the backend to report when the chord is let go, so repeats (and a
- * second chord Windows fires mid-hold) aren't read as presses. No watcher → time filter. */
-async function watchDoomChord() {
-  if (!doomHoldAvailable()) { doomState.chordHeld = null; return; }
-  doomState.chordHeld = true;
-  let r = null;
-  try {
-    r = await backendRequest(`${backend.url}/api/doom/hold`, { method: "POST", token: backend.token,
-      body: { vks: doom.chordVirtualKeys(doomShortcut.accelerator) } });
-  } catch (e) { log(`doom watch: ${e.message}`); }
-  if (!r || !r.json || !r.json.ok) doomState.chordHeld = null;
-}
-
-async function onDoomHoldDown(now) {
-  if (doomState.holdDownAt != null) return;              // globalShortcut repeats while held
-  if (doomState.phase === "running") doomAct("stop", "hold");
-  doomState.holdDownAt = now;
-  doomAct("open-listen", "hold");        // 26.8: the mic is open while the chord is held
-  doomTip("Listening — release to send");
-  const vks = doom.chordVirtualKeys(doomShortcut.accelerator);
-  let r = null;
-  try {
-    r = await backendRequest(`${backend.url}/api/doom/hold`, { method: "POST", token: backend.token, body: { vks } });
-  } catch (e) { log(`doom hold: ${e.message}`); }
-  if (!r || !r.json || !r.json.ok) {
-    // No watcher: behave as a toggle press so the user isn't left holding a dead key.
-    log(`doom hold unavailable: ${(r && r.json && r.json.error) || "no answer"}`);
-    doomState.holdDownAt = null;
-    doomState.lastPressAt = now;
-    return;
-  }
-  clearTimeout(doomState.holdTimer);     // belt and braces: never stuck "held" if key_up is lost
-  doomState.holdTimer = setTimeout(() => {
-    if (doomState.holdDownAt != null) onDoomKeyUp({ reason: "watch-stop", held_ms: Date.now() - doomState.holdDownAt });
-  }, doom.WATCH_STOP_MS + 2000);
-}
-
-function onDoomKeyUp(msg) {
-  if (doomState.chordHeld) { doomState.chordHeld = false; if (doomState.holdDownAt == null) return; }
-  if (doomState.holdDownAt == null) return;
-  clearTimeout(doomState.holdTimer);
-  doomState.holdDownAt = null;
-  const heldMs = Number(msg.held_ms);
-  // 26.8: the panel heard (or didn't hear) the words; it sends them, or says it didn't catch that.
-  const outcome = doom.holdOutcome({ heldMs, reason: msg.reason, heard: true });
-  log(`doom release ${msg.reason} after ${heldMs} ms -> ${outcome}`);
-  refreshTray();
-  if (msg.reason === "cap") doomTip("Sent — the shortcut was held for a minute");
-  if (outcome === "tap") { toDoomPanel({ type: "doom-release", tap: true }); return; }   // a tap: type instead
-  setTimeout(() => toDoomPanel({ type: "doom-release", tap: false }), doom.TRAIL_MS);   // the last words land
-}
-
-/** `persist: false` at start-up: a fallback taken for now isn't saved, so the wanted chord
- * is tried again next start. */
-function applyDoomShortcut(wanted, { persist = true } = {}) {
-  const s = doomSettings();
-  const prev = doomShortcut.ok ? doomShortcut.accelerator : null;
-  if (!s.enabled) {
-    if (prev) { try { globalShortcut.unregister(prev); } catch { /* not ours */ } }
-    const w = getDoomWin();
-    if (w) w.destroy();
-    doomShortcut = { ok: false, accelerator: s.shortcut, error: "off" };
-    applyDoomJumpList();
-    return doomShortcut;
-  }
-  const res = doom.registerDoomShortcut(globalShortcut, wanted, onDoomShortcut, prev, quickAccel());
-  if (res.ok) {
-    doomShortcut = res;
-    if (persist) store.set("doom", { ...s, shortcut: res.accelerator });
-  } else if (!doomShortcut.ok) {
-    doomShortcut = res;
-  }
-  log(`doom shortcut ${res.accelerator}: ${res.ok ? "registered" : res.error}`);
-  applyDoomJumpList();
-  return res;
-}
-
-/** Start-up: Quick Ask is already registered; a Quick Ask on Ctrl+Alt+Space keeps it. */
-function startDoom() {
-  const s = doomSettings();
-  if (!s.enabled) { applyDoomShortcut(s.shortcut); return; }
-  const tries = doom.startCandidates(s, quickAccel());
-  const quickHad = doom.startShortcut(s, quickAccel()).moved;
-  let first = null;
-  for (const chord of tries) {
-    const res = applyDoomShortcut(chord, { persist: false });
-    if (!first) first = res;
-    if (res.ok) {
-      doomMoved = (quickAsk.sameChord(chord, s.shortcut) ? null
-        : { from: s.shortcut, reason: quickHad ? "quick-ask-had-it" : "taken" });
-      return;
-    }
-  }
-  doomShortcut = first || doomShortcut;     // none free: Settings shows the first refusal
-}
-
-function applyDoomJumpList() {
-  if (process.platform !== "win32") return;
-  try {
-    app.setUserTasks(doomSettings().enabled ? doom.jumpListTasks({ execPath: process.execPath,
-      appPath: app.getAppPath(), packaged: app.isPackaged,
-      iconPath: app.isPackaged ? process.execPath : path.join(RESOURCES, "icon.ico") }) : []);
-  } catch (e) { log(`jump list: ${e.message}`); }
-}
-
-async function doomKeyboard() {
-  if (process.platform !== "win32" || isRemote() || !backend || !backend.url) return null;
-  try {
-    const r = await backendRequest(`${backend.url}/api/doom/keyboard`, { token: backend.token });
-    doomLayout = r && r.json && r.json.ok ? r.json : null;
-  } catch (e) { log(`doom keyboard: ${e.message}`); }
-  return doomLayout;
-}
-
-async function doomSettingsView(res) {
-  const s = doomSettings();
-  const layout = await doomKeyboard();
-  const current = doomShortcut;
-  return {
-    ...s, registered: res || current, current, defaultShortcut: doom.DEFAULT_SHORTCUT,
-    suggestions: doom.layoutSafeSuggestions(layout, quickAccel())
-      .filter((f) => !(current.ok && quickAsk.sameChord(f, current.accelerator))),
-    moved: doomMoved, quickShortcut: quickAccel(),
-    altgr: current.ok && doom.altgrClash(current.accelerator, layout) ? { layout: layout.layout } : null,
-    hold: { available: doomHoldAvailable(),
-      why: process.platform !== "win32" ? "Hold to talk needs Windows."
-        : isRemote() ? "Hold to talk needs the agent on this computer (a hosted agent can't see your keys yet)." : "" },
-  };
-}
-
-function openDoomFrom(source) {
-  if (!doomSettings().enabled) {
-    showWindow();
-    sendToPage({ type: "navigate", route: "/settings/behavior" });
-    return;
-  }
-  doomAct("open-type", source);   // a link or the tray only shows the panel: never starts or stops a run
 }
 
 async function quickScreenshot() {
@@ -1033,7 +522,6 @@ function handleDeepLink(raw) {
     return;
   }
   log(`deep link ${raw} -> ${JSON.stringify(action)}`);
-  if (action && action.type === "doom") { openDoomFrom("link"); return; }
   showWindow();
   if (!action || action.type === "show") return;
   sendToPage(action);
@@ -1054,7 +542,6 @@ function buildTrayMenu() {
   return Menu.buildFromTemplate([
     { label: `Show ${appName()}`, click: showWindow },
     { label: "New chat", click: () => { showWindow(); sendToPage({ type: "new-chat" }); } },
-    ...(doomSettings().enabled ? [{ label: "Doom…", click: () => openDoomFrom("tray") }] : []),
     { type: "separator" },
     { ...voiceOrb.wakeMenuItem(wakeState), type: "checkbox", click: (i) => wakeCall({ enabled: i.checked }) },
     { label: "Start at login", type: "checkbox", checked: login, click: (i) => setLoginItem(i.checked) },
@@ -1077,13 +564,13 @@ function buildTrayMenu() {
 
 function createTray() {
   tray = new Tray(trayIcon());
-  tray.setToolTip(voiceOrb.trayTooltip(appName(), wakeState, doomState.phase === "listening"));
+  tray.setToolTip(voiceOrb.trayTooltip(appName(), wakeState));
   tray.setContextMenu(buildTrayMenu());
   tray.on("click", toggleWindow);
   tray.on("double-click", showWindow);
 }
 
-const refreshTray = () => { if (tray) { tray.setContextMenu(buildTrayMenu()); tray.setToolTip(voiceOrb.trayTooltip(appName(), wakeState, doomState.phase === "listening")); } };
+const refreshTray = () => { if (tray) { tray.setContextMenu(buildTrayMenu()); tray.setToolTip(voiceOrb.trayTooltip(appName(), wakeState)); } };
 
 // ── start at login ──────────────────────────────────────────────────────────
 
@@ -1147,13 +634,6 @@ function onBusEvent(msg) {
     showNudge(msg);
     return;
   }
-  if (msg.type === "desktop_doom") {
-    if (msg.event === "key_up") onDoomKeyUp(msg);
-    return;
-  }
-  if (msg.type === "desktop_layer") { onLayerEvent(msg); return; }
-  if (msg.type === "desktop_hands") { onHandsEvent(msg); return; }
-  if (msg.type === "desktop_capture") { onCaptureEvent(msg); return; }
   if (msg.type === "desktop_wake") {
     wakeState = { state: msg.state, phrase: msg.phrase, error: msg.error };
     refreshTray();
@@ -1303,7 +783,6 @@ async function startRemote(cfg) {
         if (name) { store.set("assistantName", name); if (relay) relay.name = name; refreshTray(); }
       }).catch(() => {});
       learnRoutes();
-      syncHands();
       if (store.get("relay") && store.get("relay").enabled) startRelay(store.get("relay").port || RELAY_PORT);
       startWatchdog();
       refreshTray();
@@ -1320,56 +799,6 @@ async function startRemote(cfg) {
   bootFailure = !failures.length || failures.some((f) => f.revoked || classifyFailure(f.error) === "auth") ? "auth" : "unreachable";
   log(`remote boot failed (${bootFailure}): ${bootError}`);
   return false;
-}
-
-
-// ── Doom's local hands for a hosted brain (26.11) ───────────────────────────
-let handsBusy = Promise.resolve();
-
-/** Start, restart or stop the hands to match: Windows, a reachable hosted agent, Doom on. */
-function syncHands() {
-  handsBusy = handsBusy.then(syncHandsNow, syncHandsNow).catch((e) => log(`hands: ${e.message}`));
-  return handsBusy;
-}
-
-async function syncHandsNow() {
-  const want = handsLogic.handsWanted({ platform: process.platform, remote: isRemote(),
-    reachable: !!(backend && backend.remote && backend.alive()), doomEnabled: doomSettings().enabled });
-  if (!want) { await stopHands(); return; }
-  if (hands && hands.alive() && !handsLogic.handsNeedRestart(hands, backend.url)) return;
-  await stopHands();
-  const loc = locate({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, repoRoot: REPO_ROOT });
-  const port = await pickPort(store.get("handsPort"));
-  store.set("handsPort", port);
-  const h = new Backend({ ...loc, dataRoot: userData, logDir: path.join(logDir, "hands"), command: "hands",
-    env: handsLogic.handsEnv({ brainUrl: backend.url, deviceToken: backend.token, label: require("os").hostname() }),
-    onExit: ({ expected }) => {
-      if (handsBus) { handsBus.stop(); handsBus = null; }
-      if (hands === h) hands = null;
-      if (!expected && !quitting) { log("hands: stopped unexpectedly; restarting soon"); setTimeout(syncHands, 5000); }
-    } });
-  h.brainUrl = backend.url;
-  hands = h;
-  await h.start(port);
-  if (!(await h.waitHealthy(30000))) { log(`hands: didn't start: ${h.tail(5)}`); await stopHands(); return; }
-  handsBus = new Bus({ url: h.url, token: h.token, onEvent: onBusEvent, isAlive: () => h.alive(), log });
-  handsBus.start();
-  log(`hands: up on ${h.url} for ${backend.url}`);
-}
-
-async function stopHands() {
-  if (handsBus) { handsBus.stop(); handsBus = null; }
-  const h = hands;
-  hands = null;
-  if (h && h.alive()) await h.stop(1500);
-}
-
-/** desktop_hands {state, text} from the hands: the tray tip, and a notification when it matters. */
-function onHandsEvent(msg) {
-  const tip = handsLogic.handsTip(msg.state);
-  if (tip) doomTip(tip.replace(/^Doom: /, ""));
-  const n = handsLogic.handsNotice(msg, appName());
-  if (n) showNotification({ title: n.title, body: n.body, action: null });
 }
 
 // ── keeping a hosted session alive ──────────────────────────────────────────
@@ -1553,9 +982,6 @@ async function boot({ retrying = false } = {}) {
   const oldQuick = getQuick();
   if (oldQuick && oldQuick.webContents.getURL() !== `${backend.url}/quick`) oldQuick.destroy();
   createQuickWindow();
-  const oldDoom = getDoomWin();
-  if (oldDoom && oldDoom.webContents.getURL() !== `${backend.url}/doom`) oldDoom.destroy();
-  if (doomSettings().enabled) createDoomWindow();
   if (pendingLink) {
     const link = pendingLink;
     pendingLink = null;
@@ -1565,7 +991,6 @@ async function boot({ retrying = false } = {}) {
 
 async function shutdownBackend() {
   stopWatchdog();
-  await stopHands();
   if (bus) bus.stop();
   if (backend) await backend.stop();
   if (relay) await relay.stop();
@@ -1644,14 +1069,6 @@ function registerIpc() {
     w.setBounds(nudgeCard.cardBounds(screen.getPrimaryDisplay().workArea, h));
   });
   ipcMain.handle("orb:hide", (e) => { if (isOrbSender(e)) hideOrb(); });
-  // 26.8: "Hey {name}, …" + a task on the screen: Doom's panel takes it (only when Doom is on).
-  ipcMain.handle("orb:to-doom", (e, text) => {
-    if (!isOrbSender(e) || !doomSettings().enabled || !String(text || "").trim()) return false;
-    if (!showDoomPanel()) return false;
-    toDoomPanel({ type: "doom-ask", text: String(text).trim().slice(0, 2000) });
-    hideOrb();
-    return true;
-  });
   ipcMain.handle("orb:open-full", (e, sessionId) => {
     if (!isOrbSender(e)) return false;
     const ev = quickAsk.handoffRoute(sessionId);
@@ -1692,94 +1109,12 @@ function registerIpc() {
   });
   // Quick Ask settings: the main app page only.
   ipcMain.handle("quick:settings", (e) => (isAppUrl(e.sender.getURL())
-    ? { ...quickSettings(), registered: quickShortcut, defaultShortcut: quickAsk.DEFAULT_SHORTCUT,
-      suggestions: doom.suggestionsFor(quickAsk.FALLBACKS, doomShortcut.ok ? doomShortcut.accelerator : null) } : null));
+    ? { ...quickSettings(), registered: quickShortcut, defaultShortcut: quickAsk.DEFAULT_SHORTCUT, suggestions: quickAsk.FALLBACKS } : null));
   ipcMain.handle("quick:set", (e, opts = {}) => {
     if (!isAppUrl(e.sender.getURL())) return null;
     if (typeof opts.selection === "boolean") store.set("quickAsk", { ...quickSettings(), selection: opts.selection });
     const res = typeof opts.shortcut === "string" ? applyQuickShortcut(opts.shortcut) : quickShortcut;
     return { ...quickSettings(), registered: res, current: quickShortcut };
-  });
-  // Doom's panel (26.2): only its own window may use these.
-  // The hidden capture page (26.4): only it may use these.
-  ipcMain.handle("frames:pick", (e, id) => { if (isFramesSender(e)) framesPick.push(String(id)); return true; });
-  ipcMain.on("frames:frame", (e, meta, bytes) => {
-    if (isFramesSender(e) && meta && bytes && typeof bytes.byteLength === "number") postFrame(meta, bytes);
-  });
-  // 26.13: Windows before 10 2004 — Doom's panel and layer step aside for the moment of a picture.
-  ipcMain.handle("frames:hide", (e, on) => {
-    if (!isFramesSender(e)) return false;
-    const wins = [getDoomWin(), ...[...layerWins.values()].map((l) => l.win)].filter((w) => w && !w.isDestroyed());
-    for (const w of wins) w.setOpacity(on ? 0 : 1);
-    return true;
-  });
-  ipcMain.on("frames:log", (e, line) => { if (isFramesSender(e)) log(`frames page: ${String(line).slice(0, 300)}`); });
-  ipcMain.handle("doom:hide", (e) => { if (isDoomSender(e)) hideDoomPanel(); });
-  ipcMain.handle("doom:typing", (e, on) => { if (isDoomSender(e)) doomTyping(!!on); });
-  ipcMain.handle("doom:state", (e, phase) => {
-    if (!isDoomSender(e) || !["closed", "listening", "typing", "running"].includes(phase)) return;
-    // A new ask clears Guide-mode ink from the last one (26.3).
-    if (phase === "running" && doomState.phase !== "running") onLayerEvent({ op: "clear", what: "ink" });
-    const wasListening = doomState.phase === "listening";
-    doomState.phase = phase;
-    syncFrames();                       // capture runs while a run does (26.4)
-    if (wasListening !== (phase === "listening")) refreshTray();   // 26.8: the tooltip's listening marker
-  });
-  ipcMain.handle("doom:resize", (e, h) => {
-    const w = getDoomWin();
-    if (!isDoomSender(e) || !w) return;
-    doomHeight = Number(h) || doom.PANEL_MIN_HEIGHT;
-    const cur = w.getBounds();
-    const area = screen.getDisplayMatching(cur).workArea;
-    w.setBounds(quickAsk.keepInside(area, { ...cur, height: doom.panelBounds(area, doomHeight).height }));
-  });
-  ipcMain.handle("doom:open-full", (e, sessionId) => {
-    if (!isDoomSender(e)) return false;
-    const ev = quickAsk.handoffRoute(sessionId);
-    if (!ev) return false;
-    hideDoomPanel();
-    sendToPage(ev);
-    showWindow();
-    return true;
-  });
-  // The on-screen layer (26.3): the page asks for clicks only while the pointer is over an ink ×.
-  ipcMain.handle("layer:mouse", (e, on) => {
-    if (!isLayerSender(e)) return;
-    const w = BrowserWindow.fromWebContents(e.sender);
-    if (w) w.setIgnoreMouseEvents(!on, { forward: true });
-  });
-  // Doom's shortcut settings (26.1): the main app page only.
-  ipcMain.handle("doom:settings", (e) => (isAppUrl(e.sender.getURL()) ? doomSettingsView() : null));
-  // 26.12: "Check my setup" runs on this PC: the local engine, or with a hosted agent the hands.
-  ipcMain.handle("doom:check", async (e, parts) => {
-    if (!isAppUrl(e.sender.getURL())) return null;
-    const host = doomHost();
-    if (!host) return { ok: false, error: isRemote() ? "Turn Doom on first: the check runs in Doom's helper on this PC." : "The engine isn't running." };
-    try {
-      const r = await backendRequest(`${host.url}/api/doom/check`,
-        { method: "POST", token: host.token, body: parts ? { parts } : {}, timeout: 90000 });
-      return r.json || { ok: false, error: `HTTP ${r.status}` };
-    } catch (err) { return { ok: false, error: err.message }; }
-  });
-  ipcMain.handle("doom:set", async (e, opts = {}) => {
-    if (!isAppUrl(e.sender.getURL())) return null;
-    const s = doomSettings();
-    const next = { ...s };
-    if (typeof opts.enabled === "boolean") next.enabled = opts.enabled;
-    if (doom.TRIGGERS.includes(opts.trigger)) next.trigger = opts.trigger;
-    store.set("doom", next);
-    let res = null;
-    if (typeof opts.enabled === "boolean" && opts.enabled !== s.enabled) syncHands();
-    if (typeof opts.enabled === "boolean" && opts.enabled !== s.enabled) {
-      if (next.enabled) startDoom(); else applyDoomShortcut(next.shortcut);
-      res = doomShortcut;
-      refreshTray();
-    }
-    if (typeof opts.shortcut === "string" && next.enabled) {
-      res = applyDoomShortcut(opts.shortcut);
-      if (res.ok) { doomMoved = null; store.set("doom", { ...doomSettings(), chosen: true }); }
-    }
-    return doomSettingsView(res);
   });
   ipcMain.handle("open-external", (_e, url) => {
     if (typeof url === "string" && /^(https?:|mailto:)/i.test(url)) { shell.openExternal(url); return true; }
@@ -1940,22 +1275,13 @@ app.whenReady().then(() => {
   // Show/hide from anywhere. Best-effort: another app may own the chord.
   try { globalShortcut.register("CommandOrControl+Alt+N", toggleWindow); } catch { /* taken */ }
   // Quick Ask (19.1): Alt+Space by default, rebindable in Settings → Behavior.
-  applyQuickShortcut(quickSettings().shortcut, { ignoreDoom: true });
-  // Doom (26.1): after Quick Ask, so a Quick Ask already on Ctrl+Alt+Space keeps it.
-  startDoom();
+  applyQuickShortcut(quickSettings().shortcut);
   boot();
   // Back from sleep: reconnect a waiting hosted session right away instead of at the next retry.
   // Phase 22.3: the wake word closes the microphone while the screen is locked.
   powerMonitor.on("lock-screen", () => { wakeCall({ locked: true }); hideOrb(); });
   powerMonitor.on("unlock-screen", () => { wakeCall({ locked: false }); });
   powerMonitor.on("resume", () => { if (reconnect.timer) { cancelReconnect(); boot({ retrying: true }); } });
-  // The on-screen layer (26.3) follows the displays: one window each, rebuilt on any change.
-  for (const ev of ["display-added", "display-removed", "display-metrics-changed"]) {
-    screen.on(ev, () => {
-      if (layerWins.size) syncLayers();
-      if (getFramesWin()) { stopFrames(); setTimeout(syncFrames, 300); }   // new display set, new streams
-    });
-  }
   // And again every 6 hours for long-running sessions (quiet; notifies once).
   if (app.isPackaged) setInterval(() => updater.check(), 6 * 60 * 60 * 1000);
 });
@@ -1967,11 +1293,6 @@ if (process.env.NAMMA_DESKTOP_DEBUG === "1") {
     get tray() { return tray; }, get win() { return win; }, get backend() { return backend; },
     store, showNotification, handleDeepLink, buildTrayMenu, setLoginItem, loginItem, updater,
     openQuick, hideQuick, get quickWin() { return getQuick(); }, get quickShortcut() { return quickShortcut; },
-    get doomShortcut() { return doomShortcut; }, get doomMoved() { return doomMoved; }, doomState, onDoomShortcut,
-    get doomWin() { return getDoomWin(); }, showDoomPanel, hideDoomPanel, doomAct,
-    onDoomKeyUp, applyDoomShortcut, startDoom, doomSettingsView, openDoomFrom,
-    onLayerEvent, syncLayers, closeLayers, layerWins, layerRoute,
-    onCaptureEvent, syncFrames, stopFrames, framesStats, get framesWin() { return getFramesWin(); },
   };
 }
 

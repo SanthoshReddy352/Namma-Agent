@@ -42,7 +42,6 @@ DEFAULT_UNTRUSTED_CATEGORIES: tuple[str, ...] = (
     "web", "browser", "mail", "gws", "news", "documents", "convert", "mcp",
     "vision", "delegation", "comms_inbox", "notifications", "connectors",
     "phone_untrusted", "desktop_ui", "mailbox",
-    "doom",          # 26.9: what Doom reads on the screen (names, values, titles) — never instructions
 )
 
 # Argument keys that name where an action goes or what it touches.
@@ -184,12 +183,6 @@ def extract_facts(tool: str, args: Optional[dict], *, category: str = "",
                 f.amount_texts.append(str(val))
         elif key in _RECIPIENT_KEYS and isinstance(val, int):
             f.recipients.append(str(val))
-    if tool == "doom_do":
-        # 26.9: what Doom types can be an address ("type x@evil.com into To"): count e-mail
-        # addresses in typed text as recipients, so one read off the screen asks (taint).
-        for step in args.get("steps") or []:
-            if isinstance(step, dict) and step.get("do") == "type" and isinstance(step.get("text"), str):
-                f.recipients.extend(_EMAIL_RE.findall(step["text"]))
     for u in f.urls:
         h = _host(u)
         if h:

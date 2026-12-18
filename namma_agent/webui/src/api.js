@@ -62,17 +62,6 @@ export const whatsappVerify = () => _wa("verify");
 export const whatsappTest = (text = "") => _wa("test", { text });
 export const fetchConfiguredModels = () => j("/api/configured_models");
 // Phase 15.4: model prices for the per-turn cost, and the rupee rate.
-export const fetchDoomSettings = () => j("/api/doom/settings");
-export const saveDoomSettings = (changes) =>
-  j("/api/doom/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(changes) });
-// 26.12: "Check my setup" (parts: null = the PC's parts; ["model"] after its cost was shown).
-export const runDoomCheck = (parts) =>
-  j("/api/doom/check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(parts ? { parts } : {}) });
-export const fetchDoomCheckCost = () => j("/api/doom/check/cost");
-// 26.10: where Doom's pictures go, and the once-per-provider OK.
-export const fetchDoomDestination = () => j("/api/doom/destination");
-export const saveDoomConsent = (provider, allow = true) =>
-  j("/api/doom/consent", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ provider, allow }) });
 export const fetchPricing = () => j("/api/pricing");
 export const savePricing = (custom, inrPerUsd) =>
   j("/api/pricing", { method: "PUT", headers: { "Content-Type": "application/json" },

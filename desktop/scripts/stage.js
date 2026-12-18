@@ -32,10 +32,6 @@ const log = (m) => console.log(`[stage] ${m}`);
 const run = (cmd, argv, opts = {}) => execFileSync(cmd, argv, { stdio: "inherit", ...opts });
 const out = (cmd, argv, opts = {}) => execFileSync(cmd, argv, { encoding: "utf8", maxBuffer: 64 << 20, ...opts });
 
-// 26.13: files Doom starts as helper processes (PowerShell hosts and their C# sources).
-const DOOM_ASSETS = ["namma_agent/core/uia_host.ps1", "namma_agent/core/uia_native.cs", "namma_agent/core/user_watch.cs",
-  "namma_agent/core/doom_check_window.ps1"];
-
 // Never ship tests, sources the server doesn't need, runtime state or secrets.
 const EXCLUDE = [
   /^namma_agent\/tests\//,
@@ -116,11 +112,6 @@ function stageRuntime() {
     "-r", path.join(REPO, "namma_agent", "requirements.txt")]);
   // Smoke test: the staged interpreter can import the staged app.
   run(py, ["-I", "-c", "import sys; sys.path.insert(0, r'" + path.join(STAGE, "backend") + "'); import namma_agent.server.api, namma_agent.service; print('backend imports OK')"]);
-  // 26.13: Doom's hands mode and setup check import too, with the helper scripts they start.
-  run(py, ["-I", "-c", "import sys; sys.path.insert(0, r'" + path.join(STAGE, "backend") + "'); import namma_agent.server.hands_app, namma_agent.core.hands_link, namma_agent.core.doom_check, websockets, PIL.ImageGrab; print('Doom imports OK')"]);
-  for (const f of DOOM_ASSETS) {
-    if (!fs.existsSync(path.join(STAGE, "backend", f))) throw new Error(`staged backend is missing ${f}`);
-  }
 }
 
 fs.mkdirSync(STAGE, { recursive: true });

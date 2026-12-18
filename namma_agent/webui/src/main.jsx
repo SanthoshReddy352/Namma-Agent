@@ -4,8 +4,6 @@ import App from "./App.jsx";
 import QuickAsk from "./components/QuickAsk.jsx";
 import NudgeCard from "./components/NudgeCard.jsx";
 import VoiceOrb from "./components/VoiceOrb.jsx";
-import DoomPanel from "./components/DoomPanel.jsx";
-import DoomLayer from "./components/DoomLayer.jsx";
 import { Agentation } from "agentation";
 import { installClickSounds } from "./sounds.js";
 import "highlight.js/styles/github.css";
@@ -29,15 +27,10 @@ const quick = window.location.pathname === "/quick";
 const nudge = window.location.pathname === "/nudge";
 // Phase 22.3: the desktop's voice orb window ("Hey <name>") loads /orb.
 const orb = window.location.pathname === "/orb";
-// Phase 26.2: Doom's panel window loads /doom.
-const doom = window.location.pathname === "/doom";
-// Phase 26.3: Doom's on-screen layer (one window per display) loads /doom-layer.
-const layer = window.location.pathname === "/doom-layer";
 
 createRoot(document.getElementById("root")).render(
   <React.StrictMode>
-    {quick ? <QuickAsk /> : nudge ? <NudgeCard /> : orb ? <VoiceOrb /> : doom ? <DoomPanel />
-      : layer ? <DoomLayer /> : <App />}
-    {!quick && !nudge && !orb && !doom && !layer && __NAMMA_AGENTATION__ && <Agentation />}
+    {quick ? <QuickAsk /> : nudge ? <NudgeCard /> : orb ? <VoiceOrb /> : <App />}
+    {!quick && !nudge && !orb && __NAMMA_AGENTATION__ && <Agentation />}
   </React.StrictMode>
 );

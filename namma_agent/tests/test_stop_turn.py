@@ -79,7 +79,7 @@ class _ThinkingProvider(_SlowProvider):
 
 
 def test_no_thinking_reaches_the_ui_after_stop():
-    """Phase 26.2, seen live: after Stop the model's stream ran on in its worker thread
+    """Seen live: after Stop the model's stream ran on in its worker thread
     and its thinking deltas re-opened a "Thinking" card under the chat's "Stopped."."""
     events: list[tuple[float, str]] = []
     stop_at = {"t": None}

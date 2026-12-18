@@ -1,10 +1,9 @@
 // Settings → SecurityTab (split out of Settings.jsx, Phase 9 W1).
 
 import { useEffect, useState } from "react";
-import { deleteVaultSecret, fetchDoomDestination, fetchDoomSettings, fetchSecurityOverview, fetchUndo, migrateSecrets, runUndo, saveDoomConsent, setVaultSecret } from "../../api.js";
+import { deleteVaultSecret, fetchSecurityOverview, fetchUndo, migrateSecrets, runUndo, setVaultSecret } from "../../api.js";
 import { CollapsibleSection, Section } from "./shared.jsx";
 import DecisionWhy, { decisionHeadline } from "../DecisionWhy.jsx";
-import { destinationLabel } from "../../doom.js";
 
 // ── Security tab (Phase 1e) — the whole trust model on one screen ──
 export const SecChip = ({ tone = "gray", children }) => {
@@ -186,8 +185,6 @@ export function SecurityTab() {
         </div>
       </Section>
 
-      <DoomPrivacy />
-
       <Section title={`Quarantine log${quarantineCount ? ` (${quarantineCount})` : ""}`}
                hint="Content that was caught and held: memory writes from unverified senders, injection-flagged documents, and suspicious web pages.">
         <SecCard>
@@ -242,50 +239,6 @@ export function SecurityTab() {
 }
 
 // Phase 23.6: actions in the audit trail whose undo window is still open.
-// 26.10: what Doom sends and keeps, and the providers allowed to get pictures of the screen.
-export function DoomPrivacy() {
-  const [st, setSt] = useState(null);
-  const [dest, setDest] = useState(null);
-  useEffect(() => {
-    fetchDoomSettings().then(setSt).catch(() => {});
-    fetchDoomDestination().then(setDest).catch(() => {});
-  }, []);
-  const allowed = Object.entries(st?.consent || {});
-  async function forget(key) {
-    const r = await saveDoomConsent(key, false).catch(() => null);
-    if (r?.ok) setSt((cur) => ({ ...cur, consent: r.consent || {} }));
-  }
-  return (
-    <Section title="Doom and your screen" hint="What Doom sends and what it keeps.">
-      <ul className="list-disc pl-5 space-y-1 text-sm text-fg-soft">
-        <li>While a Doom run is going, pictures of your screen go to one place only: the model you chose
-          {dest ? <> (now <span className="font-medium text-fg">{destinationLabel(dest)}</span>)</> : null}.
-          {" "}Never to a fallback provider. A model on this PC (Ollama, LM Studio) keeps them here.</li>
-        <li>Each provider is asked about once, the first time Doom would send it a picture.</li>
-        <li>Pictures and your voice stay in memory and are dropped when each run ends. Nothing is written to
-          disk: not the pictures, not the recordings (Windows dictation reads them from memory).</li>
-        <li>What is kept is text: the chat, and an audit row per action (the app, the control, the action and a
-          fingerprint of the picture, never the picture). What was on the screen isn't saved for later chats.</li>
-        <li>Private mode (Settings → Behavior → Doom) sends only the window Doom works in.</li>
-        <li>With a hosted agent, the desktop app's hands act on your PC and send a picture only when the agent
-          asks to look. It passes through your server's memory on its way to the model, and is never saved there.</li>
-      </ul>
-      <div className="text-xs text-fg-subtle">Allowed to get pictures of your screen:</div>
-      {allowed.length ? (
-        <ul className="space-y-1">
-          {allowed.map(([key, when]) => (
-            <li key={key} className="flex items-center gap-2 text-sm">
-              <span className="font-mono text-xs">{key}</span>
-              <span className="text-fg-subtle text-xs">since {String(when)}</span>
-              <button type="button" className="ml-auto text-xs underline" onClick={() => forget(key)}>Forget</button>
-            </li>
-          ))}
-        </ul>
-      ) : <div className="text-sm text-fg-soft">None yet.</div>}
-    </Section>
-  );
-}
-
 function UndoList() {
   const [items, setItems] = useState([]);
   const [msg, setMsg] = useState("");

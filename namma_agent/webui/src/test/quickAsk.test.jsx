@@ -203,7 +203,7 @@ describe("Quick Ask settings", () => {
           current: { ok: true, accelerator: "Alt+Space" } }));
     render(<QuickAskSettings />);
     expect(await screen.findByText("Alt+Space opens Quick Ask.")).toBeTruthy();
-    fireEvent.change(screen.getByDisplayValue("Alt+Space"), { target: { value: "Ctrl+Shift+K" } });
+    fireEvent.keyDown(screen.getByDisplayValue("Alt+Space"), { key: "K", code: "KeyK", ctrlKey: true, shiftKey: true });   // the box records pressed keys
     fireEvent.click(screen.getByRole("button", { name: "Use it" }));
     expect(await screen.findByText(/Ctrl\+Shift\+K can't be used: another app already uses it\. Try Alt\+Shift\+Space or/)).toBeTruthy();
     fireEvent.click(screen.getByText(/Read the selected text/).parentElement.querySelector("button"));

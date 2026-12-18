@@ -153,10 +153,6 @@ class NammaAgentService(SetupMixin, ConnectorsMixin):
             _log.warning("[vault] not available: %s", exc)
 
         self.db = db or Database(db_path)
-        # 26.9: each Doom action (app, element, action, the frame's hash) goes to the audit trail.
-        from namma_agent.core import doom as _doom_audit
-        _doom_audit.set_audit_sink(lambda sid, record, summary, ok: self.db.log_audit(
-            sid, "doom_action", record, summary, ok))
         # Per-request usage log (core/usage.py): every model call — chat steps
         # and background work alike — lands in this database's usage_log.
         from namma_agent.core.usage import set_sink as _set_usage_sink
@@ -3810,21 +3806,8 @@ class NammaAgentService(SetupMixin, ConnectorsMixin):
             set_current_provider,
         )
         turn_provider = self.provider_for(model_id)
-        from namma_agent.core import doom as _doom
-        doom_turn = bool(session_id) and _doom.session_mode(self.db, session_id) is not None
-        if doom_turn:
-            doom_model = str(_doom.settings().get("model") or "")       # 26.12: Settings → Doom → Model
-            if doom_model and doom_model in self._model_profiles:
-                turn_provider = self.provider_for(doom_model)
-            # 26.10: pictures of the screen go to one provider only (never a fallback's).
-            turn_provider = _doom.only_one(turn_provider)
         prov_token = set_current_provider(turn_provider)
         try:
-            # Phase 26.7: a Doom session — an instant command runs with no model call, and a
-            # model that can't see the screen is refused before the loop starts.
-            early = _doom.before_turn(self.db, text, session_id, turn_provider, emit)
-            if early is not None:
-                return early
             result = self.agent.process_turn(
                 text, session_id=session_id, on_token=on_token, approval=approval,
                 mode=mode, should_cancel=should_cancel, emit=emit,
@@ -3834,8 +3817,6 @@ class NammaAgentService(SetupMixin, ConnectorsMixin):
                                         getattr(result, "content", "") or "")
             return result
         finally:
-            if doom_turn:
-                _doom.end(session_id)       # 26.10: the run's pictures leave RAM with it
             reset_current_provider(prov_token)
             set_askpass(None)
             set_event_sink(None)

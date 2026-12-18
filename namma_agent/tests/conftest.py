@@ -31,22 +31,6 @@ def _isolated_user_config(tmp_path_factory, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def _no_uia_worker(monkeypatch):
-    """Phase 26.5: the real UI Automation worker (a PowerShell process reading real windows)
-    never runs in tests; a test that wants it patches uia_native itself."""
-    from namma_agent.core import uia_native
-    monkeypatch.setattr(uia_native, "available", lambda: False)
-
-
-@pytest.fixture(autouse=True)
-def _no_user_watch(monkeypatch):
-    """Phase 26.6: the real input hooks (a process watching the real mouse and keyboard)
-    never run in tests; a test that wants them fakes the process."""
-    from namma_agent.core import user_watch
-    monkeypatch.setattr(user_watch._watch, "start", lambda wait=False: False)
-
-
-@pytest.fixture(autouse=True)
 def _offline_mcp_registry(monkeypatch):
     """The setup planner looks servers up in the official MCP Registry; tests
     never touch the network (a test that wants hits patches it itself)."""

@@ -1005,16 +1005,6 @@ class Database(RoomsStoreMixin, AutomationRunsMixin, ProactiveStoreMixin):
             self.conn.commit()
         return cur.rowcount > 0
 
-    def set_session_meta(self, session_id: str, meta: Optional[dict]) -> bool:
-        """Replace a session's ``meta`` (JSON), e.g. a Doom run's mode (Phase 26.7)."""
-        with self._lock:
-            cur = self.conn.execute(
-                "UPDATE sessions SET meta=?, updated_at=? WHERE id=?",
-                (json.dumps(meta) if meta else None, _now(), session_id),
-            )
-            self.conn.commit()
-        return cur.rowcount > 0
-
     def set_session_project(self, session_id: str, project_id: Optional[str]) -> bool:
         """File a chat into a project (or unfile with ``None``/``''``)."""
         with self._lock:
