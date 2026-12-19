@@ -105,7 +105,10 @@ def test_a_memory_call_after_the_reply_is_added_to_that_reply():
     assert meta["background"]["tokens"] == 350
     assert meta["cost"] == pytest.approx(turn_cost + mem_cost)
     assert meta["cost_inr"] == pytest.approx(round((turn_cost + mem_cost) * 85, 2))
-    assert meta["own_tokens"] == 1100          # the reply's own loop is unchanged
+    # The reply's own share now includes the background work it caused (BUG-27),
+    # so the Usage page total matches the footers.
+    assert meta["own_tokens"] == 1100 + 350
+    assert meta["own_cost"] == pytest.approx(turn_cost + mem_cost)
     # The usage rows of this prompt add up to the footer, background included.
     rows = _rows(db, meta["usage_id"])
     assert {r["kind"] for r in rows} == {"turn", "memory"}
@@ -324,3 +327,69 @@ def test_reconcile_a_turn_with_two_sub_agents_and_background_calls():
                                              "cache_read_tokens", "cache_write_tokens")})
         for r in rows), abs=2e-6)  # each saved cost is rounded to 6 places
     assert set(meta["by_kind"]) == {"turn", "delegate", "memory", "title"}
+
+
+def _footer_total(db):
+    """What the user sees under the top-level replies (sub-agent sessions aside)."""
+    import json
+    rows = db.conn.execute(
+        "SELECT t.meta FROM turns t JOIN sessions s ON s.id=t.session_id "
+        "WHERE t.role='assistant' AND t.meta IS NOT NULL").fetchall()
+    return [json.loads(r["meta"]) for r in rows]
+
+
+def test_usage_page_total_equals_the_footers_with_sub_agents_and_background():
+    """BUG-27: the Usage page summed each reply's own loop only, so the memory,
+    title and summary calls added to a footer after the reply never reached it."""
+    db = Database(":memory:")
+    usage.set_sink(db)
+    children = [Agent(ScriptedProvider([LLMResponse(content=f"child {i}", usage=_u(300 + i, 30))],
+                                       model="claude-haiku-5-5"), ToolRegistry(), db, load_persona())
+                for i in range(2)]
+    for c in children:
+        c.usage_kind = "delegate"
+    reg = ToolRegistry()
+    calls = iter(children)
+    reg.register("delegate_task", "run a sub-agent", {"type": "object", "properties": {}},
+                 lambda a: next(calls).process_turn("goal").content)
+    agent, queued = _agent(db, ScriptedProvider([
+        LLMResponse(content="", tool_calls=[ToolCall(id="a", name="delegate_task", args={}),
+                                            ToolCall(id="b", name="delegate_task", args={})],
+                    usage=_u(1000, 100, 2000)),
+        LLMResponse(content="Both done.", usage=_u(900, 80, 2500)),
+    ]), registry=reg)
+    result = agent.process_turn("two jobs")
+    child_ledger = children[0].provider.ledgers[0]
+    bg = ScriptedProvider([LLMResponse(content="[]", usage=_u(250, 20)),
+                           LLMResponse(content="Title", usage=_u(90, 6)),
+                           LLMResponse(content="[]", usage=_u(40, 4))], model="claude-haiku-5-5")
+    with usage.use_ledger(queued[-1]):
+        with usage.usage_scope("memory"):
+            bg.generate([])
+        with usage.usage_scope("title"):
+            bg.generate([])
+    # A late call under a sub-agent's ledger reaches both footers; counted once.
+    with usage.use_ledger(child_ledger), usage.usage_scope("memory"):
+        bg.generate([])
+
+    parent = db.session_turns(result.session_id)[-1]["meta"]
+    stats = db.usage_stats(days=7)["total"]
+    assert stats["tokens"] == parent["tokens"]
+    assert stats["cached"] == parent["cached"]
+    assert stats["cost"] == pytest.approx(parent["cost"], abs=5e-6)
+    assert stats["cost_partial"] is False
+    assert stats["turns"] == 3          # the reply and its two sub-agents' replies
+
+
+def test_usage_page_cost_for_turns_saved_before_own_cost():
+    """Rows saved before own_cost: a plain reply's cost counts; one with
+    sub-agents can't be split, so it's left out and the total is marked partial."""
+    db = Database(":memory:")
+    sid = db.create_session()
+    db.add_turn(sid, "assistant", "a", meta={"tokens": 100, "own_tokens": 100, "cost": 0.01})
+    db.add_turn(sid, "assistant", "b", meta={"tokens": 900, "own_tokens": 300, "cost": 0.05,
+                                             "by_kind": {"turn": {}, "delegate": {}}})
+    total = db.usage_stats(days=7)["total"]
+    assert total["tokens"] == 400
+    assert total["cost"] == pytest.approx(0.01)
+    assert total["cost_partial"] is True

@@ -73,6 +73,12 @@ class Ledger:
         self.priced_calls = 0
         self.unpriced: set[str] = set()
         self.estimated = False
+        # This turn's own calls only (BUG-27): a sub-agent's calls add into this
+        # ledger too, but its own saved turn counts them, so the Usage page sums
+        # the `own` share of every turn to count each call once.
+        self.own_usage = dict(self.usage)
+        self.own_cost: float = 0.0
+        self.own_priced = 0
 
     def add(self, kind: str, model: str, usage: dict) -> None:
         from namma_agent.core.pricing import cost_usd
@@ -81,9 +87,9 @@ class Ledger:
         node: Optional[Ledger] = self
         while node is not None:
             if node.saved_turn is not None:
-                _add_to_saved_turn(node, kind, model, usage, cost)
+                _add_to_saved_turn(node, kind, model, usage, cost, own=node is self)
             else:
-                node._add(kind, model, usage, cost)
+                node._add(kind, model, usage, cost, own=node is self)
             node = node.parent
 
     def mark_saved(self, assistant_turn_id: Optional[int], session_id: str = "",
@@ -97,8 +103,15 @@ class Ledger:
         self.db = db
         self.saved_turn = int(assistant_turn_id)
 
-    def _add(self, kind: str, model: str, usage: dict, cost: Optional[float]) -> None:
+    def _add(self, kind: str, model: str, usage: dict, cost: Optional[float],
+             own: bool = True) -> None:
         with self._lock:
+            if own:
+                for k in self.own_usage:
+                    self.own_usage[k] += int(usage.get(k) or 0)
+                if cost is not None:
+                    self.own_cost += cost
+                    self.own_priced += 1
             self.calls += 1
             bucket = self.by_kind.setdefault(kind, {"calls": 0, "tokens": 0, "cost": 0.0})
             bucket["calls"] += 1
@@ -137,6 +150,11 @@ class Ledger:
                 "by_kind": {k: {**v, "cost": round(v["cost"], 6)}
                             for k, v in self.by_kind.items()},
                 "turn_id": self.turn_id,
+                "own_tokens": (self.own_usage["input_tokens"]
+                               + self.own_usage["cache_write_tokens"]
+                               + self.own_usage["output_tokens"]),
+                "own_cached": self.own_usage["cache_read_tokens"],
+                "own_cost": round(self.own_cost, 6) if self.own_priced else None,
             }
 
 
@@ -186,13 +204,13 @@ def set_turn_listener(callback: Any) -> None:
 
 
 def _add_to_saved_turn(ledger: "Ledger", kind: str, model: str, usage: dict,
-                       cost: Optional[float]) -> None:
+                       cost: Optional[float], own: bool = True) -> None:
     db = ledger.db if ledger.db is not None else _sink
     if db is None or not hasattr(db, "add_turn_usage"):
         return
     try:
         stats = db.add_turn_usage(ledger.saved_turn, kind=kind, model=model, usage=usage,
-                                  cost=cost, inr_per_usd=ledger.inr_per_usd)
+                                  cost=cost, inr_per_usd=ledger.inr_per_usd, own=own)
     except Exception as exc:  # noqa: BLE001 — accounting never breaks the work
         logger.debug("[usage] saved-turn add failed: %s", exc)
         return

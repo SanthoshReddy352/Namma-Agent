@@ -114,7 +114,9 @@ def test_usage_stats_sums_turn_meta():
     db.add_turn(sid, "assistant", "a2", meta={"tokens": 50})
     db.add_turn(sid, "assistant", "no-stats")            # meta=None — ignored
     stats = db.usage_stats()
-    assert stats["total"] == {"tokens": 150, "cached": 40, "turns": 2}
+    # No prices saved on these rows: the cost is unknown, never $0 (BUG-27).
+    assert stats["total"] == {"tokens": 150, "cached": 40, "turns": 2,
+                              "cost": None, "cost_partial": True}
     assert len(stats["days"]) == 1
     day = stats["days"][0]
     assert day["tokens"] == 150 and day["turns"] == 2 and len(day["date"]) == 10

@@ -203,3 +203,28 @@ describe("calls a reply caused after it was saved (Phase 15.4)", () => {
     expect(tip).toMatch(/saving to memory: 350 tokens/);
   });
 });
+
+describe("Usage totals (BUG-27)", () => {
+  async function renderStatus(total) {
+    const api = await import("../api.js");
+    vi.spyOn(api, "fetchStatus").mockResolvedValue({ usage: { total, days: [] } });
+    const { StatusTab } = await import("../components/settings/StatusTab.jsx");
+    render(<StatusTab />);
+    return screen.findByText("Cost");
+  }
+
+  it("shows the summed cost", async () => {
+    await renderStatus({ tokens: 2470, cached: 0, turns: 3, cost: 0.0123, cost_partial: false });
+    expect(screen.getByText("$0.012")).toBeTruthy();
+  });
+
+  it("marks a partial cost and never shows $0 for an unknown one", async () => {
+    await renderStatus({ tokens: 10, cached: 0, turns: 1, cost: 0.004, cost_partial: true });
+    expect(screen.getByText("≥ $0.0040")).toBeTruthy();
+  });
+
+  it("says unknown when no reply had a price", async () => {
+    await renderStatus({ tokens: 10, cached: 0, turns: 1, cost: null, cost_partial: true });
+    expect(screen.getByText("unknown")).toBeTruthy();
+  });
+});

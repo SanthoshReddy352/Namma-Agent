@@ -2144,10 +2144,17 @@ class Agent:
         total_tokens = max(own_tokens, ledger.get("tokens") or 0) if ledger else own_tokens
         cached_tokens = (ledger.get("cached") if ledger
                          else usage.get("cache_read_tokens", 0)) or 0
+        # The Usage page sums each turn's own share (BUG-27): from the ledger when
+        # there is one, so in-turn compaction counts and sub-agents don't twice.
+        own_cached = usage.get("cache_read_tokens", 0) or 0
+        own_extra: dict = {}
+        if ledger:
+            own_tokens = max(own_tokens, int(ledger.get("own_tokens") or 0))
+            own_cached = max(own_cached, int(ledger.get("own_cached") or 0))
+            own_extra["own_cost"] = ledger.get("own_cost")
         turn_meta = ({"ttft": ttft["t"], "tokens": total_tokens, "cached": cached_tokens,
-                      "own_tokens": own_tokens,
-                      "own_cached": usage.get("cache_read_tokens", 0) or 0,
-                      **_ledger_fields(ledger)}
+                      "own_tokens": own_tokens, "own_cached": own_cached,
+                      **own_extra, **_ledger_fields(ledger)}
                      if (ttft["t"] is not None or total_tokens) else None)
         if turn_meta and ttft["t"] is not None:
             turn_meta["timing"] = _timing_breakdown(timing, ttft["t"])

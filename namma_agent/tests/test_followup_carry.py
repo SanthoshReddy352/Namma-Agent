@@ -146,13 +146,16 @@ def test_budget_prefers_the_newest_turn(tmp_path):
     assert "ALPHA_CONTENT" not in history
 
 
-def test_carry_block_counts_results_that_did_not_fit():
+def test_carry_block_names_results_that_did_not_fit():
+    """BUG-26: a dropped result is named (not just counted) so the model can
+    answer from its reply instead of re-reading everything."""
     carry = [{"tool": "read_file", "args": {"path": "x"}, "output": "a" * 50},
              {"tool": "read_file", "args": {"path": "y"}, "output": "b" * 500}]
-    text, used = carry_block(carry, 120)
+    text, used = carry_block(carry, 160)
     assert "a" * 50 in text and "b" * 500 not in text
-    assert "1 more result(s)" in text
-    assert used <= 120
+    assert "results no longer in your context: read_file(path=y)" in text
+    assert "re-run only the ones whose exact content this question needs" in text
+    assert used <= 160
 
 
 def test_trim_keeps_latest_read_of_the_same_path():
@@ -275,3 +278,32 @@ def test_benchmark_follow_up_costs_less_with_carry():
         assert on["resent_chars"] <= 0.05 * off["resent_chars"], (policy, off, on)
     rational_on = run_case("rational", True)
     assert rational_on["read_calls"] == 0
+
+
+def test_evicted_note_names_and_caps_entries():
+    from namma_agent.core.memory import carry_evicted_note
+    carry = [{"tool": "read_file", "args": {"path": f"f{i}.py"}, "output": "x"}
+             for i in range(15)]
+    note = carry_evicted_note(carry)
+    assert "read_file(path=f0.py)" in note and "read_file(path=f11.py)" in note
+    assert "f12.py" not in note and "and 3 more" in note
+    assert carry_evicted_note([]) == ""
+    assert carry_evicted_note([{"tool": "read_file", "args": {}, "output": ""}]) == ""
+
+
+def test_turn_past_the_budget_still_names_what_it_read(tmp_path):
+    """BUG-26: an older turn whose results no longer fit used to keep only its
+    [actions] record; now it names what was read and points at its own reply."""
+    from namma_agent.core.memory import Database
+    db = Database(str(tmp_path / "m.db"))
+    sid = db.create_session()
+    old = [{"tool": "read_file", "args": {"path": "old.py"}, "output": "OLD" * 400}]
+    new = [{"tool": "read_file", "args": {"path": "new.py"}, "output": "NEW" * 100}]
+    db.add_turn(sid, "user", "read old")
+    db.add_turn(sid, "assistant", "old.py does X", [], meta={"carry": old})
+    db.add_turn(sid, "user", "read new")
+    db.add_turn(sid, "assistant", "new.py does Y", [], meta={"carry": new})
+    turns = db.recent_turns(sid, limit=10, with_actions=True, carry_chars=500)
+    text = "\n".join(t["content"] for t in turns)
+    assert "NEW" * 100 in text and "OLD" * 400 not in text
+    assert "tool results are no longer in your context: read_file(path=old.py)" in text
