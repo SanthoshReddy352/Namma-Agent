@@ -329,6 +329,13 @@ def _carry_freshness(entry: dict) -> str:
     return ""
 
 
+def _has_subagents(meta: dict) -> bool:
+    """A saved turn whose footer includes sub-agent calls (its by_kind has more than
+    the turn's own loop and the background work it caused)."""
+    by_kind = meta.get("by_kind") or {}
+    return "delegate" in by_kind
+
+
 def carry_block(carry: list, budget: int, kept: Optional[list] = None) -> tuple[str, int]:
     """Render one turn's saved tool results (Phase 15.3) within ``budget`` chars.
 
@@ -339,7 +346,7 @@ def carry_block(carry: list, budget: int, kept: Optional[list] = None) -> tuple[
         return "", 0
     parts: list[str] = []
     used = 0
-    dropped = 0
+    dropped: list[dict] = []
     for entry in carry:
         if not isinstance(entry, dict):
             continue
@@ -348,7 +355,7 @@ def carry_block(carry: list, budget: int, kept: Optional[list] = None) -> tuple[
             continue
         piece = f"### {_carry_label(entry)}{_carry_freshness(entry)}\n{output}"
         if dropped or used + len(piece) > budget:
-            dropped += 1
+            dropped.append(entry)
             continue
         parts.append(piece)
         used += len(piece)
@@ -359,10 +366,32 @@ def carry_block(carry: list, budget: int, kept: Optional[list] = None) -> tuple[
     head = ("[tool results from this turn — still in your context. Reuse them instead of "
             "running the same tools again; re-run one only if it is marked CHANGED, was "
             "cut off, or you need something it doesn't contain]")
-    tail = (f"\n[{dropped} more result(s) from this turn were not kept — re-run them if "
-            "needed]" if dropped else "")
+    tail = "\n" + carry_evicted_note(dropped, partial=True) if dropped else ""
     text = head + "\n" + "\n\n".join(parts) + tail
     return text, used
+
+
+#: How many dropped results a note names before it just counts the rest.
+_EVICTED_NAMED = 12
+
+
+def carry_evicted_note(entries: list, partial: bool = False) -> str:
+    """Name the tool results of a turn that no longer fit the carry budget (BUG-26).
+
+    A bare count ("3 more results were not kept — re-run them") pushed the model
+    to read everything again. Naming what was read, and pointing at the answer that
+    already summarises it, lets it re-run only what the new question needs."""
+    entries = [e for e in (entries or []) if isinstance(e, dict) and e.get("output")]
+    if not entries:
+        return ""
+    named = [_carry_label(e) + _carry_freshness(e) for e in entries[:_EVICTED_NAMED]]
+    more = len(entries) - len(named)
+    listing = "; ".join(named) + (f"; and {more} more" if more else "")
+    lead = ("[also ran this turn, results no longer in your context" if partial else
+            "[this turn's tool results are no longer in your context")
+    return (f"{lead}: {listing}. The reply above is what you concluded from them: "
+            "answer from it when it covers the question, and re-run only the ones "
+            "whose exact content this question needs]")
 
 
 def changed_since_read(entries: list) -> list[str]:
@@ -635,8 +664,6 @@ class Database(RoomsStoreMixin, AutomationRunsMixin, ProactiveStoreMixin):
         if with_actions and carry_chars > 0:
             left = int(carry_chars)
             for i, r in enumerate(rows):
-                if left <= 0:
-                    break
                 if r["role"] != "assistant" or not r["meta"]:
                     continue
                 try:
@@ -658,6 +685,10 @@ class Database(RoomsStoreMixin, AutomationRunsMixin, ProactiveStoreMixin):
                 text, used = carry_block(carry, left, kept)
                 if working_set is not None:
                     working_set.extend({**e, "replies_ago": replies_ago} for e in kept)
+                if not text:
+                    # Out of budget (BUG-26): name what was read instead of leaving
+                    # only the [actions] record, which read as "go read it again".
+                    text, used = carry_evicted_note(carry), 0
                 if text:
                     carried[i] = text
                     left -= used
@@ -1575,17 +1606,24 @@ class Database(RoomsStoreMixin, AutomationRunsMixin, ProactiveStoreMixin):
     # -- audit -------------------------------------------------------------
 
     def usage_stats(self, days: int = 30, scan_limit: int = 20000) -> dict:
-        """Cumulative token usage, summed from the per-turn stats already
-        persisted in assistant turns' ``meta`` ({tokens, cached}). Grouped by
-        UTC day (the stored timestamp), newest first, plus an all-scanned total.
-        ``scan_limit`` bounds the work on huge histories."""
+        """Cumulative token usage and cost, summed from the per-turn stats already
+        persisted in assistant turns' ``meta``. Grouped by UTC day (the stored
+        timestamp), newest first, plus an all-scanned total. ``scan_limit`` bounds
+        the work on huge histories.
+
+        Each turn adds its ``own_*`` share: its own loop, in-turn compaction and
+        the background calls it caused after the reply (memory writer, title,
+        summary). Sub-agents are counted by their own saved turns, so the total
+        equals the sum of the reply footers with nothing counted twice (BUG-27).
+        ``cost`` is None until some turn has a known price; ``cost_partial`` says
+        some counted turns had none."""
         with self._lock:
             rows = self.conn.execute(
                 "SELECT created_at, meta FROM turns WHERE role='assistant' "
                 "AND meta IS NOT NULL ORDER BY id DESC LIMIT ?",
                 (int(scan_limit),)).fetchall()
         by_day: dict[str, dict] = {}
-        total = {"tokens": 0, "cached": 0, "turns": 0}
+        total = {"tokens": 0, "cached": 0, "turns": 0, "cost": None, "cost_partial": False}
         for r in rows:
             try:
                 meta = json.loads(r["meta"] or "{}")
@@ -1597,12 +1635,20 @@ class Database(RoomsStoreMixin, AutomationRunsMixin, ProactiveStoreMixin):
             cached = int(meta.get("own_cached", meta.get("cached")) or 0)
             if not tokens and not cached:
                 continue
+            cost = meta.get("own_cost")
+            if cost is None and "own_cost" not in meta and not _has_subagents(meta):
+                cost = meta.get("cost")   # saved before own_cost; nothing to split off
             day = (r["created_at"] or "")[:10]
-            bucket = by_day.setdefault(day, {"tokens": 0, "cached": 0, "turns": 0})
+            bucket = by_day.setdefault(day, {"tokens": 0, "cached": 0, "turns": 0,
+                                             "cost": None, "cost_partial": False})
             for target in (bucket, total):
                 target["tokens"] += tokens
                 target["cached"] += cached
                 target["turns"] += 1
+                if isinstance(cost, (int, float)):
+                    target["cost"] = round((target["cost"] or 0.0) + float(cost), 6)
+                if cost is None or meta.get("cost_partial"):
+                    target["cost_partial"] = True
         day_rows = [{"date": d, **v} for d, v in
                     sorted(by_day.items(), reverse=True)[:max(1, int(days))]]
         return {"total": total, "days": day_rows}
@@ -1711,11 +1757,15 @@ class Database(RoomsStoreMixin, AutomationRunsMixin, ProactiveStoreMixin):
 
     def add_turn_usage(self, turn_id: int, *, kind: str, model: str = "",
                        usage: Optional[dict] = None, cost: Optional[float] = None,
-                       inr_per_usd: float = 0.0) -> Optional[dict]:
+                       inr_per_usd: float = 0.0, own: bool = True) -> Optional[dict]:
         """Add one model call a turn caused after its reply was saved (the memory
         writer, the chat title, compaction, a chat summary) to that reply's saved
         footer (Phase 15.4). Returns the updated footer fields, or None when the
-        turn is gone."""
+        turn is gone.
+
+        ``own`` is False when the call belongs to a sub-agent whose own saved turn
+        counts it too: the footer still includes it, but the ``own_*`` totals the
+        Usage page sums leave it out, so no call is counted twice (BUG-27)."""
         u = usage or {}
         keys = ("input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens")
         vals = {k: int(u.get(k) or 0) for k in keys}
@@ -1744,6 +1794,17 @@ class Database(RoomsStoreMixin, AutomationRunsMixin, ProactiveStoreMixin):
             meta["tokens"] = int(meta.get("tokens") or 0) + billable
             meta["cached"] = int(meta.get("cached") or 0) + vals["cache_read_tokens"]
             meta["calls"] = int(meta.get("calls") or 0) + 1
+            if own:
+                # Older rows have no own_* fields: start from what the turn saved.
+                meta["own_tokens"] = int(meta.get("own_tokens", meta["tokens"] - billable)
+                                         or 0) + billable
+                meta["own_cached"] = int(meta.get("own_cached", meta["cached"]
+                                                  - vals["cache_read_tokens"]) or 0) \
+                    + vals["cache_read_tokens"]
+                if cost is not None and meta.get("own_cost") is not None:
+                    meta["own_cost"] = round(float(meta["own_cost"]) + cost, 6)
+                elif cost is not None and "own_cost" not in meta:
+                    meta["own_cost"] = round(float(meta.get("cost") or 0.0) + cost, 6)
             by_kind = meta.setdefault("by_kind", {})
             bucket = by_kind.setdefault(kind or "background", {"calls": 0, "tokens": 0, "cost": 0.0})
             bucket["calls"] = int(bucket.get("calls") or 0) + 1

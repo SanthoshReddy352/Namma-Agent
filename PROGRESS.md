@@ -2515,6 +2515,13 @@ Steps:
   into the running summary. Since the benchmark: agent-mode turns are replayed verbatim
   (the exact tool calls and results, `meta.wire`), so the prompt cache keeps hitting;
   chat mode and rooms keep the text form.*
+  *2026-12-19: results that no longer fit are now named, not just counted. The old
+  "N more result(s) were not kept — re-run them if needed" and, past the budget, a
+  bare `[actions]` record both read as "go read it again". Now a turn past the budget
+  says which tools ran and on what (up to 12, then "and N more"), that the reply above
+  is what was concluded from them, and to re-run only what the new question needs in
+  detail (`carry_evicted_note`, `core/memory.py`). Still not a model-written summary;
+  not yet checked live.*
 - [x] Session working set: a per-session record of files read (path, mtime, hash, turn).
   If `read_file` is called on an unchanged file whose content is still in context, it
   answers "unchanged since turn N; its content is above" instead of resending it.
@@ -2639,6 +2646,19 @@ Steps:
   with no sub-agents saved no breakdown, so after a background call the tooltip
   listed only the title and memory lines (`Database.add_turn_usage` now starts the
   breakdown with "this reply"; test added, fails without the fix).*
+  *2026-12-19: the Usage page total did not equal the footers. It summed each reply's
+  `own_tokens`, which left out the memory, title and summary calls added to a footer
+  after the reply, and it had no cost. The ledger now keeps each turn's own share
+  (`Ledger.own_usage`/`own_cost`, `core/usage.py`; in-turn compaction included,
+  sub-agents left to their own saved turns), `Database.add_turn_usage` adds later calls
+  to it (not a sub-agent's call reaching its parent), and `usage_stats` sums tokens,
+  cache reads and cost from it, with `cost_partial` when some reply had no price.
+  Settings → Status → Token usage shows the cost ("unknown", never $0; "≥" when
+  partial). Replies saved before this with sub-agents can't be split, so their cost is
+  left out and the total is marked partial. Test: the page total equals the parent
+  footer to the token and cent with two sub-agents, memory, title and a sub-agent's late
+  call. Still open on this step: "incl. 2 sub-agents" as a count, and the live check in
+  the installed app.*
   *Live check 2, 2026-12-13: OpenAI's raw `usage` for all 42 calls was recorded and
   `usage_log` matches it call for call (fresh, cached and output tokens). Every footer
   equals its own calls to the token, sub-agents included (33,286 = 12,572 turn + 20,714
@@ -4955,8 +4975,8 @@ background, reduced-motion support.
 | BUG-23 | Medium | Owner report 2026-12-12: routines and watchers leave no run history. Nobody can tell whether a run happened, when, how, or if it succeeded. `run_routine` sets `last_run_ts` even when the run failed; exceptions and delivery failures only reach the log; an empty result is dropped silently; watchers keep one `last_result` that the next check overwrites; reminders and background tasks keep nothing | `core/routines.py`, `core/watchers.py`, `core/reminder_runner.py` | `[x]` Fixed 2026-12-13 (Phase 16): every routine, watcher, reminder and background-task run is recorded with status, timing, error, gate reason and delivery per channel, shown in the web, desktop and Android history and answerable by the agent (`automation_history`); failures notify and auto-pause after 3. Verified live on gpt-4.1-mini |
 | BUG-24 | High | Owner report 2026-12-12: in Agent mode, setup requests get wrong answers and claims of changes that were never made, with no pointer to Setup mode. `_AGENT_PREAMBLE` never mentions Setup mode; the live setup snapshot is only in Setup mode's prompt; setup tools can be deferred behind tool search | `core/persona.py`, `core/setup_tools.py`, `core/agent.py` | `[~]` Phase 15.1 (2026-12-13) |
 | BUG-25 | High | Owner report 2026-12-12: sub-agents fail partway. Installed app: 8 of 37 runs ended `partial / step_limit`, all with a parent-chosen budget of 8 steps / 40K tokens; `delegate_task` still returned ok, so the parent redid the work or delegated again; `error` empty; the step counter (tool calls) disagrees with the limit (rounds) | `core/delegation.py`, Runs panel | `[~]` Phase 15.2 (2026-12-13) |
-| BUG-26 | Critical (cost) | Owner report 2026-12-12: after "read this project and understand it", the very next related question re-reads everything and burns the tokens again. `recent_turns(with_actions=True)` keeps only final text + an `[actions]` list; tool results are dropped when the turn ends | `core/memory.py`, `core/agent.py` | `[~]` Phase 15.3 (2026-12-13) |
-| BUG-27 | High | Owner report 2026-12-12: token stats are wrong and there is no cost. The headline leaves out cache reads; sub-agent usage (kind `delegate`) is never added to the turn; background calls aren't attributed; Gemini thinking tokens are likely uncounted; OpenAI-compatible streams without `stream_options` report no usage; no price table | `core/providers/base.py`, `core/usage.py`, `core/agent.py`, providers | `[~]` Phase 15.4 (2026-12-13) |
+| BUG-26 | Critical (cost) | Owner report 2026-12-12: after "read this project and understand it", the very next related question re-reads everything and burns the tokens again. `recent_turns(with_actions=True)` keeps only final text + an `[actions]` list; tool results are dropped when the turn ends | `core/memory.py`, `core/agent.py` | `[~]` Phase 15.3 (2026-12-13; evicted results named 2026-12-19) |
+| BUG-27 | High | Owner report 2026-12-12: token stats are wrong and there is no cost. The headline leaves out cache reads; sub-agent usage (kind `delegate`) is never added to the turn; background calls aren't attributed; Gemini thinking tokens are likely uncounted; OpenAI-compatible streams without `stream_options` report no usage; no price table | `core/providers/base.py`, `core/usage.py`, `core/agent.py`, providers | `[~]` Phase 15.4 (2026-12-13; Usage page total + cost 2026-12-19) |
 | BUG-29 | Medium | Phone check 2026-12-14: Retry (or Run) on a watcher that failed with the same error as last time wrote no history row, while the app said "the newest run shows in History". The "only record a new error" rule against polling floods also swallowed runs by hand | `core/watchers.py` `check_watcher` | `[x]` fixed 2026-12-14: a manual run is always recorded (`test_automation_runs.py`) |
 | BUG-30 | Medium | Phone check 2026-12-14: "Remind me in 3 minutes" → "Done — I'll remind you" while `scheduler.run_in_background` was off, so nothing ever fired | `tools/scheduler.py` `add_reminder` | `[x]` fixed 2026-12-14: the tool result says when nothing will fire it (runner off, or no concrete time) so the reply doesn't promise (`test_reminder_runner.py`) |
 | BUG-31 | Medium | Phone check 2026-12-14: a time-sensitive reminder reached the phone's shade 12 min after it fired. The app polls the inbox every 15 min (WorkManager); there is no push | `work/InboxWorker.kt` | `[ ]` open: needs a push path (FCM, or a kept-alive connection while the phone is on the same network) — owner decision |
@@ -5197,6 +5217,7 @@ From `STAND_OUT.md`:
 
 ## 10. Change log
 
+- **2026-12-19 (BUG-26 / BUG-27 follow-ups, branch `claude/project-thread-1dfvdx`):** **BUG-26** a turn whose saved tool results no longer fit the carry budget now names what it read and points at its own reply, instead of "re-run them if needed" or nothing beyond the `[actions]` record (`core/memory.py` `carry_evicted_note`, `recent_turns` no longer stops at the budget). **BUG-27** the Usage page total now equals the sum of the reply footers and shows cost: turns save `own_tokens`/`own_cached`/`own_cost` from the ledger's own share (`core/usage.py`, `core/agent.py`), background calls after the reply add to it (`Database.add_turn_usage(own=…)`), `usage_stats` sums them with `cost`/`cost_partial`; Status tab Cost tile and per-day cost (`StatusTab.jsx`). Tests: `test_followup_carry.py` +2 (19; 3 fail without the fix), `test_turn_background_cost.py` +2 and one assertion changed (own share now includes background), `test_server.py` usage-stats shape, web `phase15.test.jsx` +3. Python 3,042 passed / 18 skipped here (more skips than the release's 4: optional deps such as pywebview don't install in this container); web 342; ruff clean. Not checked live.
 - **2026-12-19 (release 2.5.0):** Phases 15–25 plus the fixes since 2.4.5 (`CHANGELOG.md`). `namma_agent/version.py`, `desktop/package.json` + lock → 2.5.0 (Android reads `version.py`). Before tagging: ruff's import order in `core/proactive.py` fixed; `test_automation_history.py::test_tool_is_registered_read_only_and_runs` was a date time bomb (runs seeded around 12 Dec, tool on the real clock with a 7-day default) and now asks for `period: "all"`. Python 3,052 passed, 4 skipped; ruff clean.
 - **2026-12-18 (Doom removed, Phase 26 dropped):** owner's choice after the second live round (Resume and Stop didn't work; in the first round a run saved over one of the owner's Notepad files). One commit on top of `dev`, no history rewrite (owner's choice): 65 Doom-only files deleted; files whose changes since `54c6bb0` were all Doom restored from it (`server/api.py`, `core/realtime.py`, `core/os_voice.py`, `tools/apps.py`, `tui/cli.py`, `core/memory.py`, `config.yaml`, `core/desktop_screen.py`, `core/desktop_control.py`, the desktop shell's `quickask.js`/`preload.js`/`bus.js`/`backend.js`/`deeplink.js`/`voiceorb.js`/`stage.js`, the web UI's Settings, Security tab, orb and entry); mixed files keep their 2026-12-17 work (`agent.py` Stop guard and `asks_for`, `service.py` skills approval, `policy.py` `acts`, `tools/desktop_control.py` risky-only asking, `main.js` `keys.js` paste handling, `api.js` skill fetch timeout). Kept from the second round: the Microphone picker (Settings → Voice), the Quick Ask shortcut recorder with visibly disabled buttons, the Whisper via Groq label. Found while cleaning up: a scratch run wrote a draft skill to the real `~/.namma_agent/skills` (skills ignore `NAMMA_DATA_DIR`); removed. Python 3,052 passed, 4 skipped; web UI 339; desktop shell 58; ruff clean on the changed files.
 - **2026-12-17 (BUG-42, BUG-43: drafted skills asked for approval again; marketplace fetch slow or stuck):** owner report.

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { fetchStatus } from "../../api.js";
+import { fmtCost } from "../Message.jsx";
 import { agoIso, fmtTokens, Section } from "./shared.jsx";
 
 export function StatusRow({ label, on, detail }) {
@@ -70,7 +71,7 @@ export function StatusTab({ onOpenTab }) {
       </Section>
 
       <Section title="Token usage"
-               hint="Summed from the per-turn stats under each reply (cache reads shown separately — they cost far less).">
+               hint="The sum of the footers under each reply, including sub-agents and the memory, title and summary work a reply caused (cache reads shown separately — they cost far less).">
         <div className="flex flex-wrap gap-2.5">
           {[["Total", total.tokens], ["Cached reads", total.cached], ["Turns", total.turns]].map(([label, v]) => (
             <div key={label} className="rounded-xl border border-border px-4 py-2.5 min-w-[110px]">
@@ -78,13 +79,20 @@ export function StatusTab({ onOpenTab }) {
               <div className="text-md font-semibold text-fg">{fmtTokens(v || 0)}</div>
             </div>
           ))}
+          <div className="rounded-xl border border-border px-4 py-2.5 min-w-[110px]"
+               title={total.cost_partial ? "Some replies used a model with no price set (Settings → Model → Prices), so they are left out." : undefined}>
+            <div className="text-xs text-fg-subtle">Cost</div>
+            <div className="text-md font-semibold text-fg">
+              {total.cost == null ? "unknown" : `${total.cost_partial ? "≥ " : ""}${fmtCost(total.cost)}`}
+            </div>
+          </div>
         </div>
         {(usage.days || []).length > 0 && (
           <div className="rounded-xl border border-border overflow-hidden">
             {(usage.days || []).map((d) => (
               <div key={d.date} className="flex items-center justify-between px-3.5 py-1.5 text-sm odd:bg-surface-hover">
                 <span className="text-fg-muted">{d.date}</span>
-                <span className="text-fg">{fmtTokens(d.tokens)} tokens · {fmtTokens(d.cached)} cached · {d.turns} turns</span>
+                <span className="text-fg">{fmtTokens(d.tokens)} tokens · {fmtTokens(d.cached)} cached{d.cost != null ? ` · ${d.cost_partial ? "≥ " : ""}${fmtCost(d.cost)}` : ""} · {d.turns} turns</span>
               </div>
             ))}
           </div>
