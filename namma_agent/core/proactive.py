@@ -12,8 +12,8 @@ import json
 import re
 import threading
 import time
-from email.utils import parsedate_to_datetime
 from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 from typing import Any, Callable, Optional
 
 from namma_agent.core.attention import Candidate, next_slot_due

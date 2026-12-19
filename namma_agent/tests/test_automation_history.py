@@ -161,7 +161,7 @@ def test_tool_is_registered_read_only_and_runs(db):
     register_automation_history_tool(reg, lambda: db, automations=_automations)
     spec = reg.get("automation_history")
     assert spec is not None and not spec.destructive
-    res = reg.execute("automation_history", {"name": "price", "status": "failed"})
+    res = reg.execute("automation_history", {"name": "price", "status": "failed", "period": "all"})
     assert res.ok and "HTTP 503" in res.content
     reg2 = ToolRegistry()
     register_automation_history_tool(reg2, lambda: None)

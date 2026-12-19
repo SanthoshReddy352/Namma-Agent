@@ -3,6 +3,69 @@
 All notable changes to this project are documented here. The format is loosely
 based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [2.5.0] — 2026-12-19
+
+A large feature release: Phases 15–25 of the roadmap, plus fixes found while checking
+them on the desktop and on real phones.
+
+### Added
+- **Turn quality (Phase 15):** the agent knows what is set up, delegates to sub-agents,
+  keeps follow-up context and reports honest usage stats.
+- **Automation run history (Phase 16):** every routine, watcher and reminder run is
+  recorded and shown in an activity view, with Retry.
+- **Trust layer (Phase 17):** standing rules, hard blocks, a vault you can edit,
+  provenance for values copied from pages or mail, and read-URL exfiltration checks;
+  the phone has its own Keystore vault and gate.
+- **Connector Hub (Phase 18):** one place to sign in to Google and other services
+  (auth code + PKCE, refresh, revoke), from Settings or from chat.
+- **Quick Ask and screen context (Phase 19):** a global overlay on Windows with context
+  chips (selected text, screenshot); on Android a long-press assistant sheet, tile,
+  widget, bubble and Share target.
+- **Proactive engine (Phase 20):** an attention budget for every nudge (urgency ×
+  relevance × confidence, quiet hours), a morning brief, bill and follow-up reminders,
+  with a desktop nudge card and phone notifications.
+- **Android hands (Phase 21):** a linked agent can use the phone's tools; notifications
+  (read, reply, dismiss), Health Connect, location and place reminders, hands mode,
+  Shizuku, recorded skills, daily jobs and on-screen text recognition.
+- **Voice (Phase 22):** "Hey <name>" wake word on Windows and Android, Indic voices, and
+  a composer mic and read-aloud that work like the phone's.
+- **Money and proof (Phase 23):** card checkout approved with a fingerprint-signed,
+  single-use token (desktop, web and phone), spending caps and receipts; Razorpay test
+  mode checked end to end.
+- **Frontier features behind the Lab switch (Phase 24, off by default):** device mesh,
+  situation timeline, Windows desktop control, cloud browser with take-over, Shadow
+  Display on Android, agent mailbox and open commerce (Beckn/ONDC).
+- **The phone on its own (Phase 25):** the Android app can run the agent without a
+  server: Google Calendar, Contacts and Gmail, reminders, routines, watchers, run
+  history, the trust gate, proactivity, MCP and memory.
+- **Agent use v2:** web pages are read as a tagged tree and acted on by reference;
+  desktop control left the Lab with screenshots, per-app "Allow for this chat",
+  off-limits apps and an Esc-twice stop. Browser clicks and fills run without asking
+  unless they pay or touch card details.
+- Paste files and screenshots straight into the desktop composer.
+- Brief view laid out in sections on desktop and phone; notifications use the app logo.
+
+### Fixed
+- Google sign-in started from chat uses the server's real port (no more refused
+  callback in the desktop app); the sign-in button is readable.
+- Raw tool-call text from some models no longer shows up as the reply (BUG-40).
+- The agent's browser, Quick Ask and the live browser panel can be moved (BUG-41).
+- Approved draft skills stay approved (BUG-42); the skill marketplace no longer stalls
+  on an unreachable GitHub address (BUG-43).
+- The agent uses its own browser and sign-ins instead of opening yours, and replies no
+  longer carry whole page reads (BUG-38/39).
+- Phone alarms are set silently and confirmed (BUG-36); phone diagrams render (BUG-37).
+- Web UI: starter prompts on the empty chat (#55), keyboard pick for slash-command
+  hints (#54), the configured assistant name in hints (#57), bundled JetBrains Mono,
+  user message shown in session sends (#24).
+
+### Changed
+- Android build on AGP 9.5, Kotlin 2.5 and Gradle 9.9; Electron 45.7; protobuf ≥ 7.37.
+- `cryptography` and `psutil` are listed requirements.
+
+### Removed
+- The Phase 26 "Doom" voice-and-screen experiment (dropped before release).
+
 ## [2.4.5] — 2026-12-12
 
 Linux AppImage fixes from the first outside Linux report (#62), plus fixes that landed
