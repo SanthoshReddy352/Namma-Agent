@@ -12,7 +12,7 @@ from namma_agent.core import coding_tree, rooms
 from namma_agent.core.delegation import persona_manner
 from namma_agent.core.interactive import set_current_session, set_current_workspace
 from namma_agent.core.memory import Database
-from namma_agent.core.providers.base import LLMResponse, Provider
+from namma_agent.core.providers.base import LLMResponse, Provider, ToolCall
 from namma_agent.core.tools import ToolRegistry
 from namma_agent.service import NammaAgentService
 
@@ -251,3 +251,64 @@ def test_detect_stack_prefers_pytest_when_the_tests_use_it(tmp_path):
     assert detect_stack(str(tmp_path))["checks"]["test"] == "python -m pytest -q"
     (tmp_path / "notes.txt").write_text("no code", encoding="utf-8")
     assert detect_stack(str(tmp_path / "tests"))["stack"] == ["python"]   # test files alone are python
+
+
+class _Scripted(_Silent):
+    """Makes the given batches of tool calls, one batch per round, then answers."""
+
+    def __init__(self, *rounds):
+        super().__init__()
+        self.rounds = list(rounds)
+
+    def generate(self, messages, tools=None, stream=False, on_token=None, on_thinking=None):
+        self.seen.append([dict(m) for m in messages])
+        if len(self.seen) > len(self.rounds):
+            return LLMResponse(content="I'm stuck on the failing check.", tool_calls=[], usage={})
+        n = len(self.seen)
+        calls = [ToolCall(f"c{n}.{i}", name, args)
+                 for i, (name, args) in enumerate(self.rounds[n - 1])]
+        return LLMResponse(content="", tool_calls=calls, usage={})
+
+
+def _play(proj, *rounds):
+    """Run one build turn; returns the calls that ran, what the model was sent last,
+    and the planner lines of the timeline."""
+    svc, _p, sid, _ws, silent = proj
+    prov = _Scripted(*rounds)
+    silent.generate = prov.generate
+    ran, lines = [], []
+    run = svc.registry.execute
+    svc.registry.execute = lambda name, args: (ran.append(name), run(name, args))[1]
+
+    def sink(event, payload):
+        if event == "planner" and payload.get("branch") == "build.repeated_call":
+            lines.append(payload["detail"])
+
+    svc.run_turn("fix the check", sid, sink=sink, mode="chat", approval=lambda *_: True)
+    return ran, prov.seen[-1], lines
+
+
+def test_the_same_call_again_and_again_is_pointed_out_then_refused(proj):
+    check = ("code_bash", {"command": "python -c 'raise SystemExit(1)'"})
+    ran, messages, lines = _play(proj, *[[check]] * 5)
+    results = [m["content"] for m in messages if m["role"] == "tool"]
+    assert ran == ["code_bash"] * 3
+    assert ["[build planner: " in r for r in results] == [False, False, True, False, False]
+    assert ["Not run: " in r for r in results] == [False, False, False, True, True]
+    assert lines == ["the same tool call three times in a row"]
+
+
+def test_a_different_call_in_between_starts_the_repeat_count_again(proj):
+    check = ("code_bash", {"command": "python -c 'raise SystemExit(1)'"})
+    edit = ("code_read", {"path": "src/main.py"})
+    ran, _messages, lines = _play(proj, [check], [check], [edit], [check], [check])
+    assert ran.count("code_bash") == 4 and lines == []
+
+
+def test_repeats_in_one_batch_keep_the_tool_results_together(proj):
+    read = ("code_tree", {"path": "."})
+    ran, messages, lines = _play(proj, [read] * 4)
+    after = messages[-5:]
+    assert [m["role"] for m in after] == ["assistant"] + ["tool"] * 4
+    assert [m["tool_call_id"] for m in after[1:]] == ["c1.0", "c1.1", "c1.2", "c1.3"]
+    assert ran == ["code_tree"] * 3 and len(lines) == 1

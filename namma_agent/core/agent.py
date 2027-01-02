@@ -1493,6 +1493,11 @@ class Agent:
         # exact-text check let both cards through (2026-12-13).
         secret_cards_shown: set[str] = set()
         asked_card = False      # a real question card was shown this turn
+        # The Projects coding agent can get stuck repeating one call (issue #13).
+        repeat_guard = None
+        if room is not None and room["room"] == "projects":
+            from namma_agent.core.coding_tree import REPEAT_LIMIT, RepeatGuard
+            repeat_guard = RepeatGuard()
         if room_planner is not None and getattr(room_planner, "after", ""):
             deferred_cards.append(room_planner.after.strip())
 
@@ -1713,12 +1718,21 @@ class Agent:
             if room is not None:
                 from namma_agent.core.interactive import set_turn_text
                 set_turn_text("\n\n".join([*(x for x in segments if x), resp.content or ""]))
+            # Counted before anything runs, so a refused call is not in the parallel batch.
+            repeats: dict[str, int] = {}
+            if repeat_guard is not None:
+                for tc in resp.tool_calls:
+                    called, called_with = tc.name, tc.args
+                    if called == "tool_call":
+                        called, called_with, _ = _ts.unwrap_call(tc.args)
+                    repeats[tc.id] = repeat_guard.count(called, called_with)
             # A repeat read of an unchanged file already in context is answered
             # with a pointer to that copy instead of sending it again (15.3).
             ws_hits = {tc.id: hit for tc in resp.tool_calls
                        if (hit := _working_set_hit(tc.name, tc.args, working_set, carry))}
             prefetched = self._run_parallel(
-                [tc for tc in resp.tool_calls if tc.id not in ws_hits], exposed, emit,
+                [tc for tc in resp.tool_calls if tc.id not in ws_hits
+                 and (repeat_guard is None or repeats[tc.id] <= REPEAT_LIMIT)], exposed, emit,
                 session_id, should_cancel, gate)
             for tc in resp.tool_calls:
                 # Stop pressed while earlier tools in this batch ran: skip the rest.
@@ -1771,6 +1785,20 @@ class Agent:
                     continue
                 tools_used.append(name)
                 tool = self.registry.get(name)
+                if repeat_guard is not None and repeats[tc.id] > REPEAT_LIMIT:
+                    from namma_agent.core.canary import scrub_obj
+                    from namma_agent.core.tools import ToolResult
+                    refused = ToolResult(ok=False, content="", error=repeat_guard.refusal(name))
+                    emit("tool_started", {"session_id": session_id, "tool": name,
+                                          "args": args, "call_id": tc.id})
+                    emit("tool_finished", {"session_id": session_id, "tool": name,
+                                           "call_id": tc.id, "ok": False,
+                                           "summary": "refused: the same call again"})
+                    self.db.log_audit(session_id, name, scrub_obj(args, canary_token),
+                                      refused.error, False)
+                    messages.append({"role": "tool", "tool_call_id": tc.id,
+                                     "name": tc.name, "content": refused.as_message_content()})
+                    continue
                 # Phase 17 action gate: every call gets a policy decision (canary,
                 # hard blocks, standing rules, taint, quote check) — the destructive
                 # flag is one input. The approval callback owns any user-facing
@@ -1970,6 +1998,13 @@ class Agent:
                     tool_msg["images"] = [shot]
                     tool_msg["content"] = clipped + "\n\n" + _images.TOOL_IMAGE_NOTE
                     _images.keep_newest_tool_images(messages + [tool_msg])
+                if repeat_guard is not None and repeats[tc.id] == REPEAT_LIMIT:
+                    # Part of this call's own result: a message of its own would land
+                    # between the results of one batch, which providers reject.
+                    tool_msg["content"] += f"\n\n[{_ROOM_NOTE[room_id]} planner: {repeat_guard.note(name)}]"
+                    emit("planner", {"session_id": session_id, "branch": "build.repeated_call",
+                                     "planner": room["role"],
+                                     "detail": _room_label("build.repeated_call"), "actions": []})
                 messages.append(tool_msg)
                 _carry_capture(carry, name, args, result, clipped)
 

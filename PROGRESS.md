@@ -2307,8 +2307,12 @@ a tool catalogue. Docs: `docs/PROJECTS_AGENT.md` (incl. the RE findings).
 - [x] **Verified live** (scratch): coding-agent panel with detection, a project
   chat with two recorded changes, diff + Revert, Build/Plan switch, status bar
   "Faber · Build".
-- [ ] Not run against a live model; `doom_loop`-style repeat-call guard and LSP
-  diagnostics (opencode has both) not built yet.
+- [x] **Repeat-call guard** (#13), Faber and Mensor: the third identical tool call
+  in a row gets a `[build planner: …]` note inside its own result and one timeline
+  line (`build.repeated_call`); the fourth and later ones are not run. Files:
+  `coding_tree.py` (`RepeatGuard`), `agent.py`; 3 tests in `test_projects_agent.py`.
+  Not covered: crew sub-agents, and two calls that take turns (A, B, A, B).
+- [ ] Not run against a live model; LSP diagnostics (opencode has them) not built yet.
 - [ ] "Generate AGENTS.md / Review / Run checks" start the turn with
   `sendToSession`, so the command's own prompt bubble appears after a reload, not
   instantly.
@@ -5197,6 +5201,7 @@ From `STAND_OUT.md`:
 
 ## 10. Change log
 
+- **2027-01-02 (repeat-call guard for the coding agent, #13):** Faber and Mensor get a planner note on the third identical tool call in a row; the fourth and later are refused with a tool result, an audit entry and the `build.repeated_call` timeline line. The note is part of the repeated call's own result, so one batch's tool results stay together (the problem in #22). `core/coding_tree.py` (`RepeatGuard`, `REPEAT_LIMIT`), `core/agent.py`. Tests: `test_projects_agent.py` +3; Python 3,036 passed, 19 skipped and 4 failed on Linux without the voice packages (`test_voice_phase22.py`; the same 4 fail without this change).
 - **2026-12-19 (release 2.5.0):** Phases 15–25 plus the fixes since 2.4.5 (`CHANGELOG.md`). `namma_agent/version.py`, `desktop/package.json` + lock → 2.5.0 (Android reads `version.py`). Before tagging: ruff's import order in `core/proactive.py` fixed; `test_automation_history.py::test_tool_is_registered_read_only_and_runs` was a date time bomb (runs seeded around 12 Dec, tool on the real clock with a 7-day default) and now asks for `period: "all"`. Python 3,052 passed, 4 skipped; ruff clean.
 - **2026-12-18 (Doom removed, Phase 26 dropped):** owner's choice after the second live round (Resume and Stop didn't work; in the first round a run saved over one of the owner's Notepad files). One commit on top of `dev`, no history rewrite (owner's choice): 65 Doom-only files deleted; files whose changes since `54c6bb0` were all Doom restored from it (`server/api.py`, `core/realtime.py`, `core/os_voice.py`, `tools/apps.py`, `tui/cli.py`, `core/memory.py`, `config.yaml`, `core/desktop_screen.py`, `core/desktop_control.py`, the desktop shell's `quickask.js`/`preload.js`/`bus.js`/`backend.js`/`deeplink.js`/`voiceorb.js`/`stage.js`, the web UI's Settings, Security tab, orb and entry); mixed files keep their 2026-12-17 work (`agent.py` Stop guard and `asks_for`, `service.py` skills approval, `policy.py` `acts`, `tools/desktop_control.py` risky-only asking, `main.js` `keys.js` paste handling, `api.js` skill fetch timeout). Kept from the second round: the Microphone picker (Settings → Voice), the Quick Ask shortcut recorder with visibly disabled buttons, the Whisper via Groq label. Found while cleaning up: a scratch run wrote a draft skill to the real `~/.namma_agent/skills` (skills ignore `NAMMA_DATA_DIR`); removed. Python 3,052 passed, 4 skipped; web UI 339; desktop shell 58; ruff clean on the changed files.
 - **2026-12-17 (BUG-42, BUG-43: drafted skills asked for approval again; marketplace fetch slow or stuck):** owner report.

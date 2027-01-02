@@ -16,6 +16,7 @@ and decides the step:
 """
 from __future__ import annotations
 
+import json
 import re
 import time
 from pathlib import Path
@@ -37,6 +38,7 @@ LABELS = {
     "build.unverified": "changes not verified yet",
     "build.off_topic": "outside the project",
     "build.work": "working in the workspace",
+    "build.repeated_call": "the same tool call three times in a row",
     "plan.work": "planning (read-only)",
     "plan.wants_build": "switch to Build to make changes",
 }
@@ -47,6 +49,39 @@ _FIX = re.compile(r"\b(fix|failing|broken|error|red|doesn'?t (work|pass)|continu
 _DO_IT = re.compile(r"\b(implement|build it|do it|make (the|these) changes|apply (the )?plan|go ahead|"
                     r"write the code|start coding)\b", re.I)
 _ANSWER = re.compile(r"^\s*\[answer q=(q[0-9a-f]{6,16})\]\s*(.*)$", re.S | re.I)
+
+
+#: Identical tool calls in a row, in one turn, before the planner says so. The
+#: next one is refused instead of run.
+REPEAT_LIMIT = 3
+
+
+class RepeatGuard:
+    """Counts identical tool calls in a row within one turn. A model can get stuck on
+    one call, such as re-running a failing check without changing anything, and every
+    round costs another model call."""
+
+    def __init__(self):
+        self._last = ""
+        self._count = 0
+
+    def count(self, name: str, args) -> int:
+        """How many times in a row this call has now been made, this one included."""
+        key = f"{name} {json.dumps(args, sort_keys=True, default=str)}"
+        self._count = self._count + 1 if key == self._last else 1
+        self._last = key
+        return self._count
+
+    @staticmethod
+    def note(name: str) -> str:
+        return (f"You have called {name} with the same arguments {REPEAT_LIMIT} times in a row. Stop and "
+                "change approach: read the last result again, then change something, try a different "
+                "call, or tell the user what blocks you. The same call again will be refused.")
+
+    @staticmethod
+    def refusal(name: str) -> str:
+        return (f"Not run: {name} was already called {REPEAT_LIMIT} times in a row with these arguments. "
+                "Do something different, or tell the user what blocks you.")
 
 
 def _out(bb, branch, note, tools=None, actions=None) -> str:
